@@ -4,8 +4,8 @@
   tools/make-banner.py OUT.svg           write the picture as an SVG
   tools/make-banner.py OUT.svg --png     and, on macOS, render OUT.png beside it (qlmanage; the page's fonts are the Mac's)
 
-A phone drawn twice, once in dots (the Android it started as) and once in wires (the Darwin it boots), meeting over
-a ring; the same black, white and one orange as the project's other pictures. Nothing in it is a photograph or
+A low strip: the name, what it is made of, and a field of dots rising to one orange point; black, white and one
+orange. Nothing in it is a photograph or
 anyone's artwork: dots and lines from a fixed seed, so the same command draws the same picture.
 
 The project's name is put together below from two halves, as tools/check-publishable.sh asks for the old spelling not
@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 NAME = 'hac' + 'kios'
-W, H = 1600, 800
+W, H = 1600, 340
 INK = '#f2f2f2'
 DIM = '#8a8a8a'
 ORANGE = '#f28b4b'
@@ -91,79 +91,49 @@ def terrain(rng, x0, y0, w, h, rows, flip=False):
 
 
 def build():
+    """a low strip: the name and what it is made of on the left, a field of dots rising to one orange point on the right"""
     rng = random.Random(20261214)
+    H = 340
     s = []
     a = s.append
     a(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">')
     a(f'<rect width="{W}" height="{H}" fill="#000"/>')
-
-    # frame and header
-    a(f'<g fill="none" stroke="{INK}" stroke-width="1.2">')
-    a(f'<line x1="26" y1="26" x2="{W - 26}" y2="26"/><line x1="26" y1="86" x2="{W - 26}" y2="86"/>')
-    a(f'<circle cx="355" cy="56" r="34"/>')
-    a(f'<line x1="381" y1="73" x2="650" y2="232"/><circle cx="650" cy="232" r="9"/>')
-    for k in range(3):
-        a(f'<line x1="624" y1="{96 + k * 7}" x2="670" y2="{96 + k * 7}" stroke-width="1"/>')
-    # corner brackets
-    for (cx, cy, dx, dy) in ((32, 330, 1, 1), (W - 32, 330, -1, 1), (32, H - 34, 1, -1), (W - 32, H - 34, -1, -1)):
-        a(f'<path d="M{cx},{cy + dy * 26} V{cy} H{cx + dx * 26}" stroke-width="1" stroke="{DIM}"/>')
+    # frame
+    a(f'<g fill="none" stroke="{INK}" stroke-width="1.2"><line x1="26" y1="26" x2="{W - 26}" y2="26"/>'
+      f'<line x1="26" y1="{H - 26}" x2="{W - 26}" y2="{H - 26}"/></g>')
+    a(f'<g font-family="{FONT}" fill="{DIM}" font-size="14" letter-spacing="3">'
+      f'<text x="40" y="52">from ram, nothing written</text>'
+      f'<text x="{W - 40}" y="52" text-anchor="end">open source  /  add your phone</text></g>')
+    # the field of dots: ridges that rise toward the orange point
+    a(f'<g fill="{INK}" opacity="0.9">')
+    cx, cy = 1230, 150
+    for r in range(11):
+        t = r / 10
+        base = 96 + t * 190
+        amp = 8 + 34 * (1 - t) ** 1.2
+        x = 640
+        while x < W - 40:
+            u = (x - 640) / (W - 680)
+            peak = math.exp(-((x - cx) / 210) ** 2)
+            y = base - amp * math.sin(u * 9 + r * 0.8) * (0.3 + 0.7 * math.sin(u * math.pi)) - 78 * peak * (1 - t) ** 1.5
+            size = 0.7 + 1.6 * (0.5 + 0.5 * math.sin(u * 9 + r * 0.8)) * (1 - 0.55 * t) + 1.0 * peak * (1 - t)
+            if rng.random() < 0.85 and 74 < y < H - 40:
+                a(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{size:.2f}"/>')
+            x += 6.5 + 3 * rng.random()
     a('</g>')
-    a(f'<g font-family="{FONT}" fill="{INK}" font-size="17" letter-spacing="1.5">')
-    a(f'<text x="40" y="54">{NAME}</text>')
-    a(f'<text x="355" y="61" font-size="14" text-anchor="middle">uefi*</text>')
-    a(f'<text x="800" y="54" text-anchor="middle">opencore001</text>')
-    a(f'<text x="{W - 40}" y="54" text-anchor="end" font-style="italic" fill="{DIM}">from ram, nothing written</text>')
-    a('</g>')
-
-    # concentric rings behind the phones
+    # rings around the point
     a(f'<g fill="none" stroke="{DIM}" stroke-width="1" opacity="0.8">')
-    for i, r in enumerate((130, 200, 275, 355)):
-        a(f'<circle cx="{790 + i * 26}" cy="{590}" r="{r}"/>')
+    for r in (34, 66, 104):
+        a(f'<circle cx="{cx}" cy="{cy}" r="{r}"/>')
     a('</g>')
-
-    # terrains of dots in the lower corners
-    a(f'<g fill="{INK}" opacity="0.85">{terrain(rng, 40, H - 70, 380, 40, 7)}</g>')
-    a(f'<g fill="{INK}" opacity="0.85">{terrain(rng, W - 560, H - 160, 520, 120, 9, flip=True)}</g>')
-
-    # the dotted phone (the Android), tilted
-    clip_d = phone_path(0, 0, 330, 640, 46)
-    a(f'<defs><clipPath id="pd"><path d="{clip_d}"/></clipPath><clipPath id="pw"><path d="{clip_d}"/></clipPath></defs>')
-    a('<g transform="translate(700,450) rotate(-14) scale(0.8) translate(-165,-320)">')
-    a(f'<path d="{clip_d}" fill="#000"/>')
-    a(f'<g clip-path="url(#pd)" fill="{INK}">{halftone(rng, 0, 0, 330, 640, 9)}</g>')
-    a(f'<path d="{clip_d}" fill="none" stroke="{INK}" stroke-width="1.4" opacity="0.7"/>')
-    a('</g>')
-
-    # the wired phone (the Darwin), tilted the other way, in front, and overlapping
-    a('<g transform="translate(930,470) rotate(13) scale(0.8) translate(-165,-320)">')
-    a(f'<path d="{clip_d}" fill="#000"/>')
-    a(f'<g clip-path="url(#pw)"><path d="{wires(0, 0, 330, 640, 22)}" fill="none" stroke="{INK}" stroke-width="1.5"/></g>')
-    a(f'<path d="{clip_d}" fill="none" stroke="{INK}" stroke-width="2.2"/>')
-    a(f'<path d="{phone_path(22, 24, 286, 592, 30)}" fill="none" stroke="{INK}" stroke-width="1.4"/>')
-    a(f'<circle cx="165" cy="48" r="7" fill="none" stroke="{INK}" stroke-width="1.4"/>')
-    a('</g>')
-
-    # where they meet: one orange node, with its line out to the corner
-    a(f'<line x1="815" y1="610" x2="435" y2="{H - 28}" stroke="{ORANGE}" stroke-width="1.2"/>')
-    a(f'<circle cx="815" cy="610" r="11" fill="{ORANGE}"/>')
-    a(f'<rect x="425" y="{H - 62}" width="7" height="52" fill="#e9d9a0"/>')
-
+    a(f'<line x1="{cx}" y1="{cy}" x2="640" y2="{H - 26}" stroke="{ORANGE}" stroke-width="1.1"/>')
+    a(f'<circle cx="{cx}" cy="{cy}" r="9" fill="{ORANGE}"/><rect x="636" y="{H - 66}" width="6" height="40" fill="#e9d9a0"/>')
     # the words
     a(f'<g font-family="{FONT}" fill="{INK}">')
-    a(f'<text x="44" y="470" font-size="104" font-weight="300" letter-spacing="3">{NAME}</text>')
-    a(f'<text x="50" y="516" font-size="27" font-weight="400" letter-spacing="7">opencore</text>')
-    a(f'<line x1="50" y1="542" x2="98" y2="542" stroke="{INK}" stroke-width="1.2"/>')
-    a(f'<g font-size="17" letter-spacing="3.5" fill="{INK}">')
-    a('<text x="50" y="588">xnu  /  drivers</text><text x="50" y="618">uefi  /  graphics</text>')
-    a('<text x="50" y="648">compatibility  /  research</text>')
-    a('</g></g>')
-    a(f'<g font-family="{FONT}" fill="{INK}" font-size="17" font-style="italic" letter-spacing="3.5" text-anchor="end">')
-    a(f'<text x="{W - 92}" y="430">open source</text><text x="{W - 92}" y="460">add your phone</text>'
-      f'<text x="{W - 92}" y="490">collaboration</text>')
-    a('</g>')
-    a(f'<g stroke="{INK}" stroke-width="1.2"><line x1="{W - 62}" y1="446" x2="{W - 38}" y2="446"/>'
-      f'<line x1="{W - 50}" y1="434" x2="{W - 50}" y2="458"/></g>')
-    a('</svg>')
+    a(f'<text x="42" y="168" font-size="92" font-weight="300" letter-spacing="3">{NAME}</text>')
+    a(f'<text x="48" y="212" font-size="25" letter-spacing="7">opencore</text>')
+    a(f'<text x="48" y="268" font-size="14.5" letter-spacing="3.2" fill="{DIM}">xnu  /  drivers  /  uefi  /  graphics  /  research</text>')
+    a('</g></svg>')
     return '\n'.join(s)
 
 
