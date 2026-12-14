@@ -1,0 +1,377 @@
+/* Part of the loader (included by loader.c, not compiled alone): the picker: what to start, chosen with the keys. */
+/*
+ * OpenCore's picker on a phone. Where HakiOS starts in recovery's place (volume up + power), this asks first: HakiOS,
+ * HakiOS verbose or safe, Android, or off. The volume keys move, power chooses; with no key touched the first one
+ * starts when the time is up.
+ *
+ * Only for a payload that says picker=SECONDS and where the keys are, pickerkeys=CORE,CNFG,OBSERVER,EE,PON,UP (in
+ * hexadecimal: the SoC file's spmi { } and the board file's buttons { }). Where they cannot be read there is no picker.
+ *
+ * The keys are read as the kernel's driver reads them (drivers/board/buttons.c has what each register is, and why):
+ * power and volume down are inputs of a PMIC's power-on block, volume up a PMIC GPIO, both on the SPMI bus behind the
+ * SoC's PMIC arbiter (version 5 only here). READS ONLY: the one thing written is the arbiter's command word that asks
+ * for a read; nothing is written to a PMIC.
+ */
+#include "../../../../boot/opencore/Platform/OpenDuet/Font.h"
+
+#define KEY_POWER       1u
+#define KEY_UP          2u
+#define KEY_DOWN        4u
+
+static char picker_device[64], picker_partition[40];    /* unit_name= and darwin_part=, shown under the title */
+static const char *picked_args = "";            /* what the choice adds to the boot arguments (run.c) */
+static int starts_with(const char *s, const char *prefix);
+
+static struct {
+	uint64_t core, cnfg, observer, ee, pon, up;     /* of pickerkeys= */
+	uint64_t pon_channel, up_channel;               /* where each is read through */
+	uint8_t power_bit, down_bit;
+	int has_up;
+} keys;
+
+/* the arbiter's registers: device memory, mapped by the firmware as it is (workbench/loader_picker_test.c has a model) */
+#ifndef PICKER_MODEL
+static uint32_t
+key_rd(uint64_t at)
+{
+	uint32_t value = *(volatile uint32_t *)(uintptr_t)at;
+
+	__asm__ volatile ("dsb sy" ::: "memory");
+	return value;
+}
+
+static void
+key_wr(uint64_t at, uint32_t value)
+{
+	__asm__ volatile ("dsb sy" ::: "memory");
+	*(volatile uint32_t *)(uintptr_t)at = value;
+}
+#endif
+
+/* COUNT (1 to 8) registers from REG on, through CHANNEL: 1 when the arbiter says the transfer was made */
+static int
+key_read(uint64_t channel, uint8_t reg, uint8_t *bytes, unsigned count)
+{
+	uint64_t freq = READ_SYSREG(CNTFRQ_EL0), from = READ_SYSREG(CNTVCT_EL0);
+	uint32_t status, data[2];
+
+	key_wr(channel, 1u << 27 | (uint32_t)reg << 4 | (count - 1));
+	do {
+		status = key_rd(channel + 0x08);
+	} while ((status & 1) == 0 && READ_SYSREG(CNTVCT_EL0) - from < freq / 500);
+	if ((status & 1) == 0 || (status & 0xe) != 0) {          /* no answer, failed, refused, dropped */
+		return 0;
+	}
+	data[0] = key_rd(channel + 0x18);
+	data[1] = count > 4 ? key_rd(channel + 0x1c) : 0;
+	for (unsigned i = 0; i < count; i++) {
+		bytes[i] = (uint8_t)(data[i / 4] >> (8 * (i % 4)));
+	}
+	return 1;
+}
+
+/* the channel of the peripheral ID (slave << 8 | peripheral) to read it through; 0 when none is */
+static uint64_t
+key_channel(uint64_t id, unsigned channels)
+{
+	uint64_t found = 0;
+
+	for (unsigned n = 0; n < channels; n++) {
+		uint32_t map = key_rd(keys.core + 0x900 + 4 * n);
+
+		if (map == 0 || ((map >> 8) & 0xfff) != id) {
+			continue;
+		}
+		if (found == 0 || (key_rd(keys.cnfg + 0x700 + 4 * n) & 7) == keys.ee) {
+			found = keys.observer + 0x10000 * keys.ee + 0x80 * n;
+		}
+	}
+	return found;
+}
+
+/* The arbiter looked at and both peripherals asked what they are: 1 when power and volume down can be read */
+static int
+keys_open(void)
+{
+	uint32_t version = key_rd(keys.core), channels = key_rd(keys.core + 4) & 0x7ff;
+	uint8_t is[2], setup[8];
+
+	if (version < 0x50000000u || version >= 0x70000000u || channels == 0 || channels > 512) {
+		print("picker: a PMIC arbiter of version %x: not one this reads\n", (uint64_t)version);
+		return 0;
+	}
+	keys.pon_channel = key_channel(keys.pon, channels);
+	if (keys.pon_channel == 0 || !key_read(keys.pon_channel, 0x04, is, 2) || is[0] != 0x01) {
+		print("picker: no power-on block where the board says\n");
+		return 0;
+	}
+	if (is[1] == 0x09) {
+		keys.power_bit = 0x80, keys.down_bit = 0x40;
+	} else if (is[1] == 0x01 || is[1] == 0x04) {
+		keys.power_bit = 0x01, keys.down_bit = 0x02;
+	} else {
+		print("picker: a power-on block of subtype %x, which has no keys this reads\n", (uint64_t)is[1]);
+		return 0;
+	}
+	/* volume up is believed only if its pin is an enabled input with a pull-up */
+	keys.up_channel = key_channel(keys.up, channels);
+	keys.has_up = keys.up_channel != 0 && key_read(keys.up_channel, 0x04, is, 2) && is[0] == 0x10 && is[1] >= 0x10 &&
+	    is[1] <= 0x13 && key_read(keys.up_channel, 0x40, setup, 8) && (setup[0] & 3) == 0 && (setup[2] & 7) < 4 &&
+	    (setup[6] & 0x80) != 0;
+	return 1;
+}
+
+/* which keys are held now */
+static unsigned
+keys_held(void)
+{
+	unsigned held = 0;
+	uint8_t status;
+
+	if (key_read(keys.pon_channel, 0x10, &status, 1)) {
+		held |= (status & keys.power_bit) ? KEY_POWER : 0;
+		held |= (status & keys.down_bit) ? KEY_DOWN : 0;
+	}
+	if (keys.has_up && key_read(keys.up_channel, 0x10, &status, 1)) {
+		held |= (status & 1) ? 0 : KEY_UP;
+	}
+	return held;
+}
+
+/* ---- the screen: HakiOS's mark in greys on black, as the boot logo -------------------------------------- */
+
+#include "picker_mark.h"
+
+#define PICKER_BG    0x000000
+#define PICKER_LIGHT 0xe4e4e4   /* (the mark, the chosen entry) */
+#define PICKER_ROW   0x181818
+#define PICKER_WORDS 0xb4b4b4
+#define PICKER_DIM   0x707070
+
+static void
+picker_fill(uint32_t x0, uint32_t y0, uint32_t w, uint32_t h, uint32_t rgb)
+{
+	for (uint32_t y = y0; y < y0 + h && y < SCREEN.height; y++) {
+		volatile uint32_t *line = (volatile uint32_t *)(uintptr_t)(SCREEN.base + (uint64_t)y * SCREEN.stride);
+
+		for (uint32_t x = x0; x < x0 + w && x < SCREEN.width; x++) {
+			line[x] = rgb;
+		}
+	}
+}
+
+static uint32_t
+picker_text(uint32_t x, uint32_t y, uint32_t scale, const char *text, uint32_t rgb)
+{
+	for (; *text; text++, x += 6 * scale) {
+		unsigned code = (unsigned char)*text;
+
+		if (code >= 'a' && code <= 'z') {
+			code -= 'a' - 'A';
+		}
+		if (code < ' ' || code > 'Z') {
+			code = ' ';
+		}
+		for (unsigned row = 0; row < 7; row++) {
+			for (unsigned col = 0; col < 5; col++) {
+				if (font[code - ' '][row] & (0x10 >> col)) {
+					picker_fill(x + col * scale, y + row * scale, scale, scale, rgb);
+				}
+			}
+		}
+	}
+	return x;
+}
+
+enum { PICK_HAKIOS, PICK_VERBOSE, PICK_SAFE, PICK_ANDROID, PICK_OFF, PICKS };
+static const char *const pick_names[PICKS] = { "HakiOS", "HakiOS verbose", "HakiOS safe mode", "Android", "Power off" };
+
+/* the entry's words: HakiOS's three say which partition they start (when darwin_part= names one) */
+static void
+picker_label(unsigned i, char *out, unsigned size)
+{
+	if (i <= PICK_SAFE && picker_partition[0] != '\0') {
+		format_into(out, size, "%s  (%s)", pick_names[i], picker_partition);
+	} else {
+		format_into(out, size, "%s", pick_names[i]);
+	}
+}
+
+/* the mark, picker_mark's 64 x 64 greys, each a square of `cell` pixels, over the black */
+static void
+picker_logo(uint32_t x0, uint32_t y0, uint32_t cell)
+{
+	for (uint32_t row = 0; row < PICKER_MARK; row++) {
+		for (uint32_t col = 0; col < PICKER_MARK; col++) {
+			unsigned grey = picker_mark[row * PICKER_MARK + col];
+
+			if (grey > 8) {
+				picker_fill(x0 + col * cell, y0 + row * cell, cell, cell, grey * 0x010101u);
+			}
+		}
+	}
+}
+
+static void
+picker_draw(unsigned chosen, uint64_t seconds)
+{
+	/* (28 letters across, with their margins) */
+	uint32_t unit = SCREEN.width / 180 > 0 ? SCREEN.width / 180 : 1;
+	uint32_t margin = 12 * unit, row = 24 * unit, top = SCREEN.height / 4;
+	uint32_t cell = unit / 2 > 0 ? unit / 2 : 1, logo = PICKER_MARK * cell;
+	char text[40];
+
+	/* (the mark on the left, the name beside it, as high as the screen allows) */
+	if (top > logo + 4 * unit) {
+		picker_logo(margin, top - logo - 4 * unit, cell);
+	}
+	picker_text(margin + logo + 8 * unit, top - logo / 2 - 14 * unit, 3 * unit, "HakiOS", PICKER_LIGHT);
+	if (picker_device[0] != '\0') {
+		picker_text(margin + logo + 8 * unit, top - logo / 2 + 12 * unit, unit, picker_device, PICKER_DIM);
+	}
+	for (unsigned i = 0; i < PICKS; i++) {
+		uint32_t y = top + i * (row + 4 * unit);
+		char label[64];
+
+		picker_label(i, label, sizeof(label));
+
+		picker_fill(margin, y, SCREEN.width - 2 * margin, row, i == chosen ? PICKER_LIGHT : PICKER_ROW);
+		picker_text(margin + 8 * unit, y + (row - 7 * unit) / 2, unit, label, i == chosen ? PICKER_BG : PICKER_WORDS);
+	}
+	uint32_t under = top + PICKS * (row + 4 * unit) + 10 * unit;
+
+	picker_fill(0, under, SCREEN.width, 40 * unit, PICKER_BG);
+	picker_text(margin, under, unit, "Volume: move  Power: start", PICKER_DIM);
+	if (seconds != 0) {
+		format_into(text, sizeof(text), "%s in %d", pick_names[chosen], seconds);
+		picker_text(margin, under + 14 * unit, unit, text, PICKER_DIM);
+	}
+	flush_dcache(SCREEN.base, SCREEN.base + (uint64_t)SCREEN.stride * SCREEN.height);
+}
+
+/* "picker=SECONDS pickerkeys=A,B,C,D,E,F" of the boot arguments: SECONDS, or 0 for no picker */
+static uint64_t
+picker_asked(const char *args)
+{
+	uint64_t seconds = 0, *values[] = { &keys.core, &keys.cnfg, &keys.observer, &keys.ee, &keys.pon, &keys.up };
+	unsigned given = 0;
+
+	for (const char *c = args; *c; c++) {
+		if (c != args && c[-1] != ' ') {
+			continue;
+		}
+		if (starts_with(c, "picker=")) {
+			seconds = parse_number(c + 7, 10);
+		} else if (starts_with(c, "pickerkeys=")) {
+			const char *v = c + 11;
+
+			for (given = 0; given < 6 && digit_of(*v) < 16; given++) {
+				*values[given] = parse_number(v, 16);
+				while (digit_of(*v) < 16 || *v == 'x') {
+					v++;
+				}
+				v += *v == ',';
+			}
+		}
+	}
+	return given == 6 && keys.core != 0 && keys.cnfg != 0 && keys.observer != 0 && keys.ee < 8 ? seconds : 0;
+}
+
+/* a key moved the choice: up and down, round the ends */
+static unsigned
+picker_move(unsigned chosen, unsigned pressed)
+{
+	if (pressed & KEY_UP) {
+		return (chosen + PICKS - 1) % PICKS;
+	}
+	if (pressed & KEY_DOWN) {
+		return (chosen + 1) % PICKS;
+	}
+	return chosen;
+}
+
+#define PICKER_IDLE_SECONDS     60      /* after a key was touched and left alone */
+
+/*
+ * The menu, if the payload asks for one. What it adds to the boot arguments goes to picked_args (run.c); Android and
+ * off do not come back.
+ */
+static void
+picker(const char *args)
+{
+	uint64_t seconds = picker_asked(args), freq = READ_SYSREG(CNTFRQ_EL0), from, shown = ~0ULL;
+	unsigned chosen = PICK_HAKIOS, held, last, down, live = 0;
+	int touched = 0, quiet = screen_quiet;
+
+	if (seconds == 0 || SCREEN.base == 0 || !keys_open()) {
+		return;
+	}
+	print("picker: %d seconds, keys: power, volume down%s\n", seconds, keys.has_up ? ", volume up" : "");
+	/* (the device's own name, as SMBIOS gives it, and the partition Darwin starts from) */
+	picker_device[0] = picker_partition[0] = '\0';
+	if (unit_value(args, "unit_name=", picker_device, sizeof(picker_device)) > 0) {
+		for (char *c = picker_device; *c; c++) {
+			*c = *c == '_' ? ' ' : *c;
+		}
+	} else {
+		picker_device[0] = '\0';
+	}
+	if (unit_value(args, "darwin_part=", picker_partition, sizeof(picker_partition)) <= 0) {
+		picker_partition[0] = '\0';
+	}
+	screen_quiet = 1;
+	picker_fill(0, 0, SCREEN.width, SCREEN.height, PICKER_BG);
+	/* (a key held on the way here -- volume up, to get to recovery -- counts only once it has been let go) */
+	last = down = keys_held();
+	from = READ_SYSREG(CNTVCT_EL0);
+	for (;;) {
+		uint64_t limit = touched ? PICKER_IDLE_SECONDS : seconds;
+		uint64_t passed = (READ_SYSREG(CNTVCT_EL0) - from) / freq;
+		uint64_t left = passed < limit ? limit - passed : 0;
+		uint64_t say = touched ? 0 : left;
+
+		if (left == 0) {
+			break;
+		}
+		if (say != shown) {
+			shown = say;
+			picker_draw(chosen, say);
+		}
+		BS->stall(20000);
+		host_last_cmd = READ_SYSREG(CNTVCT_EL0);        /* (somebody may be looking: the watchdog is petted) */
+		wdt_pet();
+		held = keys_held();
+		/* two looks in a row that say the same */
+		unsigned steady = ~(held ^ last), now = (down & ~steady) | (held & steady);
+		unsigned pressed = now & ~down & live;
+
+		last = held;
+		live |= ~now & ~held;
+		down = now;
+		if (pressed & KEY_POWER) {
+			break;
+		}
+		if (pressed & (KEY_UP | KEY_DOWN)) {
+			chosen = picker_move(chosen, pressed);
+			touched = 1;
+			from = READ_SYSREG(CNTVCT_EL0);
+			shown = ~0ULL;
+		}
+	}
+	print("picker: %s\n", pick_names[chosen]);
+	picker_fill(0, 0, SCREEN.width, SCREEN.height, 0);
+	flush_dcache(SCREEN.base, SCREEN.base + (uint64_t)SCREEN.stride * SCREEN.height);
+	screen_quiet = quiet;
+	if (chosen == PICK_ANDROID || chosen == PICK_OFF) {
+		/* (the next start is Android: the note that asked for recovery is cleared already) */
+		static char now_please[4] = "now";
+
+		flush_log();
+		ST->rt->reset_system(chosen == PICK_OFF ? 2 /* EfiResetShutdown */ : 0 /* EfiResetCold */, 0, sizeof(now_please),
+		    now_please);
+		for (;;) {
+		}
+	}
+	picked_args = chosen == PICK_VERBOSE ? "-v console_screen=1 console_scale=2" :
+	    chosen == PICK_SAFE ? "-x -v console_screen=1 console_scale=2" : "";
+}
