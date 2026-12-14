@@ -1,3 +1,5 @@
+<p align="center"><img src="boot/opencore/Docs/Images/banner.png" alt="OpenCore banner" width="100%"></p>
+
 # HakiOS OpenCore
 
 Starts an Android phone into HakiOS (Darwin's XNU) from RAM, the way OpenCore starts a Mac: nothing is written to the

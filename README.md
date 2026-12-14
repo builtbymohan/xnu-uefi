@@ -1,3 +1,5 @@
+<p align="center"><img src="boot/opencore/Docs/Images/banner.png" alt="OpenCore banner" width="100%"></p>
+
 # HaсkiOS OpenCore
 
 ## What is here
