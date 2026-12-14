@@ -1,4 +1,4 @@
-# HakiOS OpenCore
+# HaсkiOS OpenCore
 
 Starts an Android phone into HakiOS (Darwin's XNU) from RAM, the way OpenCore starts a Mac: nothing is written to the
 phone's storage, and holding power for 15 s brings Android back. This repository also holds the **Arcturus Engine**, the
