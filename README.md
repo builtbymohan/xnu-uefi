@@ -31,10 +31,3 @@ make test        # 331 tests on a computer; no phone needed
 `graphics/arcturus/README.md` says which chips have run on a phone (the Adreno 642L of redwood only) and what the A7xx
 still lacks (`graphics/arcturus/include/arcturus-engine/chip.hpp` lists it). A chip is accepted only after it has drawn on a phone of that
 chip.
-
-## По-русски
-
-Запускает Android-телефон в HakiOS из памяти, как OpenCore запускает Mac: в хранилище телефона ничего не пишется, а
-удержание питания 15 секунд возвращает Android. Свой телефон: `boot/opencore/Docs/Adapting.ru.md`. Движок Arcturus для
-другого Adreno: `cd graphics/arcturus && make test`, дальше `graphics/arcturus/README.md`. Ядро приходит собранным в
-наборе (`HakiOS-OpenCore.zip`), исходников пользовательского пространства здесь нет.
