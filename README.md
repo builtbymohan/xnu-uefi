@@ -20,6 +20,8 @@ No Mu-Silicium port is needed: OpenCore brings its own UEFI (OpenDuet).
 
 ## Add your phone
 
+Step by step, for any maker: `boot/opencore/Docs/AddingYourPhone.md` (Russian: `AddingYourPhone.ru.md`). How to send it: `CONTRIBUTING.md`.
+
 Read `boot/opencore/Docs/Adapting.md` (Russian: `boot/opencore/Docs/Adapting.ru.md`). In short: unlock the bootloader,
 `./opencore dump`, `./opencore build`, `./opencore boot`, send the logs it names. A phone's package is made with
 `tools/boards.py new NAME --soc SOC --dts phone.dts` and added by a pull request.

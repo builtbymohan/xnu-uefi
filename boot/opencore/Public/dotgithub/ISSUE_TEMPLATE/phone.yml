@@ -1,0 +1,39 @@
+name: My phone
+description: I tried a phone (it booted, it did not, or it could only be read)
+labels: [phone]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Model and codename
+      description: "The codename is `adb shell getprop ro.product.device`"
+      placeholder: "OnePlus 11 / salami"
+    validations:
+      required: true
+  - type: input
+    id: soc
+    attributes:
+      label: SoC and GPU
+      placeholder: "sm8550 / Adreno 740"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How far it got
+      options:
+        - Only read (dump, no boot)
+        - The loader started, no kernel output
+        - The kernel started, no interface
+        - Interface, no touch
+        - Interface and touch
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "Output of `./opencore info out/NAME/dump` and `./opencore log out/NAME`. No firmware files."
+      render: text
+    validations:
+      required: true

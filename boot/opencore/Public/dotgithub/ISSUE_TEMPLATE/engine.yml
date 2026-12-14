@@ -1,0 +1,19 @@
+name: Arcturus Engine
+description: A GPU chip, a failed draw, or a missing generation
+labels: [engine]
+body:
+  - type: input
+    id: chip
+    attributes:
+      label: Chip id and name
+      description: "`make chips` in graphics/arcturus lists them"
+      placeholder: "0x43050a01 / Adreno 740"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: "The text of the error of arcturus_engine_open, or what the screen showed"
+    validations:
+      required: true
