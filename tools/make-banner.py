@@ -91,19 +91,16 @@ def terrain(rng, x0, y0, w, h, rows, flip=False):
 
 
 def build():
-    """a low strip: the name and what it is made of on the left, a field of dots rising to one orange point on the right"""
+    """a low strip: the OpenCore mark and name on the left, a field of dots rising to one orange point on the right"""
     rng = random.Random(20261214)
     H = 340
+    x0 = 560                       # where the field of dots begins: the mark and the name own what is left of it
     s = []
     a = s.append
     a(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">')
     a(f'<rect width="{W}" height="{H}" fill="#000"/>')
-    # frame
     a(f'<g fill="none" stroke="{INK}" stroke-width="1.2"><line x1="26" y1="26" x2="{W - 26}" y2="26"/>'
       f'<line x1="26" y1="{H - 26}" x2="{W - 26}" y2="{H - 26}"/></g>')
-    a(f'<g font-family="{FONT}" fill="{DIM}" font-size="14" letter-spacing="3">'
-      f'<text x="40" y="52">from ram, nothing written</text>'
-      f'<text x="{W - 40}" y="52" text-anchor="end">open source  /  add your phone</text></g>')
     # the field of dots: ridges that rise toward the orange point
     a(f'<g fill="{INK}" opacity="0.9">')
     cx, cy = 1230, 150
@@ -111,28 +108,32 @@ def build():
         t = r / 10
         base = 96 + t * 190
         amp = 8 + 34 * (1 - t) ** 1.2
-        x = 640
+        x = x0
         while x < W - 40:
-            u = (x - 640) / (W - 680)
+            u = (x - x0) / (W - x0 - 40)
             peak = math.exp(-((x - cx) / 210) ** 2)
             y = base - amp * math.sin(u * 9 + r * 0.8) * (0.3 + 0.7 * math.sin(u * math.pi)) - 78 * peak * (1 - t) ** 1.5
             size = 0.7 + 1.6 * (0.5 + 0.5 * math.sin(u * 9 + r * 0.8)) * (1 - 0.55 * t) + 1.0 * peak * (1 - t)
-            if rng.random() < 0.85 and 74 < y < H - 40:
+            if rng.random() < 0.85 and 44 < y < H - 40:
                 a(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{size:.2f}"/>')
             x += 6.5 + 3 * rng.random()
     a('</g>')
-    # rings around the point
     a(f'<g fill="none" stroke="{DIM}" stroke-width="1" opacity="0.8">')
     for r in (34, 66, 104):
         a(f'<circle cx="{cx}" cy="{cy}" r="{r}"/>')
     a('</g>')
-    a(f'<line x1="{cx}" y1="{cy}" x2="640" y2="{H - 26}" stroke="{ORANGE}" stroke-width="1.1"/>')
-    a(f'<circle cx="{cx}" cy="{cy}" r="9" fill="{ORANGE}"/><rect x="636" y="{H - 66}" width="6" height="40" fill="#e9d9a0"/>')
-    # the words
+    a(f'<line x1="{cx}" y1="{cy}" x2="{x0 - 4}" y2="{H - 26}" stroke="{ORANGE}" stroke-width="1.1"/>')
+    a(f'<circle cx="{cx}" cy="{cy}" r="9" fill="{ORANGE}"/><rect x="{x0 - 8}" y="{H - 66}" width="6" height="40" fill="#e9d9a0"/>')
+    # the OpenCore mark: a ring that is open at the top right, and the core inside it
+    mx, my = 112, 170
+    a(f'<g fill="none" stroke="{INK}" stroke-width="9" stroke-linecap="round">'
+      f'<path d="M{mx + 52 * math.cos(math.radians(-55)):.1f},{my + 52 * math.sin(math.radians(-55)):.1f} '
+      f'A52,52 0 1 0 {mx + 52 * math.cos(math.radians(-20)):.1f},{my + 52 * math.sin(math.radians(-20)):.1f}"/></g>')
+    a(f'<circle cx="{mx}" cy="{my}" r="17" fill="{ORANGE}"/>')
+    # the name
     a(f'<g font-family="{FONT}" fill="{INK}">')
-    a(f'<text x="42" y="168" font-size="92" font-weight="300" letter-spacing="3">{NAME}</text>')
-    a(f'<text x="48" y="212" font-size="25" letter-spacing="7">opencore</text>')
-    a(f'<text x="48" y="268" font-size="14.5" letter-spacing="3.2" fill="{DIM}">xnu  /  drivers  /  uefi  /  graphics  /  research</text>')
+    a(f'<text x="196" y="190" font-size="92" font-weight="300" letter-spacing="3">{NAME}</text>')
+    a(f'<text x="202" y="236" font-size="25" letter-spacing="7">opencore</text>')
     a('</g></svg>')
     return '\n'.join(s)
 
