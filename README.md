@@ -2,7 +2,7 @@
 
 # HaсkiOS OpenCore
 
-## What is here
+## Layout
 
 | Path | What |
 | --- | --- |

@@ -11,7 +11,7 @@
 
 | What | Feature / boot argument | State |
 | --- | --- | --- |
-| Boot to the home screen | — | Seen working on the phone (iOS 16.5, 2026-12-02) |
+| Boot to the home screen | none | Seen working on the phone (iOS 16.5, 2026-12-02) |
 | Touch | Novatek NT36672C (PID `0x595A`, SPI) | Seen working on the phone (`touch_flip=0`) |
 | Buttons | `buttons-pmic` / `buttons=1` | Seen working on the phone (PM6150L PON, PM6350 GPIO2 vol+) |
 | CPU frequency | `cpufreq-epss` / `cpufreq=1` | Hardware blocks extracted from device tree |

@@ -6,7 +6,7 @@ Starts an Android phone into Darwin (XNU on Android hardware) from RAM, the way 
 phone's storage, and holding power for 15 s brings Android back. This repository also holds the **Arcturus Engine**, the
 user-space GPU engine for Qualcomm Adreno.
 
-## What is here
+## Layout
 
 | Path | What |
 | --- | --- |

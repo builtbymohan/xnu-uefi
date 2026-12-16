@@ -16,7 +16,7 @@ on the phone" are three different statements: give the date and the Darwin build
 
 | What | Feature / boot argument | State |
 | --- | --- | --- |
-| Boot to the home screen | — | |
+| Boot to the home screen | none | |
 | Touch | | |
 | Buttons | `buttons-pmic` / `buttons=1` | |
 | CPU frequency | `cpufreq-epss` / `cpufreq=1` | |
