@@ -11,5 +11,8 @@ jobs:
         run: bash tools/check-publishable.sh
       - name: engine tests
         run: nice make -C graphics/arcturus -j2 test
+      - name: Swift package
+        working-directory: graphics/arcturus
+        run: swift test -j 2
       - name: chips
         run: make -C graphics/arcturus chips
