@@ -1,15 +1,35 @@
 name: check
 on: [push, pull_request]
 jobs:
+  # what needs no Mac: Linux runners are picked up at once, macOS ones can queue
   checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: boards and configuration
+        run: |
+          python3 tools/boards.py check
+          python3 tools/kconfig.py check
+      - name: nothing that must not be published
+        run: bash tools/check-publishable.sh
+      - name: the loader builds
+        run: |
+          sudo apt-get update && sudo apt-get install -y clang lld llvm
+          IOS=/nonexistent bash arch/arm64/boot/build.sh
+      - name: OpenCore
+        working-directory: boot/opencore
+        run: |
+          python3 -m compileall -q Library Platform Utilities
+          python3 -m Platform.OpenCore devices
+          python3 Utilities/ocvalidate/ocvalidate.py Docs/Sample.plist
+  engine:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: boards
-        run: python3 tools/boards.py check
-      - name: nothing that must not be published
-        run: bash tools/check-publishable.sh
       - name: engine tests
         run: nice make -C graphics/arcturus -j2 test
+      - name: Swift package
+        working-directory: graphics/arcturus
+        run: swift test -j 2
       - name: chips
         run: make -C graphics/arcturus chips
