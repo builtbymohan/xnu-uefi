@@ -1,0 +1,34 @@
+{
+  "codename": "enchilada",
+  "vendor": "oneplus",
+  "title": "OnePlus 6",
+  "product": "hakios_enchilada",
+  "soc": "sdm845",
+  "soc_family": "sdm8xx",
+  "cpus": 8,
+  "display": {
+    "width": 1080,
+    "height": 2280
+  },
+  "default_defconfig": "qcom_generic",
+  "boot": {
+    "fastboot_product": "enchilada",
+    "header_version": 1,
+    "page": 4096,
+    "ab": true
+  },
+  "bootargs": [
+    "-v",
+    "cpus=1",
+    "console_screen=1",
+    "console_scale=2",
+    "launchd_unsecure_cache=1",
+    "thermal=0"
+  ],
+  "apple": {
+    "name": "iPhone 11",
+    "model": "iPhone12,1",
+    "system": "iOS",
+    "build": "24B119"
+  }
+}

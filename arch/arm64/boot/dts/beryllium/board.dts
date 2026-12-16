@@ -1,0 +1,41 @@
+/dts-v1/;
+
+// Xiaomi Poco F1. Started by tools/boards.py new from sdm845-xiaomi-beryllium-tianma.dts.
+// Every value here is to be checked against the device before it is relied on (Documentation/porting.md).
+/ {
+	name = "beryllium";                     // what the loader puts in /chosen/darwin-board
+	description = "Xiaomi Poco F1";
+	soc = "sdm845";
+
+	// Nothing yet: a feature is listed once its driver has been seen to work on this board
+	// (Documentation/porting.md goes through them in the order to try).
+	features = <>;
+
+	backlight {
+		type = "soft";
+	};
+
+	// The keys on the PMICs, for the feature "buttons-pmic": SPMI slave << 8 | the high byte of the
+	// peripheral's registers.
+	buttons {
+		pon = <0x008>;
+		pon-name = "the PM8998's power-on block";
+		volume-up = <0x0c5>;
+		volume-up-name = "GPIO6 of the PM8998";
+	};
+
+	// The PMIC's real-time clock, read once at boot (rtc=0 leaves it alone): SPMI slave << 8 | the high byte
+	// of its RTC_RW block's registers.
+	rtc {
+		peripheral = <0x060>;
+		name = "the PM8998's RTC";
+	};
+
+	// Bluetooth H4, feature "bluetooth-wcn-uart": only values the tree associates explicitly.
+	// Fill the remaining bluetooth keys from arch/arm64/boot/dts/_template/board.dts; clock votes and
+	// VRM resource names need the clock/power drivers. Inspect with bt=-1 first.
+	// bluetooth {
+		// serial-engine = <0x00898000>;
+		// wrapper = <0x008c0000>;
+	// };
+};
