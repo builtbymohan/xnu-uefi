@@ -1,4 +1,4 @@
-/* made by tools/mk-pickermark.py from boot/opencore/Resources/HakiOS.png: do not edit */
+/* made by tools/mk-pickermark.py from boot/opencore/Resources/Darwin.png: do not edit */
 #define PICKER_MARK 64
 static const unsigned char picker_mark[PICKER_MARK * PICKER_MARK] = {
 	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,

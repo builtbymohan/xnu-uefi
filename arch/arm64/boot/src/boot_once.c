@@ -1,6 +1,6 @@
 /* Part of the loader (included by loader.c, not compiled alone): "boot once": the boot partition put back as it was. */
 /*
- * The HakiOS app starts a phone from itself by writing its image over the start of the boot partition and restarting.
+ * The Darwin app starts a phone from itself by writing its image over the start of the boot partition and restarting.
  * Before that it leaves in logdump, past the log, what was there: a record in one block of 4096 and the bytes after it
  * (boot/opencore/Library/OcInstallLib.py makes them). This puts them back, before anything else, so that whatever
  * happens next, the next restart is Android again.

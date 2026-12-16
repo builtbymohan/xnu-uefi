@@ -1,17 +1,17 @@
 /*
- * OpenPick: Android and HakiOS in one boot partition, chosen by the keys the phone was started with.
+ * OpenPick: Android and Darwin in one boot partition, chosen by the keys the phone was started with.
  *
  * It is what ABL starts as "the kernel" of such a boot image (boot/opencore/Library/OcDualLib.py makes one):
  *
  *   0                 this program
  *   2 MiB             the phone's own Android kernel, byte for byte
- *   after it, 2 MiB   OpenDuet with HakiOS behind it
+ *   after it, 2 MiB   OpenDuet with Darwin behind it
  *
  * On a phone whose recovery lives in the boot partition, ABL puts androidboot.force_normal_boot=1 on the command line of
  * every start except one into recovery (volume up + power, or "reboot recovery"). So: that argument missing means
- * recovery was asked for, and HakiOS starts in its place. Everything unclear starts Android: no device tree, a tree
+ * recovery was asked for, and Darwin starts in its place. Everything unclear starts Android: no device tree, a tree
  * with no androidboot. argument in it at all (a phone that keeps them in bootconfig), charging while powered off.
- * hakios.pick=hakios and hakios.pick=android say which by name (a boot image's own command line: for a try with
+ * darwin.pick=darwin and darwin.pick=android say which by name (a boot image's own command line: for a try with
  * "fastboot boot", which is a normal start).
  *
  * The MMU is off here: memory is read a byte at a time, and there is no stack. x0 to x3 reach the next program as ABL
@@ -34,7 +34,7 @@ _head:
 	.long	1                       /* version */
 android_at:
 	.quad	0                       /* the Android kernel, from _head */
-hakios_at:
+darwin_at:
 	.quad	0                       /* OpenDuet, from _head */
 android_size:
 	.quad	0                       /* the Android kernel's bytes: to take it out again */
@@ -113,7 +113,7 @@ at_h:
 	b.hs	on
 	ldrb	w4, [x11]
 	cmp	w4, #'h'
-	b.eq	to_hakios
+	b.eq	to_darwin
 	cmp	w4, #'a'
 	b.eq	to_android
 	b	on
@@ -122,8 +122,8 @@ looked:
 	tbz	x26, #0, to_android
 	tbnz	x26, #1, to_android
 
-to_hakios:
-	ldr	x5, hakios_at
+to_darwin:
+	ldr	x5, darwin_at
 	b	go
 to_android:
 	ldr	x5, android_at
@@ -160,6 +160,6 @@ s_normal:
 s_charger:
 	.asciz	"mode=charger"
 s_pick:
-	.asciz	"hakios.pick="
+	.asciz	"darwin.pick="
 	.balign	16
 _image_end:

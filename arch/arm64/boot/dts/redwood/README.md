@@ -4,7 +4,7 @@
 | --- | --- |
 | Device | Xiaomi POCO X5 Pro 5G (redwood) |
 | SoC | Qualcomm Snapdragon 778G (SM7325); `soc.dtsi` |
-| Used by | HakiOS OpenCore (`boot/opencore`): its app and CLI start this phone from this package, not from the draft the board tool makes of the phone's tree, which lists no drivers |
+| Used by | Darwin OpenCore (`boot/opencore`): its app and CLI start this phone from this package, not from the draft the board tool makes of the phone's tree, which lists no drivers |
 
 ## State
 

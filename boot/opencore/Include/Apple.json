@@ -1,5 +1,5 @@
 {
- "_comment": "The iPhones whose device tree can be given to Darwin as a phone's identity (opencore apple). model: the product type Apple's BuildManifest lists; width, height: the iPhone's own screen, to pick the one nearest a phone's. tested: the ones HakiOS has been seen to boot as. Nothing of Apple's is here: the device tree itself comes out of an IPSW one has.",
+ "_comment": "The iPhones whose device tree can be given to Darwin as a phone's identity (opencore apple). model: the product type Apple's BuildManifest lists; width, height: the iPhone's own screen, to pick the one nearest a phone's. tested: the ones Darwin has been seen to boot as. Nothing of Apple's is here: the device tree itself comes out of an IPSW one has.",
  "iPhone12,1": {"name": "iPhone 11", "width": 828, "height": 1792, "tested": true},
  "iPhone12,3": {"name": "iPhone 11 Pro", "width": 1125, "height": 2436},
  "iPhone12,5": {"name": "iPhone 11 Pro Max", "width": 1242, "height": 2688},

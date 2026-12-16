@@ -1,14 +1,14 @@
-"""HakiOS started from the phone itself. A phone cannot "fastboot boot" itself, and a DSU only swaps Android's system,
+"""Darwin started from the phone itself. A phone cannot "fastboot boot" itself, and a DSU only swaps Android's system,
 not its kernel: the image has to be in a partition the bootloader reads. This writes one, with root.
 
-recovery  the phone's separate recovery partition, where it has one. Android starts as before; HakiOS starts from the
+recovery  the phone's separate recovery partition, where it has one. Android starts as before; Darwin starts from the
           recovery keys; the stock recovery is put back from Android.
-boot      the boot partition of the slot in use. HakiOS then starts every time and Android does not, until a computer
+boot      the boot partition of the slot in use. Darwin then starts every time and Android does not, until a computer
           writes the copy back (fastboot flash boot COPY). Only with that copy off the phone.
 
-dual      boot made to hold both (OcDualLib.py): Android starts as always, HakiOS where recovery would.
+dual      boot made to hold both (OcDualLib.py): Android starts as always, Darwin where recovery would.
 
-once      boot written only until HakiOS's loader runs: it puts back what was there (kept in logdump) before anything
+once      boot written only until Darwin's loader runs: it puts back what was there (kept in logdump) before anything
           else, so the next restart is Android again (arch/arm64/boot/src/boot_once.c).
 
 Nothing else is ever written (but that record in logdump), and no slot is switched. Before a write the partition is copied to Download and the copy
@@ -27,7 +27,7 @@ from . import OcDualLib
 from .OcAdbLib import Device, DeviceError
 
 TARGETS = ('recovery', 'boot')
-BACKUPS = '/data/media/0/Download/HakiOS-backup'
+BACKUPS = '/data/media/0/Download/Darwin-backup'
 BY_NAME = '/dev/block/by-name'
 # the record the loader reads (arch/arm64/boot/src/conventions.h: BOOT_ONCE_*)
 ONCE_AT = 32 << 20
@@ -127,7 +127,7 @@ def backup(device: Device, target: str, folder: str = BACKUPS, say=print) -> dic
     block = ready(device, target)
     current = sha256(device, block)
     record = record_of(device, folder, block)
-    # (boot may also hold the pair of Android and HakiOS that a computer wrote: then its copy is the one before it)
+    # (boot may also hold the pair of Android and Darwin that a computer wrote: then its copy is the one before it)
     if record.get('file') and (current in (record.get('original'), record.get('written')) or has_dual(device, block)) \
             and sha256(device, record['file']) == record['original']:
         say(f'  the copy of {Path(block).name} is there: {record["file"]}')
@@ -174,8 +174,8 @@ def starts_from_boot(device: Device, image: str, block: str):
     """A phone whose boot is of header version 3 or 4 does not start an older one from it: OpenDuet's image (version 1)
     written there left a POCO X5 Pro in fastboot. From RAM it starts; from boot only the pair does (opencore dual)."""
     if header_version(device, block) in (3, 4) and header_version(device, image) < 3:
-        raise DeviceError('this phone does not start HakiOS\'s image from boot (it would stay in fastboot): put HakiOS '
-                          'beside Android instead ("Put HakiOS on the volume key", opencore dual)')
+        raise DeviceError('this phone does not start Darwin\'s image from boot (it would stay in fastboot): put Darwin '
+                          'beside Android instead ("Put Darwin on the volume key", opencore dual)')
 
 
 def put(device: Device, file: str, block: str, record: dict, folder: str, say):
@@ -200,7 +200,7 @@ def put(device: Device, file: str, block: str, record: dict, folder: str, say):
 
 
 def once(device: Device, image: Path, products: list[str], copied: bool = False, folder: str = BACKUPS, say=print):
-    """The boot partition set to start HakiOS one time. The next restart starts HakiOS; its loader writes back what was
+    """The boot partition set to start Darwin one time. The next restart starts Darwin; its loader writes back what was
     there before it does anything else. IMAGE is a file of ours (read here)."""
     block = ready(device, 'boot')
     check_image(device, str(image), products, block)
@@ -217,7 +217,7 @@ def once(device: Device, image: Path, products: list[str], copied: bool = False,
     if length > ONCE_MOST or room < ONCE_AT + 4096 + length:
         raise DeviceError(f'the image is too large for "once" ({length >> 20} MiB)')
     if not copied:
-        raise DeviceError('"once" writes boot: if HakiOS\'s loader does not run, only a computer brings Android back. '
+        raise DeviceError('"once" writes boot: if Darwin\'s loader does not run, only a computer brings Android back. '
                           'Make the copy (opencore backup --target boot), take it off the phone, then say you have '
                           '(--i-have-a-copy)')
     record = backup(device, 'boot', folder, say)
@@ -242,7 +242,7 @@ def once(device: Device, image: Path, products: list[str], copied: bool = False,
         raise DeviceError('logdump did not keep the copy: boot was not written')
     say(f'  writing the start of {Path(block).name} ({length >> 20} MiB)')
     put(device, str(written), block, record, folder, say)
-    say('  ready. The next restart starts HakiOS; the one after it is Android again')
+    say('  ready. The next restart starts Darwin; the one after it is Android again')
 
 
 def normal_start_is_marked(device: Device) -> bool:
@@ -254,23 +254,23 @@ def has_dual(device: Device, block: str) -> bool:
     return device.su_bytes(f'head -c {4096 + 0x44} {quoted(block)} | tail -c 4') == OcDualLib.MARK
 
 
-def dual(device: Device, pick: bytes, hakios: bytes, products: list[str], work: Path, copied: bool = False,
+def dual(device: Device, pick: bytes, darwin: bytes, products: list[str], work: Path, copied: bool = False,
          folder: str = BACKUPS, say=print):
-    """boot made to start Android as always and HakiOS where recovery would. HAKIOS: OpenDuet with its payload."""
+    """boot made to start Android as always and Darwin where recovery would. DARWIN: OpenDuet with its payload."""
     block = ready(device, 'boot')
     names = phone_names(device)
     if not names & {p.lower() for p in products}:
-        raise DeviceError(f'HakiOS was built for {", ".join(products) or "no phone it names"}, this one is '
+        raise DeviceError(f'Darwin was built for {", ".join(products) or "no phone it names"}, this one is '
                           f'{", ".join(sorted(names))}: not written')
     if partition(device, 'recovery'):
         raise DeviceError('this phone has a recovery partition of its own: install there (--target recovery)')
     if not normal_start_is_marked(device):
-        raise DeviceError('this bootloader does not mark a normal start (androidboot.force_normal_boot=1): HakiOS and '
+        raise DeviceError('this bootloader does not mark a normal start (androidboot.force_normal_boot=1): Darwin and '
                           'Android cannot be told apart here')
-    # (the loader clears the "start recovery" note Android leaves there; without it every start would be HakiOS)
+    # (the loader clears the "start recovery" note Android leaves there; without it every start would be Darwin)
     if 'misc' not in device.su(f'ls {BY_NAME}').split():
         raise DeviceError('this phone has no misc partition')
-    if b'recovery note' not in hakios:
+    if b'recovery note' not in darwin:
         raise DeviceError('the loader in this build is an older one: build it again with this app')
     if not copied:
         raise DeviceError('this writes boot: if the phone then does not start, only a computer brings it back. Make '
@@ -280,23 +280,23 @@ def dual(device: Device, pick: bytes, hakios: bytes, products: list[str], work: 
     head = device.su_bytes(f'head -c 4096 {quoted(record["file"])}')
     try:
         stock = device.su_bytes(f'head -c {OcDualLib.used(head)} {quoted(record["file"])}')
-        image = OcDualLib.compose(pick, stock, hakios)
+        image = OcDualLib.compose(pick, stock, darwin)
     except OcDualLib.DualError as error:
         raise DeviceError(str(error))
     file = work / 'dual.img'
     file.write_bytes(image)
     room = int(done(device, f'blockdev --getsize64 {quoted(block)}').strip())
     if len(image) > room:
-        raise DeviceError(f'Android and HakiOS together are {len(image) >> 20} MiB, {Path(block).name} takes '
+        raise DeviceError(f'Android and Darwin together are {len(image) >> 20} MiB, {Path(block).name} takes '
                           f'{room >> 20} MiB')
-    say(f'  writing {Path(block).name} ({len(image) >> 20} MiB): Android\'s kernel and ramdisk as they were, HakiOS beside')
+    say(f'  writing {Path(block).name} ({len(image) >> 20} MiB): Android\'s kernel and ramdisk as they were, Darwin beside')
     put(device, str(file), block, record, folder, say)
     file.unlink()
-    say('  written. The phone starts Android as before. For HakiOS: power it off, then hold volume up + power')
+    say('  written. The phone starts Android as before. For Darwin: power it off, then hold volume up + power')
 
 
 def boot_state(device: Device, folder: str = BACKUPS) -> dict:
-    """What boot holds: 'dual' (Android and HakiOS), 'alone' (HakiOS written over Android's), 'plain' (Android's, or
+    """What boot holds: 'dual' (Android and Darwin), 'alone' (Darwin written over Android's), 'plain' (Android's, or
     anything else this did not write); and the copy of what was there before."""
     block = ready(device, 'boot')
     record = record_of(device, folder, block)
@@ -309,15 +309,15 @@ def boot_state(device: Device, folder: str = BACKUPS) -> dict:
     return {'boot': state, 'copy': record.get('file', '')}
 
 
-def hakios_reboot(device: Device, copied: bool = False, folder: str = BACKUPS, say=print):
-    """Restart into HakiOS, from what boot holds."""
+def darwin_reboot(device: Device, copied: bool = False, folder: str = BACKUPS, say=print):
+    """Restart into Darwin, from what boot holds."""
     found = boot_state(device, folder)
     if found['boot'] == 'plain':
-        raise DeviceError('HakiOS is not in boot yet: install it first ("Put HakiOS on the volume key")')
+        raise DeviceError('Darwin is not in boot yet: install it first ("Put Darwin on the volume key")')
     if found['boot'] == 'alone' and not copied:
-        raise DeviceError('boot holds HakiOS alone: after a restart Android does not start until a computer writes '
+        raise DeviceError('boot holds Darwin alone: after a restart Android does not start until a computer writes '
                           f'{Path(found["copy"]).name} back. With that file on a computer: --i-have-a-copy')
-    say('  restarting into HakiOS')
+    say('  restarting into Darwin')
     device.su('reboot recovery' if found['boot'] == 'dual' else 'reboot')
 
 
@@ -335,9 +335,9 @@ def install(device: Device, image: str, products: list[str], target: str, copied
     say(f'  writing {Path(block).name} ({size >> 20} MiB)')
     put(device, image, block, record, folder, say)
     if target == 'recovery':
-        say('  written. Android starts as before. For HakiOS: power the phone off, then hold volume up + power')
+        say('  written. Android starts as before. For Darwin: power the phone off, then hold volume up + power')
     else:
-        say('  written. The phone now starts HakiOS. For Android again, from a computer: hold volume down + power, '
+        say('  written. The phone now starts Darwin. For Android again, from a computer: hold volume down + power, '
             f'then fastboot flash boot {Path(record["file"]).name}')
 
 
@@ -353,7 +353,7 @@ def restore(device: Device, folder: str = BACKUPS, say=print):
             continue
         ready(device, target)
         if sha256(device, block) not in (record['written'], record['original']):
-            say(f'  {Path(block).name} has changed since HakiOS wrote it (an update, or another kernel): left alone. '
+            say(f'  {Path(block).name} has changed since Darwin wrote it (an update, or another kernel): left alone. '
                 f'The copy from before is {record["file"]}')
             continue
         if sha256(device, record['file']) != record['original']:
@@ -364,4 +364,4 @@ def restore(device: Device, folder: str = BACKUPS, say=print):
         record['written'] = ''
         keep_record(device, folder, block, record)
         restored += 1
-    say(f'  {restored} partitions put back' if restored else '  nothing was written by HakiOS: nothing to put back')
+    say(f'  {restored} partitions put back' if restored else '  nothing was written by Darwin: nothing to put back')

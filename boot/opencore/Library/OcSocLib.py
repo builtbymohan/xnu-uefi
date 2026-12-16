@@ -1,10 +1,10 @@
 """Which chip a phone has, and whose, from what Android and its device tree say.
 
-HakiOS boots on Qualcomm's chips (its kernel has their platform, its loader runs under their UEFI). MediaTek's are
-recognised and dumped so that their port can start: their phones boot LK, not UEFI, and the HakiOS kernel has no
+Darwin boots on Qualcomm's chips (its kernel has their platform, its loader runs under their UEFI). MediaTek's are
+recognised and dumped so that their port can start: their phones boot LK, not UEFI, and the Darwin kernel has no
 MediaTek platform yet (analyze.checklist says what is missing). Samsung's Exynos and Google's Tensor are read the same
 way, so that whoever has such a phone can test what is there and send its report: the phone is dumped, named and
-checked against what HakiOS needs, and its EFI folder is a draft (the kernel has neither platform). Unisoc's and the
+checked against what Darwin needs, and its EFI folder is a draft (the kernel has neither platform). Unisoc's and the
 rest are named and turned away.
 """
 from __future__ import annotations
@@ -12,8 +12,8 @@ from __future__ import annotations
 import re
 
 QUALCOMM, MEDIATEK = 'qualcomm', 'mediatek'
-SUPPORTED = (QUALCOMM,)                  # what HakiOS boots today
-TESTED = ('samsung', 'google')          # Exynos and Tensor: dumped and reported, for testers; HakiOS does not boot them
+SUPPORTED = (QUALCOMM,)                  # what Darwin boots today
+TESTED = ('samsung', 'google')          # Exynos and Tensor: dumped and reported, for testers; Darwin does not boot them
 RECOGNISED = (QUALCOMM, MEDIATEK) + TESTED      # what OpenCore dumps and drafts a port for
 
 # ro.board.platform / the tree's compatible -> SoC (Qualcomm's platform codenames, as Android's and Linux's trees name them)
@@ -86,7 +86,7 @@ def identify(props: dict[str, str], compatible: list[str], msm_id: int | None) -
     maker = vendor(props, compatible)
     if maker not in RECOGNISED:
         name = props.get('ro.soc.model') or props.get('ro.hardware') or 'unknown'
-        return None, f'a {maker or "unknown"} chip ({name}): not one HakiOS knows'
+        return None, f'a {maker or "unknown"} chip ({name}): not one Darwin knows'
     if maker in TESTED:
         # (no number to parse: the platform's own name, as the report and the package are named by it)
         for key in ('ro.board.platform', 'ro.soc.model', 'ro.hardware.chipname', 'ro.hardware'):

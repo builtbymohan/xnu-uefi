@@ -43,7 +43,7 @@ sys.path.insert(0, str(ROOT / 'boot/opencore'))
 import boards  # noqa: E402
 import device  # noqa: E402
 import package  # noqa: E402
-from Library import OcBoardLib, OcConfigurationLib, OcHakiosLib, OcProfileLib  # noqa: E402
+from Library import OcBoardLib, OcConfigurationLib, OcDarwinLib, OcProfileLib  # noqa: E402
 
 HOMEBREW = ('/opt/homebrew/opt/llvm/bin', '/opt/homebrew/opt/lld/bin', '/opt/homebrew/bin', '/usr/local/opt/llvm/bin')
 
@@ -120,7 +120,7 @@ def board_package(codename: str, source: str | None, dump: Path | None, work: Pa
         say(f'package: arch/arm64/boot/dts/{codename}')
         return
     said = []
-    manifest = OcHakiosLib.device_manifest(ROOT, codename)
+    manifest = OcDarwinLib.device_manifest(ROOT, codename)
     named = (manifest.get('board_package') or {}).get('from')
     # (a source that was asked for is the only one tried: another's package would be built unasked)
     tries = [source] if source else ([named] if named else []) + [None]
@@ -168,7 +168,7 @@ def build_kernel(jobs: int | None, release: bool = False) -> Path:
     env = dict(os.environ, KERNEL_CONFIG='RELEASE') if release else dict(os.environ)
     if subprocess.run(command, env=env).returncode:
         raise BrunchError('the kernel did not build (the messages above; Documentation/building.md)')
-    built = OcHakiosLib.built_kernel(ROOT, env)
+    built = OcDarwinLib.built_kernel(ROOT, env)
     if not built.is_file():
         raise BrunchError('kernel/build.sh ended well but there is no kernel where it should be (XNU_SRC)')
     return built
@@ -236,7 +236,7 @@ def brunch(argv=None) -> int:
     arguments = ['--device', codename, '--kernel', str(kernel), '--loader', str(loader), '--dtb', str(trees)]
     if dump:
         arguments += ['--dump', str(dump)]
-    if not OcHakiosLib.device_manifest(ROOT, codename) and codename not in OcProfileLib.DEVICES:
+    if not OcDarwinLib.device_manifest(ROOT, codename) and codename not in OcProfileLib.DEVICES:
         # (a phone nothing is written down about but its package: the chip's name is in it)
         soc = boards.usable(codename, 'brunch.py')[1].get(codename, {}).get('soc')
         if soc:

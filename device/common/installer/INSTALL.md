@@ -1,4 +1,4 @@
-# HakiOS on the @TITLE@
+# Darwin on the @TITLE@
 
 [Русский](INSTALL.ru.md) · [中文](INSTALL.zh.md)
 
@@ -6,7 +6,7 @@ This starts Apple's open XNU kernel on the phone, **from RAM**. Nothing is insta
 restart it (hold power for 15 seconds) and Android is back as it was. The one write: the loader keeps its log in the
 `logdump` partition, where the phone keeps crash dumps, if there is one.
 
-**What you get:** the kernel's log on the phone's screen, then the HakiOS boot menu and shell.
+**What you get:** the kernel's log on the phone's screen, then the Darwin boot menu and shell.
 **What you do not get:** iOS or any Apple program. This package holds nothing of Apple's.
 
 This is an unofficial build for testing. It is for `@PRODUCT@` only: the script checks and refuses another phone.

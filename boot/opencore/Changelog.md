@@ -2,21 +2,21 @@
 
 ## Unreleased
 
-- The HakiOS app's "Install and start HakiOS" makes the build again from its own kit each time (the files one gave, the
+- The Darwin app's "Install and start Darwin" makes the build again from its own kit each time (the files one gave, the
   boot arguments and the identity stay): an earlier kit's loader had left a phone starting with a loader that did
   not know `darwin_part=`.
 - `opencore apple`: the iPhone Darwin is told it is, as a Mac is chosen on a PC. Alone it lists the iPhones
   (`Include/Apple.json`; `--width W --height H` names the one whose screen is nearest a phone's); with an EFI folder,
   `--model iPhone14,5` sets it in `PlatformInfo > Generic`, and `--identity IPSW` (or a `DeviceTree.bin`) makes that
   iPhone's device tree the identity the loader gives Darwin. `init-device` takes `--model` too. `apple EFI --json` is
-  what the HakiOS app's "iPhone Darwin is told it is" list reads.
+  what the Darwin app's "iPhone Darwin is told it is" list reads.
 - `Kernel > ImportBoard` (default on): the phone of `OC/DeviceTree` goes into the boot image, and the loader and the
   kernel take it from there. No rebuild for a phone they were not built with.
 - `Kernel > Add`: the phone's drivers, a switch each in `config.plist`. The boot arguments `-x` (safe mode) and
   `driver_block=` leave them out of one boot.
 - Fixed: `validate` said "ready to boot" when the phone's description did not go into the image and the loader and the
   kernel had none of their own for it.
-- `opencore auto`, and `HakiOS.command` / `HakiOS.bat`: waits for the phone, asks nothing, boots from RAM.
+- `opencore auto`, and `Darwin.command` / `Darwin.bat`: waits for the phone, asks nothing, boots from RAM.
 - A release kit's `prebuilt/` is used: no compiler is needed.
 - Fixed: the kit did not take the checkout it is part of, but another one under the home folder.
 
@@ -29,14 +29,14 @@
 - `opencore dump`: the firmware streamed as a tar over adb, a hundred files at a time.
 - validate: the loader a PE, the kernel a Mach-O, the RAM disk APFS; the payload's parts within 64 MiB together.
 - `REPORT.md` lists the firmware put in no group, by folder.
-- `opencore qemu`, `shell` and `exec` take `--hakios`; `opencore qemu` and `doctor` check for bash 4 or newer.
+- `opencore qemu`, `shell` and `exec` take `--darwin`; `opencore qemu` and `doctor` check for bash 4 or newer.
 - `opencore shell`, `exec`: the kernel's memory, clock and network lines left out of the output.
-- Logs kept in the same second no longer overwrite each other; the HakiOS checkout found is the most recently built.
+- Logs kept in the same second no longer overwrite each other; the Darwin checkout found is the most recently built.
 
 ## 0.7.4
 
 - OpenDuet: what stopped it written on the screen under the red stripes (a phone has no serial port); GetTime from
-  the time the image was packed (HakiOS starts with the date); UEFI variables in RAM, boot-args under Apple's GUID;
+  the time the image was packed (Darwin starts with the date); UEFI variables in RAM, boot-args under Apple's GUID;
   FreePages and FreePool give memory back; ExitBootServices checks the map key.
 - `Booter > Fastboot > PageSize`, the phone's own taken by `opencore build`.
 - `opencore build` again keeps `board.dts` and `soc.dtsi` changed by hand (the new ones go beside them as `.made`).
@@ -62,7 +62,7 @@
 - validate: a near key name for a misspelt one; paths outside the EFI folder; `PayloadBase` alignment; startup
   commands longer than launchd reads.
 - A config.plist, props.json or device tree that cannot be read is said in one line, never a traceback.
-- `opencore doctor`: Python 3.12, QEMU, and whether HakiOS's loader and kernel are built.
+- `opencore doctor`: Python 3.12, QEMU, and whether Darwin's loader and kernel are built.
 - OpenDuet: a pool allocator (small allocations no longer take a page and a map entry each), merged map entries,
   GOP Blt, GetMemoryMap's statuses as the spec has them, map_take guarded.
 - launchd: the prompt said once per command (no keyboard flooded the screen with it); 16 KiB of startup commands;
@@ -83,7 +83,7 @@
 
 ## 0.7.0
 
-- `--add-board` (and the question in `./opencore`): a phone HakiOS has never seen gets its package into the HakiOS
+- `--add-board` (and the question in `./opencore`): a phone Darwin has never seen gets its package into the Darwin
   checkout (`tools/device.py add`) and the kernel and loader built again with it, so that they know it.
 - Pictures in the README: the boot menu on a phone's screen, and the boot chain.
 - Published, with the Arcturus Engine.
@@ -102,7 +102,7 @@
 - **OpenDuet**: OpenCore's own UEFI, written from scratch (`Platform/OpenDuet`), in place of Mu-Silicium. ABL starts
   it as Linux; it reads the memory and reserved regions from the device tree ABL gives every kernel, maps them,
   puts the payload in place, gives the loader the UEFI it needs (memory map, pages, pool, GOP, timer, text, reset)
-  and starts HakiOS's loader.efi unchanged. Nothing per phone: one image for every Snapdragon.
+  and starts Darwin's loader.efi unchanged. Nothing per phone: one image for every Snapdragon.
 - Mu-Silicium is gone: `opencore uefi`, the stock UEFI's dump, `--uefi DIR`, BootShim and the FD's numbers.
   `config.plist`'s `UEFI` is now `Driver`, `DeviceTree`, `DeviceTreeFrom`, `PayloadBase`, `Output`.
 - `opencore dump --root` reads the stock boot image's device trees (boot, or vendor_boot for v3 and v4), which ABL
@@ -113,7 +113,7 @@
 ## 0.4.0
 
 - The boot menu is OpenCore's builtin text menu again, at twice the console font's size: `console_scale=2` in the
-  default `boot-args` has the HakiOS kernel draw its 8 x 16 font at 16 x 32 (the kernel's console-scale change), so
+  default `boot-args` has the Darwin kernel draw its 8 x 16 font at 16 x 32 (the kernel's console-scale change), so
   the menu, the `OC:` log and the shell are all larger. The block letters are gone.
 - `Misc > Boot > Screen` is reckoned at the font's scaled size (67 x 75 on a 1080 x 2400 screen).
 

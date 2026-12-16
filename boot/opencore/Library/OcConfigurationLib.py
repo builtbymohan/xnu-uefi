@@ -24,11 +24,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import OcHakiosLib
+from . import OcDarwinLib
 from . import OcSocLib as socs
 
 CONFIG = 'OC/config.plist'
-OLD_CONFIG = 'HAKIOS/config.plist'                   # (a folder made by OpenCore 0.1)
+OLD_CONFIG = 'DARWIN/config.plist'                   # (a folder made by OpenCore 0.1)
 APPLE_GUID = '7C436110-AB2A-4BBB-A880-FE41995C9F82'   # Apple's NVRAM variables, boot-args among them
 
 # the EFI folder (Docs/Configuration.md, "The EFI folder")
@@ -45,13 +45,13 @@ RESIDENT = 'OC/Darwin/resident.apfs'
 UEFI_DIR = 'OC/UEFI'
 DUET = 'OC/UEFI/OpenDuet.bin'
 BOOT_DTB = 'OC/UEFI/device-tree.dtb'
-PAYLOAD_BASE = 0xF0000000           # where HakiOS's loader looks for its payload (its conventions.h)
+PAYLOAD_BASE = 0xF0000000           # where Darwin's loader looks for its payload (its conventions.h)
 PAYLOAD_ROOM = 0x04000000 - 0x1000  # what OpenDuet keeps for it there (OcDuetLib.PAYLOAD_MAX, less its headers)
 LOGS = 'OC/Logs'
 
-# A first boot: the kernel's log and launchd's picker on the screen. thermal=0: HakiOS's thermal limiter is on by
+# A first boot: the kernel's log and launchd's picker on the screen. thermal=0: Darwin's thermal limiter is on by
 # default and writes a line a second, which scrolls launchd's screen away (seen on a POCO X5 Pro)
-# console_scale=2: the console's 8 x 16 font drawn at 16 x 32, as OpenCore's UIScale 2 (a HakiOS kernel from the
+# console_scale=2: the console's 8 x 16 font drawn at 16 x 32, as OpenCore's UIScale 2 (a Darwin kernel from the
 # console-scale change on; an older one ignores it)
 DEFAULT_ARGS = ['-v', 'cpus=1', 'console_screen=1', 'console_scale=2', 'launchd_unsecure_cache=1', 'thermal=0']
 NEVER = ('ufs_write',)           # the one argument that writes to the phone's storage: only with AllowFlashWrite
@@ -157,7 +157,7 @@ def load(efi: Path) -> dict:
     path = efi / CONFIG
     if not path.is_file():
         if (efi / OLD_CONFIG).is_file():
-            raise ConfigError(f'{efi}: made by OpenCore 0.1 (HAKIOS/config.plist): build it again (opencore build DUMP)')
+            raise ConfigError(f'{efi}: made by OpenCore 0.1 (DARWIN/config.plist): build it again (opencore build DUMP)')
         raise ConfigError(f'{path}: no config.plist (opencore build makes one)')
     return with_failsafes(read(path), SCHEMA)
 
@@ -332,7 +332,7 @@ def check_config(config: dict) -> tuple[list[str], list[str]]:
                       'var_apfs=1 and root_apfs=, the kernel then writes nowhere else)')
     vendor = config['PlatformInfo']['Phone']['Vendor']
     if vendor not in socs.SUPPORTED:
-        errors.append(f'PlatformInfo > Phone > Vendor: HakiOS does not boot {vendor or "unknown"} chips yet (the folder '
+        errors.append(f'PlatformInfo > Phone > Vendor: Darwin does not boot {vendor or "unknown"} chips yet (the folder '
                       'is a draft for a port)')
     boot = config['Misc']['Boot']
     if boot['PickerMode'] != 'Builtin':
@@ -370,10 +370,10 @@ def check_config(config: dict) -> tuple[list[str], list[str]]:
             errors.append(f'{where}: {path} is outside the EFI folder; paths are from it (OC/...)')
     base = config['UEFI']['PayloadBase']
     if base <= 0 or base % 0x200000 or base + 0x04000000 > 1 << 39:
-        errors.append(f'UEFI > PayloadBase: {base:#x}; a 2 MiB-aligned address under 512 GiB is needed (HakiOS\'s '
+        errors.append(f'UEFI > PayloadBase: {base:#x}; a 2 MiB-aligned address under 512 GiB is needed (Darwin\'s '
                       f'loader looks at {PAYLOAD_BASE:#x})')
     elif base != PAYLOAD_BASE:
-        warnings.append(f'UEFI > PayloadBase: {base:#x}; HakiOS\'s loader looks for its payload at {PAYLOAD_BASE:#x} '
+        warnings.append(f'UEFI > PayloadBase: {base:#x}; Darwin\'s loader looks for its payload at {PAYLOAD_BASE:#x} '
                         'unless it was built otherwise')
     output = config['UEFI']['Output']
     if config['Booter']['Loader']['FramebufferBase'] and not (output['Width'] and output['Height']):
@@ -476,7 +476,7 @@ def check_files(efi: Path, config: dict) -> tuple[list[str], list[str]]:
         path = efi / paths[key]
         if path.is_file() and b'\0' + name.encode() + b'\0' not in path.read_bytes():
             warnings.append(f'{paths[key]} does not name the board "{name}": built before its package was there, it '
-                            'will not know the phone (HakiOS: tools/device.py add EFI/OC/DeviceTree, then build again)')
+                            'will not know the phone (Darwin: tools/device.py add EFI/OC/DeviceTree, then build again)')
     for path, digest in config.get('#Generated', {}).get('Files', {}).items():
         if (efi / path).is_file() and sha256(efi / path) != digest:
             warnings.append(f'{path}: changed since opencore build')
@@ -536,11 +536,11 @@ DRIVER_NAMES = {
 
 
 def board_tool(arguments: list[str]) -> tuple[bytes | None, str]:
-    """HakiOS's tools/boards.py with ARGUMENTS: (what it printed, '') or (None, why not)."""
-    hakios = OcHakiosLib.find(None)
-    tool = hakios / 'tools/boards.py' if hakios else None
+    """Darwin's tools/boards.py with ARGUMENTS: (what it printed, '') or (None, why not)."""
+    darwin = OcDarwinLib.find(None)
+    tool = darwin / 'tools/boards.py' if darwin else None
     if tool is None or not tool.is_file():
-        return None, 'no HakiOS checkout here (tools/boards.py)'
+        return None, 'no Darwin checkout here (tools/boards.py)'
     done = subprocess.run([sys.executable, str(tool), *arguments], capture_output=True)
     if done.returncode:
         said = done.stderr.decode(errors='replace').strip().splitlines()
@@ -571,7 +571,7 @@ def with_new_switches(kept: list[dict], made: list[dict]) -> list[dict]:
 
 def board_data(efi: Path, config: dict) -> tuple[bytes | None, str]:
     """The phone of the EFI folder (DeviceTree > Board and the SoC file beside it, with Kernel > Add's switches) as the
-    boot data HakiOS's loader and kernel read: (data, '') or (None, why not). What OpenCore's config.plist is to a PC:
+    boot data Darwin's loader and kernel read: (data, '') or (None, why not). What OpenCore's config.plist is to a PC:
     the phone is described beside the kernel, and the kernel is not built for it."""
     arguments = ['data', config['PlatformInfo']['Phone']['Codename'], '--package',
                  str((efi / config['DeviceTree']['Board']).parent)]
@@ -585,10 +585,10 @@ def picker_args(efi: Path, config: dict) -> list[str]:
     """The boot arguments by which the loader asks what to start (arch/arm64/boot/src/picker.c), where Misc > Boot >
     ShowPicker is on and the phone's keys are described: spmi { } of the SoC file, buttons { } of the board file."""
     boot, board = config['Misc']['Boot'], config['DeviceTree']['Board']
-    hakios = OcHakiosLib.find(None)
-    if not boot['ShowPicker'] or boot['Timeout'] <= 0 or not board or hakios is None:
+    darwin = OcDarwinLib.find(None)
+    if not boot['ShowPicker'] or boot['Timeout'] <= 0 or not board or darwin is None:
         return []
-    sys.path.insert(0, str(hakios / 'tools'))
+    sys.path.insert(0, str(darwin / 'tools'))
     try:
         import boardfile
         import boards
@@ -603,7 +603,7 @@ def picker_args(efi: Path, config: dict) -> list[str]:
             raise
         return []
     finally:
-        sys.path.remove(str(hakios / 'tools'))
+        sys.path.remove(str(darwin / 'tools'))
     return [f'picker={boot["Timeout"]}', 'pickerkeys=' + ','.join(f'0x{value:x}' for value in values)]
 
 

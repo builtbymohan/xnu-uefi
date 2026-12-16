@@ -21,7 +21,7 @@ GitHub runs the same on every pull request.
 ## What never goes in
 
 Vendor firmware (`*.bin`, `*.mbn`, `*_fw.h`), a device tree as a binary, any file of Apple's (an IPSW, an image, an
-identity blob), your SMBIOS seed, keys. `tools/check-publishable.sh` looks for these. HakiOS does not distribute
+identity blob), your SMBIOS seed, keys. `tools/check-publishable.sh` looks for these. Darwin does not distribute
 Apple's software and a pull request is not the place to start.
 
 ## Rules of the house

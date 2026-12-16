@@ -52,7 +52,7 @@
 #if SOC_IS_VIRTUALIZED
 #  CPU_COUNTERS_BASE = [ ]
 #else /*!SOC_IS_VIRTUALIZED*/
-#  CPU_COUNTERS_BASE = [  ]   # hakios: BCM2837/Cortex has no Apple CPMU; disables cpc/kpc
+#  CPU_COUNTERS_BASE = [  ]   # darwin: BCM2837/Cortex has no Apple CPMU; disables cpc/kpc
 #endif /*SOC_IS_VIRTUALIZED*/
 #  PERF_DBG_BASE =  [ mach_kdp config_serial_kdp CPU_COUNTERS_BASE kperf ]
 #  PERF_DBG_RELEASE=[ PERF_DBG_BASE ist_kdebug ]
@@ -67,12 +67,12 @@
 #  SCHED_DEV =      [ SCHED_BASE config_sched_rt_allow ]
 #  SCHED_DEBUG =    [ SCHED_BASE config_sched_rt_allow ]
 #  VM_BASE =        [ vm_pressure_events jetsam memorystatus config_code_decryption phantom_cache config_secluded_memory config_cs_validation_bitmap config_deferred_reclaim config_map_ranges ]
-#  VM_RELEASE =     [ VM_BASE dynamic_codesigning ]   # hakios: JIT mappings, as with a DEVELOPMENT kernel
+#  VM_RELEASE =     [ VM_BASE dynamic_codesigning ]   # darwin: JIT mappings, as with a DEVELOPMENT kernel
 #  VM_DEV =         [ VM_BASE dynamic_codesigning ubsan_minimal ]
 #  VM_DEBUG =       [ VM_BASE dynamic_codesigning ubsan_minimal ]
 #  VM_KASAN =       [ VM_BASE dynamic_codesigning kernel_tagging kernel_tbi config_kasan config_ubsan config_kcov config_ksancov ]
 #  SECURITY_BASE =    [ config_macf kernel_integrity config_secure_bsd_root ]
-#  SECURITY_RELEASE = [ SECURITY_BASE config_setuid ]   # hakios: set-uid, as with a DEVELOPMENT kernel
+#  SECURITY_RELEASE = [ SECURITY_BASE config_setuid ]   # darwin: set-uid, as with a DEVELOPMENT kernel
 #  SECURITY_DEV =     [ SECURITY_BASE config_setuid config_kas_info ]
 #  SECURITY_DEBUG =   [ SECURITY_BASE config_setuid config_kas_info ]
 #  BASE =           [ MULTIPATH VPN ]

@@ -41,7 +41,7 @@
 #include "src/own_partition.c"    /* the one partition a write may reach: is this it? */
 #include "src/partition_named.c"  /* a partition of the phone's storage, by its name */
 #include "src/boot_once.c"        /* "boot once": the boot partition put back as it was, before anything else */
-#include "src/recovery_note.c"    /* HakiOS in recovery's place: the "start recovery" note in misc cleared */
+#include "src/recovery_note.c"    /* Darwin in recovery's place: the "start recovery" note in misc cleared */
 #include "src/dsu_extents.c"      /* where the DSU image lies in userdata: Android's lp_metadata, read */
 #include "src/dsu_place.c"        /* the DSU image found on the phone, and read through its extents */
 #include "src/ufs_service.c"      /* ufs=2, the service itself: the storage's units and partitions listed, the kernel's requests answered */

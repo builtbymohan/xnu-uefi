@@ -1,7 +1,7 @@
 # Testing on a Samsung or a Pixel
 
-HakiOS has no kernel platform for Samsung's Exynos or Google's Tensor, so these phones are not booted. They are
-**read and reported**: OpenCore dumps the phone, names its chip, checks it against what HakiOS needs, and writes
+Darwin has no kernel platform for Samsung's Exynos or Google's Tensor, so these phones are not booted. They are
+**read and reported**: OpenCore dumps the phone, names its chip, checks it against what Darwin needs, and writes
 `REPORT.md`. That is the test, and it is what makes a port possible later.
 
 | Phone | What runs | Result |

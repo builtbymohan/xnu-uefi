@@ -1,12 +1,12 @@
-"""Android and HakiOS in one boot partition (Platform/OpenPick): Android starts as always, HakiOS where the phone's
+"""Android and Darwin in one boot partition (Platform/OpenPick): Android starts as always, Darwin where the phone's
 recovery would (volume up + power, or "reboot recovery").
 
 For phones whose recovery lives in the boot partition (boot header v3, no recovery partition). The boot image made here
 is the phone's own: its Android kernel and ramdisk byte for byte, the picker in front of the kernel and OpenDuet with
-HakiOS behind it.
+Darwin behind it.
 
   build(out)                              the picker, from source
-  compose(pick, stock, hakios, cmdline)   the boot image, from the phone's boot image and HakiOS's OpenDuet + payload
+  compose(pick, stock, darwin, cmdline)   the boot image, from the phone's boot image and Darwin's OpenDuet + payload
   android_kernel(kernel)                  the Android kernel inside a composed one (or the kernel itself)
 """
 from __future__ import annotations
@@ -66,7 +66,7 @@ def parse(stock: bytes) -> dict:
     kernel_size, ramdisk_size, os_version, header_size = struct.unpack_from('<4I', stock, 8)
     version = struct.unpack_from('<I', stock, 40)[0]
     if version != 3:
-        raise DualError(f'the boot image has header v{version}; Android and HakiOS together need v3')
+        raise DualError(f'the boot image has header v{version}; Android and Darwin together need v3')
     ramdisk_at = 4096 + kernel_size + (-kernel_size % 4096)
     if len(stock) < ramdisk_at + ramdisk_size:
         raise DualError('the boot image is cut short')
@@ -99,25 +99,25 @@ def android_kernel(kernel: bytes) -> bytes:
     return kernel
 
 
-def compose(pick: bytes, stock: bytes, hakios: bytes, cmdline: str = '') -> bytes:
-    """HAKIOS is OpenDuet, configured, with the payload behind it. CMDLINE is added to the boot image's own."""
+def compose(pick: bytes, stock: bytes, darwin: bytes, cmdline: str = '') -> bytes:
+    """DARWIN is OpenDuet, configured, with the payload behind it. CMDLINE is added to the boot image's own."""
     if pick[0x40:0x44] != MARK:
         raise DualError('not an OpenPick image')
-    if hakios[56:60] != b'ARMd' or hakios[0x40:0x44] != b'ODCF':
+    if darwin[56:60] != b'ARMd' or darwin[0x40:0x44] != b'ODCF':
         raise DualError('not an OpenDuet image')
     boot = parse(stock)
     android = android_kernel(boot['kernel'])
     text_offset, image_size, flags = struct.unpack_from('<QQQ', android, 8)
     if not image_size or text_offset >= SLOT:
         raise DualError('the Android kernel\'s header does not say how large it is in memory')
-    hakios_at = SLOT + len(android) + (-len(android) % SLOT)
+    darwin_at = SLOT + len(android) + (-len(android) % SLOT)
     head = bytearray(pad(pick, 4096))
     if len(head) > SLOT:
         raise DualError('OpenPick is too large')
-    span = max(SLOT + image_size, hakios_at + struct.unpack_from('<Q', hakios, 16)[0])
+    span = max(SLOT + image_size, darwin_at + struct.unpack_from('<Q', darwin, 16)[0])
     struct.pack_into('<QQQ', head, 8, text_offset, span, flags)
-    CONFIG.pack_into(head, 0x40, MARK, 1, SLOT, hakios_at, len(android))
-    kernel = pad(pad(bytes(head), SLOT) + android, SLOT) + hakios
+    CONFIG.pack_into(head, 0x40, MARK, 1, SLOT, darwin_at, len(android))
+    kernel = pad(pad(bytes(head), SLOT) + android, SLOT) + darwin
     words = ' '.join(filter(None, (boot['cmdline'], cmdline))).encode()
     if len(words) > 1535:
         raise DualError('the command line is too long')

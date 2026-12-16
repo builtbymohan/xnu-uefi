@@ -1,4 +1,4 @@
-"""OpenCore running on the phone itself (the HakiOS app, or a root shell): the phone is this machine, read with su
+"""OpenCore running on the phone itself (the Darwin app, or a root shell): the phone is this machine, read with su
 where adb would be asked. Read-only, as over adb."""
 from __future__ import annotations
 
@@ -10,16 +10,16 @@ from pathlib import Path
 
 from .OcAdbLib import Device, DeviceError
 
-NEEDS_ROOT = ('Root is needed to read the phone from itself: allow it for HakiOS in Magisk or KernelSU. Without root, '
-              'plug the phone into a computer and use HakiOS.command or HakiOS.bat')
+NEEDS_ROOT = ('Root is needed to read the phone from itself: allow it for Darwin in Magisk or KernelSU. Without root, '
+              'plug the phone into a computer and use Darwin.command or Darwin.bat')
 
 
 class LocalDevice(Device):
-    """Device (OcAdbLib) for the phone this runs on. HAKIOS_SU names the su (the tests give one that plays a phone)."""
+    """Device (OcAdbLib) for the phone this runs on. DARWIN_SU names the su (the tests give one that plays a phone)."""
 
     def __init__(self, su: str | None = None):
         super().__init__()
-        self.su_program = su or os.environ.get('HAKIOS_SU') or shutil.which('su')
+        self.su_program = su or os.environ.get('DARWIN_SU') or shutil.which('su')
 
     def tool(self, name: str) -> str:
         raise DeviceError(f'{name} is not used on the phone itself')

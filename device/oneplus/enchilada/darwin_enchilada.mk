@@ -1,5 +1,5 @@
-# Product makefile for hakios_enchilada
-PRODUCT_NAME := hakios_enchilada
+# Product makefile for darwin_enchilada
+PRODUCT_NAME := darwin_enchilada
 PRODUCT_DEVICE := enchilada
 PRODUCT_MANUFACTURER := Oneplus
 PRODUCT_MODEL := OnePlus 6

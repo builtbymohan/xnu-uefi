@@ -15,7 +15,7 @@ from pathlib import Path
 
 from Library import OcConfigurationLib as C, OcDuetLib, OcRamDiskLib
 from Library.OcAdbLib import Device
-from Library.OcHakiosLib import find, newer_bash
+from Library.OcDarwinLib import find, newer_bash
 
 from .OpenCoreBoot import (fastboot, fetch_logdump, fits, keep_log, logs_of, pack, payload_of, run_resident,
                            to_bootloader)
@@ -49,13 +49,13 @@ def wait_for_android(device: Device, seconds: int = 420):
     raise Stop('The phone did not come back to Android: hold power 15 s')
 
 
-def remote(device: Device, efi: Path, commands: list[str], via: str, secs: int, hakios: Path | None = None) -> str:
+def remote(device: Device, efi: Path, commands: list[str], via: str, secs: int, darwin: Path | None = None) -> str:
     """COMMANDS run on the phone, their output back: the RAM disk made with them as its startup commands, booted, and
     the log brought back."""
     config = C.load(efi)
     logs = logs_of(efi)
-    if OcRamDiskLib.make(efi, hakios, '\n'.join(commands) + '\n', say=say) is None:
-        raise Stop('The RAM disk could not be made with the commands (a HakiOS checkout is needed)')
+    if OcRamDiskLib.make(efi, darwin, '\n'.join(commands) + '\n', say=say) is None:
+        raise Stop('The RAM disk could not be made with the commands (a Darwin checkout is needed)')
     try:
         if via == 'usb':
             log = logs / time.strftime('shell-%Y%m%d-%H%M%S.log')
@@ -72,13 +72,13 @@ def remote(device: Device, efi: Path, commands: list[str], via: str, secs: int, 
         keep_log(text, logs, 'shell')
         return text
     finally:
-        OcRamDiskLib.make(efi, hakios, say=lambda text: None)      # (the RAM disk with its own startup again)
+        OcRamDiskLib.make(efi, darwin, say=lambda text: None)      # (the RAM disk with its own startup again)
 
 
 def shell(device: Device, efi: Path, ask, via: str, secs: int, given: list[str] | None = None,
-          hakios: Path | None = None) -> int:
+          darwin: Path | None = None) -> int:
     name = C.load(efi)['PlatformInfo']['Phone']['Codename']
-    if not yes(ask, f'Each batch of commands restarts the {name} into HakiOS from RAM and brings it back to Android'
+    if not yes(ask, f'Each batch of commands restarts the {name} into Darwin from RAM and brings it back to Android'
                     + (' (the log read with root)' if via == 'logdump' else '') + '. Go on?'):
         say('Nothing was started.')
         return 0
@@ -110,7 +110,7 @@ def shell(device: Device, efi: Path, ask, via: str, secs: int, given: list[str] 
                     return 0
                 continue
         say(f'  sending {len(commands)} command(s) to the {name}')
-        output = commands_output(remote(device, efi, commands, via, secs, hakios))
+        output = commands_output(remote(device, efi, commands, via, secs, darwin))
         say('')
         for line in (output or '(nothing came back: the run ended before the commands)').splitlines():
             say(line)
@@ -118,13 +118,13 @@ def shell(device: Device, efi: Path, ask, via: str, secs: int, given: list[str] 
 
 
 def qemu(efi: Path, screenshot: Path | None = None, typed: str | None = None, until: str | None = None,
-         picker: bool = True, hakios: Path | None = None) -> int:
-    """The EFI's kernel and RAM disk in QEMU's virt machine with HakiOS's tools/qemu-kernel.sh: the shell on this
+         picker: bool = True, darwin: Path | None = None) -> int:
+    """The EFI's kernel and RAM disk in QEMU's virt machine with Darwin's tools/qemu-kernel.sh: the shell on this
     terminal (or, with --type, the commands typed and the screen kept as a picture; with --until, the screen once
     that text is seen). PICKER false: straight past the picker."""
-    hakios = find(hakios)
-    if hakios is None or not (hakios / 'tools/qemu-kernel.sh').is_file():
-        raise Stop('No HakiOS checkout found with tools/qemu-kernel.sh (--hakios DIR)')
+    darwin = find(darwin)
+    if darwin is None or not (darwin / 'tools/qemu-kernel.sh').is_file():
+        raise Stop('No Darwin checkout found with tools/qemu-kernel.sh (--darwin DIR)')
     config = C.load(efi)
     logs = logs_of(efi)
     logs.mkdir(parents=True, exist_ok=True)
@@ -132,10 +132,10 @@ def qemu(efi: Path, screenshot: Path | None = None, typed: str | None = None, un
     image = logs / 'qemu-root.img'
     try:
         if not launchd.is_file():
-            OcRamDiskLib.make(efi, hakios, say=say)
-        # QEMU's screen (HakiOS's ramfb): 1125 x 2048 pixels, 140 x 128 characters (70 x 64 at console_scale=2)
+            OcRamDiskLib.make(efi, darwin, say=say)
+        # QEMU's screen (Darwin's ramfb): 1125 x 2048 pixels, 140 x 128 characters (70 x 64 at console_scale=2)
         scale = C.console_scale(C.boot_args(config))
-        OcRamDiskLib.build_image(hakios, launchd, image, (140 // scale, 128 // scale),
+        OcRamDiskLib.build_image(darwin, launchd, image, (140 // scale, 128 // scale),
                                  OcRamDiskLib.startup_of(efi, config) or OcRamDiskLib.STARTUP,
                                  OcRamDiskLib.picker_of(config, picker))
     except OcRamDiskLib.RootError as error:
@@ -151,8 +151,8 @@ def qemu(efi: Path, screenshot: Path | None = None, typed: str | None = None, un
     # (bash 4 or newer: macOS's own is 3.2, with which the script's empty arrays fail)
     bash = newer_bash()
     if bash is None:
-        raise Stop('opencore qemu runs HakiOS\'s QEMU script, which needs bash 4 or newer (brew install bash)')
-    args = [bash, str(hakios / 'tools/qemu-kernel.sh'), '--ramdisk', str(image),
+        raise Stop('opencore qemu runs Darwin\'s QEMU script, which needs bash 4 or newer (brew install bash)')
+    args = [bash, str(darwin / 'tools/qemu-kernel.sh'), '--ramdisk', str(image),
             '--boot-args', 'rd=md0 console_screen=1 thermal=0' + (' console_scale=2' if scale == 2 else ''),
             '--log', str(logs / 'qemu.log')]
     if typed is not None or until:
@@ -165,7 +165,7 @@ def qemu(efi: Path, screenshot: Path | None = None, typed: str | None = None, un
     args.append(str(efi / config['Kernel']['Path']))
     extra = [d for d in ('/opt/homebrew/bin', '/usr/local/bin') if Path(d).is_dir()]
     env = dict(os.environ, PATH=os.pathsep.join([str(shims), *extra, os.environ.get('PATH', '')]))
-    return subprocess.run(args, cwd=hakios, env=env).returncode
+    return subprocess.run(args, cwd=darwin, env=env).returncode
 
 
 def qemu_duet(efi: Path, until: str | None = None, seconds: int = 300) -> int:

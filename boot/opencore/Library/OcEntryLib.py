@@ -1,4 +1,4 @@
-"""One EFI folder's settings as a program shows and changes them (the HakiOS app): the drivers of Kernel > Add, the
+"""One EFI folder's settings as a program shows and changes them (the Darwin app): the drivers of Kernel > Add, the
 boot arguments, and files of one's own in place of the built ones (a UEFI, a loader, a kernel)."""
 from __future__ import annotations
 

@@ -1,22 +1,22 @@
-"""opencore: the phone's EFI folder for HakiOS, from the phone itself.
+"""opencore: the phone's EFI folder for Darwin, from the phone itself.
 
   opencore                          the whole of it, asking at each step: find the phone, dump it, read the dump,
                                     build the EFI folder, check it, boot it
   opencore doctor                   what this computer has (Python, adb, fastboot, dtc) and how to get what it lacks
-  opencore devices                  the phones HakiOS has a port for
+  opencore devices                  the phones Darwin has a port for
   opencore dump [--root]            read the phone over adb into out/NAME/dump (read-only on the phone)
-  opencore here [-o DIR]            on the phone itself, with root (the HakiOS app): read it, build its EFI folder and
-                                    pack out/NAME/HakiOS-NAME.img
-  opencore space [IMAGE|--remove]   on the phone itself: room for HakiOS's system image as an Android DSU, with
+  opencore here [-o DIR]            on the phone itself, with root (the Darwin app): read it, build its EFI folder and
+                                    pack out/NAME/Darwin-NAME.img
+  opencore space [IMAGE|--remove]   on the phone itself: room for Darwin's system image as an Android DSU, with
                                     nothing partitioned; alone, says what there is
   opencore settings EFI             the drivers and boot arguments (--enable, --disable, --set-boot-args, --json)
   opencore replace EFI PART FILE    your own uefi, loader, kernel or devicetree in the folder
   opencore smbios EFI               the identity Darwin is given (--set KEY=VALUE, --generate, --json)
-  opencore install EFI --target T   on the phone itself: HakiOS into its recovery or boot partition, a copy made first
-  opencore once EFI                 on the phone itself: the next restart starts HakiOS, the one after it Android
-  opencore dual EFI                 on the phone itself: Android and HakiOS both in boot; HakiOS starts where recovery
+  opencore install EFI --target T   on the phone itself: Darwin into its recovery or boot partition, a copy made first
+  opencore once EFI                 on the phone itself: the next restart starts Darwin, the one after it Android
+  opencore dual EFI                 on the phone itself: Android and Darwin both in boot; Darwin starts where recovery
                                     would (volume up + power). --boot FILE -o OUT: only make the image, anywhere
-  opencore hakios                   on the phone itself: restart into HakiOS
+  opencore darwin                   on the phone itself: restart into Darwin
   opencore state                    on the phone itself: what boot holds (--json)
   opencore backup --target T        on the phone itself: that copy alone
   opencore parts                    on the phone itself: its partitions; behind userdata they can be shared out
@@ -43,10 +43,10 @@
   opencore qemu EFI                 the EFI's kernel and RAM disk in QEMU, its shell live on this terminal
   opencore qemu EFI --duet          the phone's own boot in QEMU: OpenDuet as ABL starts it, the loader, the kernel
 
-Options of build: --hakios DIR (a HakiOS kernel checkout: its built kernel and loader, its board tool), --kernel FILE,
+Options of build: --darwin DIR (a Darwin kernel checkout: its built kernel and loader, its board tool), --kernel FILE,
 --loader FILE, --dtb FILE (the device trees for ABL), --root-image FILE, --identity FILE,
---arg ARG (a boot argument, again for more), --add-board (a phone HakiOS does not know: its package into the
-HakiOS checkout, the kernel and loader built with it). Docs/Install.md walks through it.
+--arg ARG (a boot argument, again for more), --add-board (a phone Darwin does not know: its package into the
+Darwin checkout, the kernel and loader built with it). Docs/Install.md walks through it.
 """
 from __future__ import annotations
 
@@ -57,29 +57,29 @@ import sys
 import time
 from pathlib import Path
 
-from Library import __version__, OcBootImageLib, OcDuetLib, OcHakiosLib, OcProfileLib, OcRamDiskLib, OcSpaceLib
+from Library import __version__, OcBootImageLib, OcDuetLib, OcDarwinLib, OcProfileLib, OcRamDiskLib, OcSpaceLib
 from Library import OcAppleLib, OcAvbLib, OcDualLib, OcEntryLib, OcInstallLib, OcPartitionLib, OcSmbiosLib
 from Library import OcConfigurationLib as C
 from Library.OcAdbLib import HELP, Device, DeviceError, find_tool
 from Library.OcDumpLib import Dump
 from Library.OcLocalLib import NEEDS_ROOT, LocalDevice
-from Library.OcHakiosLib import find, newer_bash, python312
+from Library.OcDarwinLib import find, newer_bash, python312
 
 from . import OpenCoreBoot, OpenCoreSetup, OpenCoreShell
-from .OpenCoreBuild import BuildError, build, teach_hakios
+from .OpenCoreBuild import BuildError, build, teach_darwin
 from .OpenCoreUi import Stop, say, step, yes
 
 HERE = Path(__file__).resolve().parents[2]
 
 
 def doctor() -> int:
-    step(f'HakiOS OpenCore {__version__}')
+    step(f'Darwin OpenCore {__version__}')
     bad = 0
     say(f'  ok      Python {sys.version.split()[0]}')
     hints = {'adb': 'platform-tools: brew install --cask android-platform-tools / sudo apt install adb fastboot / '
                     'winget install Google.PlatformTools',
              'fastboot': 'the same platform-tools',
-             'dtc': 'only for a readable phone.dts with a HakiOS checkout: brew install dtc / sudo apt install '
+             'dtc': 'only for a readable phone.dts with a Darwin checkout: brew install dtc / sudo apt install '
                     'device-tree-compiler'}
     for tool in ('adb', 'fastboot', 'dtc'):
         found = find_tool(tool)
@@ -97,16 +97,16 @@ def doctor() -> int:
             bad += 1
             say(f'  MISSING LLVM      {error}')
     python = python312()
-    say(f'  {"ok     " if python else "-      "} {"python3":9} {python or "for the RAM disk and HakiOS tools: brew install python@3.12 / sudo apt install python3"}')
+    say(f'  {"ok     " if python else "-      "} {"python3":9} {python or "for the RAM disk and Darwin tools: brew install python@3.12 / sudo apt install python3"}')
     qemu = find_tool('qemu-system-aarch64') or shutil.which('qemu-system-aarch64')
     say(f'  {"ok     " if qemu else "-      "} {"qemu":9} {qemu or "only for opencore qemu: brew install qemu / sudo apt install qemu-system-arm"}')
     bash = newer_bash()
-    hint = 'only for opencore qemu (the HakiOS script it runs): brew install bash'
+    hint = 'only for opencore qemu (the Darwin script it runs): brew install bash'
     say(f'  {"ok     " if bash else "-      "} {"bash 4+":9} {bash or hint}')
-    hakios = find(None)
-    say(f'  {"ok     " if hakios else "-      "} HakiOS    {hakios or "no kernel checkout found (--hakios DIR)"}')
-    if hakios:
-        built = OcHakiosLib.parts(hakios, '')
+    darwin = find(None)
+    say(f'  {"ok     " if darwin else "-      "} Darwin    {darwin or "no kernel checkout found (--darwin DIR)"}')
+    if darwin:
+        built = OcDarwinLib.parts(darwin, '')
         for part, how in (('loader', 'arch/arm64/boot/build.sh'), ('kernel', 'kernel/build.sh')):
             say(f'  {"ok     " if part in built else "MISSING"}   {part:7} {built.get(part) or "not built: " + how}')
             bad += 0 if part in built else 1
@@ -114,7 +114,7 @@ def doctor() -> int:
 
 
 def devices() -> int:
-    step('Phones with a HakiOS port')
+    step('Phones with a Darwin port')
     for name, entry in OcProfileLib.DEVICES.items():
         if name.startswith('_'):
             continue
@@ -122,7 +122,7 @@ def devices() -> int:
         system = entry.get('apple', {}).get('system', 'iOS')
         say(f'  {name:9} {entry["soc"]:8} {entry["title"]:22} {system} {seen + " seen" if seen else "not seen yet"}')
     say('  Any other Snapdragon phone: plug it in and run opencore; OpenDuet boots it, nothing per phone is needed.')
-    say('  A MediaTek, Samsung (Exynos) or Pixel (Tensor) phone: it is dumped and reported, for testers; HakiOS does not boot '
+    say('  A MediaTek, Samsung (Exynos) or Pixel (Tensor) phone: it is dumped and reported, for testers; Darwin does not boot '
         'those chips yet.')
     return 0
 
@@ -278,10 +278,10 @@ def wizard(a, device: Device, ask) -> int:
     p = OcProfileLib.profile(out / 'dump')
     if p.get('vendor') not in OcProfileLib.socs.RECOGNISED:
         show(p)
-        raise Stop(f'This phone has a {p.get("vendor") or "unknown"} chip: HakiOS runs on Qualcomm Snapdragon phones, '
+        raise Stop(f'This phone has a {p.get("vendor") or "unknown"} chip: Darwin runs on Qualcomm Snapdragon phones, '
                    'and OpenCore drafts the MediaTek, Exynos and Tensor ones; this one it cannot.')
     step('EFI folder')
-    efi = build(out / 'dump', out, a.hakios, a.kernel, a.loader, a.dtb, a.root_image, a.identity, a.arg, say,
+    efi = build(out / 'dump', out, a.darwin, a.kernel, a.loader, a.dtb, a.root_image, a.identity, a.arg, say,
                 a.resident)
     offer_board(efi, a, p['codename'], ask)
     show(OcProfileLib.profile(out / 'dump'), efi)
@@ -290,33 +290,33 @@ def wizard(a, device: Device, ask) -> int:
         return OpenCoreBoot.boot(device, efi, ask)
     say(f'\nThe EFI folder is at {efi}; what it lacks is above and in {out / "REPORT.md"}.')
     if p.get('vendor') in OcProfileLib.socs.TESTED:
-        say('This is a tester\'s run: HakiOS has no platform for this chip yet. Send REPORT.md (it holds the phone\'s model, '
+        say('This is a tester\'s run: Darwin has no platform for this chip yet. Send REPORT.md (it holds the phone\'s model, '
             'chip, Android and this checklist, and no serial numbers); Docs/Testing.md says what else helps.')
     return 0
 
 
 def offer_board(efi: Path, a, name: str, ask, asked: bool = False) -> bool:
-    """When the built kernel or loader does not know this phone: its package into the HakiOS checkout, both built
+    """When the built kernel or loader does not know this phone: its package into the Darwin checkout, both built
     again (asked first, or --add-board)."""
-    hakios = find(a.hakios)
+    darwin = find(a.darwin)
     unknown = any('does not name the board' in w for w in C.validate(efi)[1])
-    if not unknown or hakios is None:
+    if not unknown or darwin is None:
         return False
     if a.yes and not (asked or a.add_board):
         return False                    # (building the kernel again needs a Mac and an SDK: never without being asked)
-    if not (asked or a.add_board or yes(ask, f'HakiOS\'s kernel and loader do not know the {name} yet. Add its package to '
-                                            f'{hakios} and build them with it (a few minutes)?')):
+    if not (asked or a.add_board or yes(ask, f'Darwin\'s kernel and loader do not know the {name} yet. Add its package to '
+                                            f'{darwin} and build them with it (a few minutes)?')):
         say('  the kernel and loader were left as they are: the phone would not be known')
         return False
-    step(f'The {name} brought into HakiOS')
-    return teach_hakios(efi, hakios, say)
+    step(f'The {name} brought into Darwin')
+    return teach_darwin(efi, darwin, say)
 
 
 COMMANDS = ('all', 'auto', 'doctor', 'devices', 'dump', 'info', 'build', 'configure', 'setup', 'init-device',
             'validate', 'pack', 'boot', 'run', 'log', 'root', 'shell', 'exec', 'qemu', 'here', 'space',
-            'settings', 'replace', 'apple', 'install', 'backup', 'restore', 'once', 'dual', 'hakios', 'smbios', 'parts', 'state')
+            'settings', 'replace', 'apple', 'install', 'backup', 'restore', 'once', 'dual', 'darwin', 'smbios', 'parts', 'state')
 # what is run on the phone itself, read and written with its own root
-ON_PHONE = ('here', 'space', 'install', 'backup', 'restore', 'once', 'dual', 'hakios', 'parts', 'state')
+ON_PHONE = ('here', 'space', 'install', 'backup', 'restore', 'once', 'dual', 'darwin', 'parts', 'state')
 
 
 def here(a, device) -> int:
@@ -330,7 +330,7 @@ def here(a, device) -> int:
     Dump(device, out / 'dump', say).run(root=True, firmware=not a.no_firmware)
     step('Building the EFI folder')
     own = OcEntryLib.own_files(out / 'EFI')
-    efi = build(out / 'dump', out, a.hakios, a.kernel, a.loader, a.dtb, a.root_image, a.identity, a.arg, say,
+    efi = build(out / 'dump', out, a.darwin, a.kernel, a.loader, a.dtb, a.root_image, a.identity, a.arg, say,
                 a.resident, a.defconfig)
     if own:
         OcEntryLib.put_back(efi, own)
@@ -340,7 +340,7 @@ def here(a, device) -> int:
     if not show_validation(efi):
         raise Stop('the image was not made: see the errors above')
     step('Packing the image')
-    image = OpenCoreBoot.pack(efi, out / f'HakiOS-{name}.img')
+    image = OpenCoreBoot.pack(efi, out / f'Darwin-{name}.img')
     say(f'  {OpenCoreBoot.size_text(image.stat().st_size)}: fastboot boot {image.name}')
     say(f'RESULT {image}')
     return 0
@@ -426,7 +426,7 @@ def apple(a) -> int:
 def pick_of(a, work: Path) -> bytes:
     """OpenPick: a release kit's, or built here."""
     # (the kit's own, where this runs from a kit -- the app's case -- or in a checkout: nothing to build on a phone)
-    kit = find(a.hakios)
+    kit = find(a.darwin)
     ready = kit / 'prebuilt/OpenPick' if kit else None
     if ready and ready.is_file():
         return ready.read_bytes()
@@ -439,22 +439,22 @@ def pick_of(a, work: Path) -> bytes:
 def dual(a, device) -> int:
     efi = need(a.path, 'EFI folder')
     # (dualboot=1: the loader clears the "start recovery" note Android may have left, so the next start is Android)
-    hakios = OpenCoreBoot.hakios_of(efi, [*(a.arg or []), 'dualboot=1'])
+    darwin = OpenCoreBoot.darwin_of(efi, [*(a.arg or []), 'dualboot=1'])
     if a.boot:
         try:
             stock = a.boot.read_bytes()
-            image = OcDualLib.compose(pick_of(a, efi.parent), stock, hakios)
+            image = OcDualLib.compose(pick_of(a, efi.parent), stock, darwin)
             # (the partition's own footer, if the file is the whole partition: a bootloader wants one to start it)
             image = OcAvbLib.sealed(image, stock)
         except (OcDualLib.DualError, OcAvbLib.AvbError) as error:
             raise Stop(str(error))
         out = a.out or efi.parent / 'dual.img'
         out.write_bytes(image)
-        say(f'{out}: {OpenCoreBoot.size_text(len(image))}, Android from {a.boot.name} and HakiOS')
+        say(f'{out}: {OpenCoreBoot.size_text(len(image))}, Android from {a.boot.name} and Darwin')
         return 0
     if not device.has_root():
         raise Stop(NEEDS_ROOT)
-    OcInstallLib.dual(device, pick_of(a, efi.parent), hakios, product_names(efi / C.CONFIG), efi.parent,
+    OcInstallLib.dual(device, pick_of(a, efi.parent), darwin, product_names(efi / C.CONFIG), efi.parent,
                       a.i_have_a_copy, say=say)
     return 0
 
@@ -511,7 +511,7 @@ def install(a, device) -> int:
 
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog='opencore', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--version', action='version', version=f'HakiOS OpenCore {__version__}')
+    ap.add_argument('--version', action='version', version=f'Darwin OpenCore {__version__}')
     ap.add_argument('-s', '--serial', help='the phone, when more than one is plugged in')
     ap.add_argument('command', nargs='?', default='all', choices=COMMANDS)
     ap.add_argument('path', nargs='?', type=Path, help='DUMP or EFI, as the command says')
@@ -544,7 +544,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument('--i-have-a-copy', action='store_true',
                     help='install --target boot, once: the copy of boot is off the phone')
     ap.add_argument('--reboot', action='store_true', help='once: restart the phone when it is ready')
-    ap.add_argument('--hakios', type=Path)
+    ap.add_argument('--darwin', type=Path)
     ap.add_argument('--kernel', type=Path)
     ap.add_argument('--loader', type=Path)
     ap.add_argument('--dtb', type=Path, help='build: the device trees ABL is given (default: the dump\'s)')
@@ -557,8 +557,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument('--defconfig', help='build: merge kernel boot-args from arch/arm64/configs/NAME_defconfig')
     ap.add_argument('--device', help='build: synthesize EFI from device/*/<NAME>/product.json when no ADB dump exists')
     ap.add_argument('--arg', action='append')
-    ap.add_argument('--add-board', action='store_true', help='build: a phone HakiOS does not know yet: its package '
-                    'into the HakiOS checkout, the kernel and loader built again with it')
+    ap.add_argument('--add-board', action='store_true', help='build: a phone Darwin does not know yet: its package '
+                    'into the Darwin checkout, the kernel and loader built again with it')
     ap.add_argument('--json', action='store_true', help='info: the profile as JSON; validate: the errors and warnings '
                     'as JSON')
     ap.add_argument('--secs', type=int, help='run, boot: seconds the kernel runs before it comes back to the loader (run: 60); '
@@ -587,7 +587,7 @@ def parser() -> argparse.ArgumentParser:
 
 def located(path: Path | None) -> Path | None:
     """PATH as given, from where opencore was run; a relative one not there but in OpenCore's own folder (out/NAME/...,
-    as HakiOS's tools/opencore.sh gives it) is taken from there."""
+    as Darwin's tools/opencore.sh gives it) is taken from there."""
     if path is None or path.is_absolute() or path.exists() or not (HERE / path).exists():
         return path
     return HERE / path
@@ -620,8 +620,8 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
             return parts(a, device)
         if a.command == 'dual':
             return dual(a, device)
-        if a.command == 'hakios':
-            OcInstallLib.hakios_reboot(device, a.i_have_a_copy, say=say)
+        if a.command == 'darwin':
+            OcInstallLib.darwin_reboot(device, a.i_have_a_copy, say=say)
             return 0
         if a.command == 'state':
             found = OcInstallLib.boot_state(device)
@@ -665,10 +665,10 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
             return 0
         if a.command == 'build':
             if a.device and a.path is None:
-                p = OcProfileLib.profile_from_product(a.device, a.hakios)
+                p = OcProfileLib.profile_from_product(a.device, a.darwin)
                 out = a.out or HERE / 'out' / p['codename']
                 step(f'EFI folder in {out / "EFI"}')
-                efi = build(None, out, a.hakios, a.kernel, a.loader, a.dtb, a.root_image, a.identity, a.arg, say,
+                efi = build(None, out, a.darwin, a.kernel, a.loader, a.dtb, a.root_image, a.identity, a.arg, say,
                             a.resident, a.defconfig, profile_data=p)
                 if a.add_board:
                     offer_board(efi, a, p['codename'], ask, asked=True)
@@ -677,7 +677,7 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
                 dump = need(a.path, 'dump')
                 out = a.out or dump.parent
                 step(f'EFI folder in {out / "EFI"}')
-                efi = build(dump, out, a.hakios, a.kernel, a.loader, a.dtb, a.root_image, a.identity, a.arg, say,
+                efi = build(dump, out, a.darwin, a.kernel, a.loader, a.dtb, a.root_image, a.identity, a.arg, say,
                             a.resident, a.defconfig)
                 if a.add_board:
                     offer_board(efi, a, OcProfileLib.profile(dump)['codename'], ask, asked=True)
@@ -699,7 +699,7 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
                 save_data=a.save_data,
                 add_args=a.arg,
                 drop_args=a.drop_arg,
-                hakios=a.hakios,
+                darwin=a.darwin,
                 ask=ask,
             )
             return 0
@@ -717,7 +717,7 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
                 framebuffer=a.framebuffer,
                 cpus=a.cpus or 8,
                 defconfig=a.defconfig or 'qcom_generic',
-                hakios=a.hakios,
+                darwin=a.darwin,
                 model=a.model,
             )
             say(f'device scaffolded: {dev_dir}')
@@ -744,7 +744,7 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
             target = a.out or (a.path / 'logs' if a.path else HERE / 'out' / 'logs')
             return OpenCoreBoot.read_log(device, target, ask)
         if a.command == 'root':
-            image = OcRamDiskLib.make(need(a.path, 'EFI folder'), a.hakios, say=say)
+            image = OcRamDiskLib.make(need(a.path, 'EFI folder'), a.darwin, say=say)
             if image is None:
                 return 1
             say(f'{image}: {image.stat().st_size >> 10} KiB')
@@ -753,13 +753,13 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
             if a.command == 'exec' and not a.commands:
                 raise Stop('which commands? opencore exec EFI "ls /" "df"')
             return OpenCoreShell.shell(device, need(a.path, 'EFI folder'), ask, a.via, a.secs or 45,
-                                       a.commands if a.command == 'exec' else None, a.hakios)
+                                       a.commands if a.command == 'exec' else None, a.darwin)
         if a.command == 'qemu' and a.duet:
             return OpenCoreShell.qemu_duet(need(a.path, 'EFI folder'), a.until, a.secs or 300)
         if a.command == 'qemu':
             return OpenCoreShell.qemu(need(a.path, 'EFI folder'), a.screenshot,
                                       a.typed.replace(';', '\n') if a.typed else None, a.until, not a.no_picker,
-                                      a.hakios)
+                                      a.darwin)
     except (Stop, DeviceError, BuildError, C.ConfigError, OcDuetLib.DuetError, OcBootImageLib.ImageError,
             OcProfileLib.ProfileError) as why:
         say(f'\n{why}')

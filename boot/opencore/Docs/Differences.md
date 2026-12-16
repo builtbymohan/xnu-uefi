@@ -1,17 +1,17 @@
 # Differences
 
-What HakiOS OpenCore is beside OpenCore, how it boots, and what it does not do.
+What Darwin OpenCore is beside OpenCore, how it boots, and what it does not do.
 
-## OpenCore and HakiOS OpenCore
+## OpenCore and Darwin OpenCore
 
-| | OpenCore (a Mac) | HakiOS OpenCore (a phone) |
+| | OpenCore (a Mac) | Darwin OpenCore (a phone) |
 | --- | --- | --- |
 | What starts it | the firmware, from the ESP | `fastboot boot`, from RAM: nothing is written to the phone |
-| First file | `EFI/BOOT/BOOTx64.efi` | `EFI/BOOT/BOOTAA64.EFI`, HakiOS's loader |
+| First file | `EFI/BOOT/BOOTx64.efi` | `EFI/BOOT/BOOTAA64.EFI`, Darwin's loader |
 | Config | `EFI/OC/config.plist` | `EFI/OC/config.plist` |
 | Hardware description | `OC/ACPI/*.aml` | `OC/DeviceTree/` (board.dts, soc.dtsi) |
 | The firmware it runs under | the Mac's UEFI | `OC/UEFI/OpenDuet.bin`: OpenCore's own UEFI, started by the phone's ABL as Linux; nothing per phone |
-| Kernel | macOS's, from the disk | `OC/Kernel/kernel`, HakiOS's XNU |
+| Kernel | macOS's, from the disk | `OC/Kernel/kernel`, this port's XNU |
 | Kexts | `OC/Kexts/`, switched in `Kernel > Add` | built into the kernel, switched in `Kernel > Add`; the phone's firmware in `OC/Firmware/` |
 | Tools | `OC/Tools/` | `OC/Tools/startup.sh`: commands run at every start |
 | boot-args | `NVRAM > Add > 7C436110-... > boot-args` | the same key; OpenDuet serves it as a UEFI variable, kept in RAM |
@@ -58,7 +58,7 @@ phone: ABL > OpenDuet > loader (its frame) > XNU (its log) > OpenCore's launchd:
 | `opencore smbios EFI` | the identity Darwin is given: serial, MLB, ECID, MAC addresses, name (`--set`, `--generate`) |
 | `opencore replace EFI PART FILE` | your own UEFI, loader, kernel, device tree, root image, boot volume or iPhone identity in the folder |
 | `opencore settings EFI` | the drivers and boot arguments |
-| `opencore dual EFI` / `install` / `once` / `hakios` | on the phone itself: Android and HakiOS in `boot`, or recovery, or for one start; a copy first |
+| `opencore dual EFI` / `install` / `once` / `darwin` | on the phone itself: Android and Darwin in `boot`, or recovery, or for one start; a copy first |
 | `opencore backup` / `restore` / `state` | on the phone itself: the copies of `boot`, put back, and what `boot` holds |
 | `opencore parts` | on the phone itself: the partitions behind userdata (`--delete`, `--make`; a copy of the table first) |
 | `opencore init-device NAME --soc SOC` | a package for a phone no one has ported (`--model` iPhone) |
@@ -67,11 +67,11 @@ phone: ABL > OpenDuet > loader (its frame) > XNU (its log) > OpenCore's launchd:
 
 ```
 EFI/
-  BOOT/BOOTAA64.EFI          HakiOS's loader
+  BOOT/BOOTAA64.EFI          Darwin's loader
   OC/
     config.plist             how the phone boots
     DeviceTree/              the phone's device package: board.dts, soc.dtsi, README.md
-    Kernel/kernel            the HakiOS kernel
+    Kernel/kernel            the Darwin kernel
     RamDisk/                 root.img, the RAM disk with OpenCore's launchd; launchd itself
     Tools/startup.sh         commands run at every start
     Firmware/fw-*/           the phone's own firmware: GPU, Wi-Fi, audio, modem, camera, touch, ...
@@ -80,7 +80,7 @@ EFI/
     Logs/                    what the phone said
 ```
 
-A folder made by version 0.1 (`EFI/HAKIOS/`) is not read: `opencore build` makes it again in this layout, keeping
+A folder made by version 0.1 (`EFI/DARWIN/`) is not read: `opencore build` makes it again in this layout, keeping
 its logs.
 
 ## The repository
@@ -93,7 +93,7 @@ Laid out as OpenCorePkg is.
 | `Platform/OpenCore/` | the commands: `OpenCore.py` (the list, the guided run), `OpenCoreBuild.py`, `OpenCoreBoot.py`, `OpenCoreShell.py` |
 | `Platform/OpenDuet/` | OpenCore's own UEFI for Snapdragon phones: ABL starts it as Linux, it starts the loader |
 | `Platform/OpenLaunchd/` | the program the phone runs from the RAM disk: OpenCore's text boot menu, the `OC:` log, startup commands, shell |
-| `Library/` | one library per job: `OcAdbLib` (adb, fastboot), `OcDumpLib`, `OcProfileLib`, `OcSocLib` (chips), `OcDeviceTreeLib`, `OcDuetLib` (OpenDuet built and packed), `OcBoardLib` (the device package), `OcRamDiskLib`, `OcBootImageLib`, `OcConfigurationLib` (config.plist), `OcHakiosLib` (the HakiOS checkout) |
+| `Library/` | one library per job: `OcAdbLib` (adb, fastboot), `OcDumpLib`, `OcProfileLib`, `OcSocLib` (chips), `OcDeviceTreeLib`, `OcDuetLib` (OpenDuet built and packed), `OcBoardLib` (the device package), `OcRamDiskLib`, `OcBootImageLib`, `OcConfigurationLib` (config.plist), `OcDarwinLib` (the Darwin checkout) |
 | `Include/Devices.json` | the phones with a known port |
 | `Utilities/ocvalidate/` | the validator, on its own |
 | `Docs/` | install guide, configuration reference, sample config |
@@ -114,7 +114,7 @@ partition and carries Android's kernel and ramdisk, while this one carries OpenD
 ## Safety
 
 - **Nothing is written to the phone.** Only reads: `getprop`, `cat`, `ls`, `tar`, `adb pull`. The boot is
-  `fastboot boot`, from RAM; a restart brings Android back. `ufs_write`, the one HakiOS argument that writes to
+  `fastboot boot`, from RAM; a restart brings Android back. `ufs_write`, the one Darwin argument that writes to
   storage, fails validation, as does `Misc > Security > AllowFlashWrite`.
 - **Root is asked for, never assumed**, and only used to read.
 - **What identifies the phone is left out of the dump**: serial number, IMEI, MEID, radio addresses, the Wi-Fi,
@@ -123,13 +123,13 @@ partition and carries Android's kernel and ramdisk, while this one carries OpenD
 
 ## What it cannot do
 
-- Make parts work that HakiOS has no drivers for: the device package starts with none turned on.
+- Make parts work that Darwin has no drivers for: the device package starts with none turned on.
 - Boot a MediaTek phone. It is dumped, its chip named, its package and EFI drafted, and validation says why it stops:
-  the HakiOS kernel has no MediaTek platform yet.
+  the Darwin kernel has no MediaTek platform yet.
 - Boot an Exynos or a Tensor phone: they are dumped, named and reported for testers ([Testing](Testing.md)); the kernel has
   neither platform, and Samsung phones have no fastboot to boot from RAM. Unisoc and the rest: named and turned away.
-- Provide Darwin: it is made from your own IPSW, with HakiOS's tools.
+- Provide Darwin: it is made from your own IPSW, with Darwin's tools.
 
 Tested on a POCO X5 Pro 5G (`redwood`) over USB: dumped (117 partitions, 1269 firmware files), its EFI built,
-validated and booted from RAM; its `soc.dtsi` has the same 43 values as HakiOS's own redwood package. The RAM disk and
+validated and booted from RAM; its `soc.dtsi` has the same 43 values as Darwin's own redwood package. The RAM disk and
 its boot menu are checked in QEMU.

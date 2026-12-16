@@ -10,7 +10,7 @@
  * does not read is none.
  */
 #define BOARD_GIVEN_MAX 0x8000          /* (the device tree has 64 KB, and the text goes into it) */
-#define BOARD_GIVEN_MAGIC "hakios-board 1\n"
+#define BOARD_GIVEN_MAGIC "darwin-board 1\n"
 
 static uint64_t firmware_fb_base;      /* the framebuffer the firmware reported at the start, 0: none */
 static struct platform platform_given;

@@ -1,5 +1,5 @@
 # Board hardware config for Xiaomi Poco F1 (beryllium)
-include device/common/HakiOSConfig.mk
+include device/common/DarwinConfig.mk
 
 TARGET_BOOTLOADER_BOARD_NAME := beryllium
 TARGET_SOC := sdm845

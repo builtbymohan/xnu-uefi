@@ -1,5 +1,5 @@
-# Product makefile for hakios_beryllium
-PRODUCT_NAME := hakios_beryllium
+# Product makefile for darwin_beryllium
+PRODUCT_NAME := darwin_beryllium
 PRODUCT_DEVICE := beryllium
 PRODUCT_MANUFACTURER := Xiaomi
 PRODUCT_MODEL := Xiaomi Poco F1

@@ -2,7 +2,7 @@
   "codename": "enchilada",
   "vendor": "oneplus",
   "title": "OnePlus 6",
-  "product": "hakios_enchilada",
+  "product": "darwin_enchilada",
   "soc": "sdm845",
   "soc_family": "sdm8xx",
   "cpus": 8,

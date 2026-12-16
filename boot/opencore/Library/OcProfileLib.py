@@ -1,12 +1,12 @@
 """What a dump says about the phone, as one profile: who it is, its chip, its memory and screen, how it boots, and
-what a HakiOS EFI for it still lacks. Every value says where it came from."""
+what a Darwin EFI for it still lacks. Every value says where it came from."""
 from __future__ import annotations
 
 import json
 import re
 from pathlib import Path
 
-from . import OcAvbLib as avb, OcBootImageLib as bootimg, OcDeviceTreeLib as fdt, OcHakiosLib as hakios_lib, OcSocLib as socs
+from . import OcAvbLib as avb, OcBootImageLib as bootimg, OcDeviceTreeLib as fdt, OcDarwinLib as darwin_lib, OcSocLib as socs
 
 DEVICES = json.loads((Path(__file__).resolve().parents[1] / 'Include/Devices.json').read_text())
 APPLE = {'name': 'iPhone 11', 'model': 'iPhone12,1', 'system': 'iOS'}
@@ -212,7 +212,7 @@ def profile(dump: Path) -> dict:
     if match:
         p['memory']['total'] = int(match.group(1)) * 1024
     entry = dict(known(name))
-    manifest_dev = hakios_lib.device_manifest(hakios_lib.find(None), name)
+    manifest_dev = darwin_lib.device_manifest(darwin_lib.find(None), name)
     if manifest_dev:
         for k in ('title', 'vendor', 'soc', 'framebuffer', 'cpus', 'display', 'bootargs', 'boot', 'apple'):
             if k in manifest_dev and (k not in entry or k in ('bootargs', 'display', 'boot')):
@@ -231,7 +231,7 @@ def profile(dump: Path) -> dict:
     firmware = dump / 'firmware'
     p['files']['firmware'] = sum(1 for f in firmware.rglob('*') if f.is_file()) if firmware.is_dir() else 0
     p['files']['stock_dtb'] = (dump / 'dtb/stock.dtb').is_file()
-    # where HakiOS's loader looks for its payload: free RAM on the phone? (the tree's reserved regions)
+    # where Darwin's loader looks for its payload: free RAM on the phone? (the tree's reserved regions)
     p['payload_free'] = None
     if root:
         rsv = reserved(root, regs)
@@ -241,10 +241,10 @@ def profile(dump: Path) -> dict:
 
 
 NO_PLATFORM = {
-    socs.MEDIATEK: 'HakiOS\'s kernel has no MediaTek platform yet: its loader, drivers and boot path are Qualcomm\'s. This dump, the '
+    socs.MEDIATEK: 'Darwin\'s kernel has no MediaTek platform yet: its loader, drivers and boot path are Qualcomm\'s. This dump, the '
                    'board draft and the firmware are the start of one',
-    'samsung': 'HakiOS\'s kernel has no Exynos platform yet. This dump and this report are a tester\'s: send REPORT.md',
-    'google': 'HakiOS\'s kernel has no Tensor platform yet (a Pixel\'s bootloader has `fastboot boot`). This dump and '
+    'samsung': 'Darwin\'s kernel has no Exynos platform yet. This dump and this report are a tester\'s: send REPORT.md',
+    'google': 'Darwin\'s kernel has no Tensor platform yet (a Pixel\'s bootloader has `fastboot boot`). This dump and '
               'this report are a tester\'s: send REPORT.md. A Pixel before the 6 has a Snapdragon, and boots as any',
 }
 
@@ -256,8 +256,8 @@ def checklist(p: dict, efi: Path | None = None) -> list[tuple[str, str, str]]:
     def add(ok, what, how, hard=True):
         rows.append(('ok' if ok else 'MISSING' if hard else 'NOTE', what, '' if ok else how))
     vendor = p.get('vendor')
-    add(vendor in socs.SUPPORTED, f'a chip HakiOS boots ({vendor or "unknown"})', NO_PLATFORM.get(vendor,
-        'HakiOS boots Qualcomm Snapdragon phones; MediaTek, Exynos and Tensor are dumped and drafted, other chips are not'))
+    add(vendor in socs.SUPPORTED, f'a chip Darwin boots ({vendor or "unknown"})', NO_PLATFORM.get(vendor,
+        'Darwin boots Qualcomm Snapdragon phones; MediaTek, Exynos and Tensor are dumped and drafted, other chips are not'))
     add(bool(p['soc']), f'the chip is known ({p["soc"] or "?"})', p['soc_from'])
     if p['maker'].lower() == 'samsung':
         add(False, 'fastboot boot', 'Samsung\'s bootloader has no fastboot (Download mode, Odin): a boot image there is '
@@ -277,11 +277,11 @@ def checklist(p: dict, efi: Path | None = None) -> list[tuple[str, str, str]]:
         add(bool(p['boot'].get('avb')), 'the stock boot image\'s AVB footer (a Pixel\'s bootloader reads the OS '
             'version from it)', 'dump with root, or copy the stock boot.img to DUMP/boot/boot.img', hard=False)
     add(p.get('payload_free') is not False, 'free RAM at 0xF0000000 for the payload (where the loader looks)',
-        'the phone reserves it: HakiOS\'s loader must be built with another PAYLOAD_BASE')
+        'the phone reserves it: Darwin\'s loader must be built with another PAYLOAD_BASE')
     add(p['files']['firmware'] > 0, 'the phone\'s firmware (GPU, Wi-Fi, sound)', 'the dump has none', hard=False)
     if efi is not None:
-        for path, what, how in (('BOOT/BOOTAA64.EFI', 'the loader', 'HakiOS: arch/arm64/boot/build.sh, or --loader FILE'),
-                                ('OC/Kernel/kernel', 'the kernel', 'HakiOS: kernel/build.sh, or --kernel FILE'),
+        for path, what, how in (('BOOT/BOOTAA64.EFI', 'the loader', 'Darwin: arch/arm64/boot/build.sh, or --loader FILE'),
+                                ('OC/Kernel/kernel', 'the kernel', 'Darwin: kernel/build.sh, or --kernel FILE'),
                                 ('OC/UEFI/OpenDuet.bin', 'OpenDuet, the UEFI OpenCore boots it with',
                                  'opencore build makes it: brew install llvm lld / sudo apt install clang lld llvm'),
                                 ('OC/UEFI/device-tree.dtb', 'the device tree for the boot image', 'opencore build writes it')):
@@ -312,12 +312,12 @@ def portable_bootargs(soc: str | None, cpus_info: dict, entry: dict) -> list[str
     return args
 
 
-def profile_from_product(codename: str, hakios: Path | None = None, soc_override: str | None = None) -> dict:
+def profile_from_product(codename: str, darwin: Path | None = None, soc_override: str | None = None) -> dict:
     """Synthesize a portable OpenCore profile from device/*/<codename>/product.json, Devices.json, or an explicit SoC."""
     name = slug(codename)
-    hakios = hakios_lib.find(hakios)
+    darwin = darwin_lib.find(darwin)
     entry = dict(known(name))
-    manifest_dev = hakios_lib.device_manifest(hakios, name)
+    manifest_dev = darwin_lib.device_manifest(darwin, name)
     for k in ('title', 'vendor', 'soc', 'framebuffer', 'cpus', 'display', 'bootargs', 'boot', 'apple'):
         if k in manifest_dev:
             entry[k] = manifest_dev[k]

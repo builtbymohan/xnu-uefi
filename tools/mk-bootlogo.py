@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make boot/opencore/Resources/HakiOS.png, the boot logo, from the coloured artwork of the mark (the Android's head
+"""Make boot/opencore/Resources/Darwin.png, the boot logo, from the coloured artwork of the mark (the Android's head
 over the bitten apple, on a wallpaper): the head is what is green in it, the body what is pale, the eyes what is black.
 Drawn light grey on black, SIZE pixels square.
   mk-bootlogo.py ARTWORK.png [OUT.png]
@@ -25,7 +25,7 @@ def png(width, height, rows):
 
 def main():
     width, height, bpp, pixels = read_png(Path(sys.argv[1]).read_bytes())
-    out = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parent.parent / 'boot/opencore/Resources/HakiOS.png'
+    out = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parent.parent / 'boot/opencore/Resources/Darwin.png'
     # (the body's colour, from a pixel well inside it)
     p = ((height * 3 // 4) * width + width // 2) * bpp
     body = pixels[p:p + 3]

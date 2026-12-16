@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package HakiOS for a phone into out/target/product/<codename>/: a zip somebody can unpack and start.
+"""Package Darwin for a phone into out/target/product/<codename>/: a zip somebody can unpack and start.
 
   tools/package.py [--device redwood] [--mode open|full] [--profile arcturus|smp|bringup|save]
   tools/package.py --list-devices
@@ -19,7 +19,7 @@ In out/target/product/<codename>/:
   start.sh, start.bat      check the file and the phone, then boot from RAM (device/common/installer)
   INSTALL*.md              the same for a person, in English, Russian and Chinese
   manifest.json, build_info.txt, SHA256SUMS
-  hakios-*.zip             all of it, with a .sha256sum beside it
+  darwin-*.zip             all of it, with a .sha256sum beside it
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import image  # noqa: E402  (what may be published, judged by the bytes)
 from Library import OcConfigurationLib as C  # noqa: E402
-from Library import OcHakiosLib, OcProfileLib  # noqa: E402
+from Library import OcDarwinLib, OcProfileLib  # noqa: E402
 from Platform.OpenCore import OpenCoreBoot, OpenCoreBuild, OpenCoreSetup  # noqa: E402
 
 VERSION = '27.2'
@@ -81,7 +81,7 @@ def discover_devices() -> list[dict]:
         found[code] = {
             'codename': code,
             'vendor': data.get('vendor') or p.parent.parent.name,
-            'product': data.get('product') or f'hakios_{code}',
+            'product': data.get('product') or f'darwin_{code}',
             'title': data.get('title') or code,
             'soc': data.get('soc') or 'qcom',
             'default_defconfig': data.get('default_defconfig') or 'qcom_generic',
@@ -93,7 +93,7 @@ def discover_devices() -> list[dict]:
         found[code] = {
             'codename': code,
             'vendor': entry.get('vendor', 'qcom'),
-            'product': f'hakios_{code}',
+            'product': f'darwin_{code}',
             'title': entry.get('title', code),
             'soc': entry.get('soc', 'qcom'),
             'default_defconfig': 'qcom_generic',
@@ -232,7 +232,7 @@ def package(argv=None) -> int:
     product_dir = (args.out or ROOT / 'out/target/product' / codename).resolve()
     product_dir.mkdir(parents=True, exist_ok=True)
 
-    dev_manifest = OcHakiosLib.device_manifest(ROOT, codename)
+    dev_manifest = OcDarwinLib.device_manifest(ROOT, codename)
     defconfig = args.defconfig or dev_manifest.get('default_defconfig') or 'qcom_generic'
     dump = find_dump(codename, args.dump)
     profile = OcProfileLib.profile(dump) if dump else OcProfileLib.profile_from_product(
@@ -243,11 +243,11 @@ def package(argv=None) -> int:
     print(f'package.py: output {product_dir}')
 
     # an earlier run's image and zip are not left to be taken for this one's
-    for stale in [product_dir / 'boot.img', *product_dir.glob('hakios-*.zip'), *product_dir.glob('hakios-*.sha256sum')]:
+    for stale in [product_dir / 'boot.img', *product_dir.glob('darwin-*.zip'), *product_dir.glob('darwin-*.sha256sum')]:
         stale.unlink(missing_ok=True)
 
     full = args.mode == 'full'
-    found_parts = OcHakiosLib.parts(ROOT, codename)
+    found_parts = OcDarwinLib.parts(ROOT, codename)
     kernel = args.kernel or found_parts.get('kernel')
     loader = args.loader or found_parts.get('loader')
     dtb = args.dtb or found_parts.get('device-tree.dtb')
@@ -290,7 +290,7 @@ def package(argv=None) -> int:
     efi = OpenCoreBuild.build(
         dump=dump,
         out=efi_out,
-        hakios=ROOT,
+        darwin=ROOT,
         kernel=kernel,
         loader=loader,
         dtb=dtb,
@@ -302,7 +302,7 @@ def package(argv=None) -> int:
         say=print,
     )
     if args.profile:
-        OpenCoreSetup.configure_efi(efi, profile=args.profile, hakios=ROOT)
+        OpenCoreSetup.configure_efi(efi, profile=args.profile, darwin=ROOT)
 
     errors, warnings = C.validate(efi)
     for w in warnings:
@@ -336,7 +336,7 @@ def package(argv=None) -> int:
 
     today = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')
     build_info = (
-        f'PRODUCT={dev_manifest.get("product") or f"hakios_{codename}"}\n'
+        f'PRODUCT={dev_manifest.get("product") or f"darwin_{codename}"}\n'
         f'DEVICE={codename}\n'
         f'SOC={profile.get("soc") or "qcom"}\n'
         f'VARIANT={args.variant}\n'
@@ -365,7 +365,7 @@ def package(argv=None) -> int:
         members += [(f'EFI/{p.relative_to(efi).as_posix()}', p) for p in sorted(efi.rglob('*')) if p.is_file()]
 
     manifest = {
-        'name': 'hakios',
+        'name': 'darwin',
         'version': VERSION,
         'date': today,
         'codename': codename,
@@ -390,7 +390,7 @@ def package(argv=None) -> int:
     sums = [f'{sha256_file(path)}  {name}' for name, path in members]
     if not args.no_zip:
         kind = f'{codename}-PRIVATE' if full else codename
-        zip_path = product_dir / f'hakios-{VERSION}-{today}-UNOFFICIAL-{kind}.zip'
+        zip_path = product_dir / f'darwin-{VERSION}-{today}-UNOFFICIAL-{kind}.zip'
         sums = write_zip(zip_path, members)
         print(f'  package: {zip_path} ({zip_path.stat().st_size} bytes)')
     (product_dir / 'SHA256SUMS').write_text('\n'.join(sums) + '\n')

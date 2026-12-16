@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start HakiOS on the @TITLE@ from the phone's RAM (macOS and Linux). Nothing is flashed:
+# Start Darwin on the @TITLE@ from the phone's RAM (macOS and Linux). Nothing is flashed:
 # "fastboot boot" is the only thing this does to it, and a reboot brings Android back. (The loader that then runs keeps
 # its log in the phone's logdump partition, if there is one.)
 #
@@ -78,7 +78,7 @@ fi
 
 # 4. start it
 if [ -n "$ASK" ]; then
-	printf 'Start HakiOS on this %s from RAM now? [y/N] ' "$product"
+	printf 'Start Darwin on this %s from RAM now? [y/N] ' "$product"
 	read -r answer || answer=
 	case $answer in
 	y | Y | yes) ;;

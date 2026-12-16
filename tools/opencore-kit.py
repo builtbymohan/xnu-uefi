@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A release kit of HakiOS OpenCore: one zip for macOS, Windows and Linux with the kernel and the loader built, so that
+"""A release kit of Darwin OpenCore: one zip for macOS, Windows and Linux with the kernel and the loader built, so that
 whoever boots a phone needs Python 3.12 and Google's platform-tools and nothing else: no Mac, no SDK, no compiler.
 
   tools/opencore-kit.py [-o OUT.zip] [--kernel FILE]
@@ -10,7 +10,7 @@ lies untracked beside them), and prebuilt/: the kernel (kernel/build.sh's: DEVEL
 carries, OpenDuet and the RAM disk's launchd. A phone the kernel was not built with is described in its EFI folder,
 and the kernel takes it from the boot image.
 
-Unzip, plug the phone in, and open HakiOS.command (macOS, Linux) or HakiOS.bat (Windows).
+Unzip, plug the phone in, and open Darwin.command (macOS, Linux) or Darwin.bat (Windows).
 """
 import argparse
 import os
@@ -23,22 +23,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'boot/opencore'))
-from Library import OcDualLib, OcDuetLib, OcHakiosLib, OcRamDiskLib  # noqa: E402
+from Library import OcDualLib, OcDuetLib, OcDarwinLib, OcRamDiskLib  # noqa: E402
 
-NAME = 'HakiOS-OpenCore'
+NAME = 'Darwin-OpenCore'
 # what OpenCore and the tools it runs read of the checkout
 PARTS = ('boot/opencore', 'tools', 'device', 'arch/arm64/boot', 'arch/arm64/configs', 'drivers/board/board.h', 'LICENSES',
          'kernel/host/llvm/place-kernel.py', 'NOTICE.md')
 # of those, what is kept out of a kit (none: the kernel's build configuration is APSL source and is published)
 HELD_BACK = ()
-LAUNCHERS = {'HakiOS.command': '#!/bin/sh\nexec "$(dirname "$0")/boot/opencore/HakiOS.command" "$@"\n',
-             'HakiOS.bat': '@echo off\r\ncall "%~dp0boot\\opencore\\HakiOS.bat" %*\r\n'}
-READ_ME = """HakiOS OpenCore: boot HakiOS on a Snapdragon phone from RAM.
+LAUNCHERS = {'Darwin.command': '#!/bin/sh\nexec "$(dirname "$0")/boot/opencore/Darwin.command" "$@"\n',
+             'Darwin.bat': '@echo off\r\ncall "%~dp0boot\\opencore\\Darwin.bat" %*\r\n'}
+READ_ME = """Darwin OpenCore: boot Darwin on a Snapdragon phone from RAM.
 
 1. Install Python 3.12 or newer (https://www.python.org/downloads/) and Google's platform-tools
    (https://developer.android.com/tools/releases/platform-tools).
 2. On the phone: unlock the bootloader, turn on Developer options > USB debugging.
-3. Plug it in and open HakiOS.command (macOS, Linux) or HakiOS.bat (Windows). Tap "Allow" on the phone.
+3. Plug it in and open Darwin.command (macOS, Linux) or Darwin.bat (Windows). Tap "Allow" on the phone.
 
 Nothing is installed or flashed: the phone is started from RAM, and a restart brings Android back. The one write: the
 loader keeps its log in the phone's logdump partition (where crash dumps go), if there is one.
@@ -60,7 +60,7 @@ def build_loader(work: Path) -> Path:
     done = subprocess.run([sys.executable, str(ROOT / 'arch/arm64/boot/mkidentity.py'), '--placeholder'],
                           capture_output=True, check=True)
     identity.write_bytes(done.stdout)
-    bash = OcHakiosLib.newer_bash() or 'bash'
+    bash = OcDarwinLib.newer_bash() or 'bash'
     done = subprocess.run([bash, str(ROOT / 'arch/arm64/boot/build.sh')], capture_output=True, text=True,
                           env=dict(os.environ, LOADER_OUT=str(work), LOADER_IDENTITY=str(identity)))
     if done.returncode or not (work / 'loader.efi').is_file():
@@ -111,7 +111,7 @@ def main(argv=None) -> int:
     parser.add_argument('-o', '--out', type=Path, default=ROOT / 'build' / f'{NAME}.zip')
     parser.add_argument('--kernel', type=Path, help='the kernel (default: kernel/build.sh\'s, of KERNEL_CONFIG or DEVELOPMENT)')
     options = parser.parse_args(argv)
-    make(options.out, options.kernel or OcHakiosLib.built_kernel(ROOT))
+    make(options.out, options.kernel or OcDarwinLib.built_kernel(ROOT))
     return 0
 
 

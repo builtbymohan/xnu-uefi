@@ -12,8 +12,8 @@ holding power for 15 s brings Android back.
 | LLVM (OpenDuet, the RAM disk) | `brew install llvm lld python@3.12` | `sudo apt install clang lld llvm python3` | `winget install LLVM.LLVM` |
 | for QEMU | `brew install qemu bash coreutils` | `sudo apt install qemu-system-arm` | |
 
-A HakiOS kernel checkout, with its kernel and loader built (`kernel/build.sh`, `arch/arm64/boot/build.sh`), gives
-the EFI its kernel, loader and RAM disk (a kernel with the console-scale change draws the screen twice as large); it is found in the home folder, or given with `--hakios DIR`.
+A Darwin kernel checkout, with its kernel and loader built (`kernel/build.sh`, `arch/arm64/boot/build.sh`), gives
+the EFI its kernel, loader and RAM disk (a kernel with the console-scale change draws the screen twice as large); it is found in the home folder, or given with `--darwin DIR`.
 
 ```bash
 ./opencore doctor
@@ -52,22 +52,22 @@ QEMU:
 ./opencore qemu out/NAME/EFI --duet     # OpenDuet started as ABL starts it, the loader, the kernel, on this terminal
 ```
 
-## A phone HakiOS has never seen (for example a Xiaomi 13)
+## A phone Darwin has never seen (for example a Xiaomi 13)
 
-HakiOS's kernel and loader know a phone by its device package, built into them. For a phone no one has ported yet,
-OpenCore writes that package from the phone (`EFI/OC/DeviceTree`), and `--add-board` brings it into the HakiOS
+Darwin's kernel and loader know a phone by its device package, built into them. For a phone no one has ported yet,
+OpenCore writes that package from the phone (`EFI/OC/DeviceTree`), and `--add-board` brings it into the Darwin
 checkout and builds the kernel and loader with it:
 
 ```bash
 ./opencore dump --root                                          # out/fuxi/dump (a Xiaomi 13 is "fuxi", Snapdragon 8 Gen 2)
-./opencore build out/fuxi/dump --hakios ../hakios-xnu-kernel --add-board
+./opencore build out/fuxi/dump --darwin ../hakios-xnu-kernel --add-board
 ./opencore boot out/fuxi/EFI
 ```
 
 `./opencore` alone asks for it when the phone is new. What is drafted from the phone's tree -- the chip's window,
-the cores, the screen -- is checked by HakiOS's own tools (`tools/boards.py status NAME`); the package starts with no
+the cores, the screen -- is checked by Darwin's own tools (`tools/boards.py status NAME`); the package starts with no
 driver turned on, so the first boot shows the boot menu and the shell, and the parts come one by one
-(HakiOS: Documentation/porting.md). A package that works is worth sending back: `tools/device.py export NAME`.
+(Darwin: Documentation/porting.md). A package that works is worth sending back: `tools/device.py export NAME`.
 
 ## Which iPhone Darwin is told it is
 
@@ -76,7 +76,7 @@ same way. Nothing of Apple's is in this repository: the iPhone's device tree is 
 
 ```bash
 ./opencore apple                                   # the iPhones; --width 1080 --height 2400 says the nearest to a screen
-./opencore apple out/NAME/EFI --model iPhone12,1   # the one HakiOS is seen to boot as, and the default
+./opencore apple out/NAME/EFI --model iPhone12,1   # the one Darwin is seen to boot as, and the default
 ./opencore apple out/NAME/EFI --identity iPhone12,1_Restore.ipsw
 ```
 
@@ -114,7 +114,7 @@ thin bar at the bottom, and the shell's `#`.
 | boot arguments | `NVRAM > Add > 7C436110-... > boot-args` | `./opencore boot EFI` |
 | the boot menu: shown, its timeout | `Misc > Boot > ShowPicker`, `Timeout`, `HideAuxiliary` | `./opencore root EFI` |
 | commands at every start | `EFI/OC/Tools/startup.sh` | `./opencore root EFI` |
-| the board | `EFI/OC/DeviceTree/board.dts` | rebuild the kernel and loader in HakiOS with this package |
+| the board | `EFI/OC/DeviceTree/board.dts` | rebuild the kernel and loader in Darwin with this package |
 
 [Configuration.md](Configuration.md) has every key. `opencore build` again keeps your edits. Check after each edit:
 

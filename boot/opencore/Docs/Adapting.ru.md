@@ -14,9 +14,9 @@
 
 ## Что делать
 
-1. Поставьте Python 3.12+ и platform-tools (`adb`, `fastboot`). Распакуйте `HakiOS-OpenCore.zip`.
+1. Поставьте Python 3.12+ и platform-tools (`adb`, `fastboot`). Распакуйте `Darwin-OpenCore.zip`.
 2. Подключите телефон, на нём нажмите «Разрешить».
-3. Откройте `HakiOS.command` (macOS, Linux) или `HakiOS.bat` (Windows). Программа прочитает телефон, опишет его
+3. Откройте `Darwin.command` (macOS, Linux) или `Darwin.bat` (Windows). Программа прочитает телефон, опишет его
    и загрузит из RAM. Первый раз будут журнал, загрузочное меню и командная строка: драйверы выключены.
 4. Включайте драйверы по одному и загружайте снова:
    ```sh

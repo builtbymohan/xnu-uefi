@@ -1,7 +1,7 @@
 /*
- * HakiOS OpenCore's /sbin/launchd: what the kernel starts when the EFI carries no Darwin.
+ * Darwin OpenCore's /sbin/launchd: what the kernel starts when the EFI carries no system image.
  *
- * It is HakiOS's own small shell (tools/qemu-init of the HakiOS kernel: ls, cd, cat, ps, mount, dmesg, ... `help`
+ * It is Darwin's own small shell (tools/qemu-init of the Darwin kernel: ls, cd, cat, ps, mount, dmesg, ... `help`
  * lists them) with OpenCore's start in front of it, drawn as OpenCore's builtin text picker:
  *
  *   - OpenCore's builtin menu: "OpenCore Boot Menu", the entries numbered, the default marked *, "Choose the OS"
@@ -20,7 +20,7 @@
  *   /etc/opencore/screen    "COLUMNS ROWS": the console in characters (XNU draws 8 x 16 pixel characters)
  *
  * The console understands VT100: colours 30-37 and 40-47, cursor position, save and restore, a scrolling region
- * (osfmk/console/video_console.c). Built by OpenCore with the HakiOS checkout's tools/qemu-init sources: this file
+ * (osfmk/console/video_console.c). Built by OpenCore with the Darwin checkout's tools/qemu-init sources: this file
  * takes their main.c in whole and gives the program its own start.
  */
 #define start_with_stack qemu_start_with_stack
@@ -196,9 +196,9 @@ static void oc_date(void)
 }
 
 /* --- the picker ------------------------------------------------------------------------ */
-enum { BOOT_HAKIOS, BOOT_SHELL, BOOT_RESTART, BOOT_SHUTDOWN };
+enum { BOOT_DARWIN, BOOT_SHELL, BOOT_RESTART, BOOT_SHUTDOWN };
 static const char *entry_names[] = {         /* (as the log says them) */
-	"HakiOS (RAM disk)", "HakiOS Shell (no startup commands)", "Restart", "Shut Down",
+	"Darwin (RAM disk)", "Darwin Shell (no startup commands)", "Restart", "Shut Down",
 };
 static unsigned show_picker = 1, timeout = 5, auxiliary = 1;
 static char version[32] = "0.0.0";
@@ -241,13 +241,13 @@ static void menu_lines(unsigned count, int left, void (*line)(unsigned, const ch
 	char text[128];
 	size_t n;
 
-	n = append(text, 0, sizeof(text), "OpenCore Boot Menu (HakiOS OpenCore ");
+	n = append(text, 0, sizeof(text), "OpenCore Boot Menu (Darwin OpenCore ");
 	n = append(text, n, sizeof(text), version);
 	n = append(text, n, sizeof(text), ")");
 	text[n] = '\0';
 	line(0, text);
 	for (unsigned i = 0; i < count; i++) {
-		n = append(text, 0, sizeof(text), i == BOOT_HAKIOS ? "* " : "  ");
+		n = append(text, 0, sizeof(text), i == BOOT_DARWIN ? "* " : "  ");
 		n = append_number(text, n, sizeof(text), i + 1);
 		n = append(text, n, sizeof(text), ". ");
 		n = append(text, n, sizeof(text), entry_names[i]);
@@ -316,7 +316,7 @@ static int typed_entry(int64_t us)
 /* OpenCore's builtin picker: the entries, the default first; the one chosen comes back */
 static unsigned picker(void)
 {
-	unsigned count = auxiliary ? 4 : 2, chosen = BOOT_HAKIOS;
+	unsigned count = auxiliary ? 4 : 2, chosen = BOOT_DARWIN;
 
 	say("\033[r");
 	for (int left = timeout ? (int)timeout : -1; ; ) {
@@ -404,7 +404,7 @@ void start_with_stack(long *stack)
 	if (fd >= 0) {
 		console = (int)fd;
 	}
-	/* run as a command (not the first process): HakiOS's own behaviour */
+	/* run as a command (not the first process): Darwin's own behaviour */
 	if (syscall6(SYS_getpid, 0, 0, 0, 0, 0, 0) != 1 && (int)stack[0] > 1) {
 		qemu_start_with_stack(stack);
 		return;
@@ -429,7 +429,7 @@ void start_with_stack(long *stack)
 			syscall6(SYS_sigsuspend, 0, 0, 0, 0, 0, 0);
 		}
 	}
-	unsigned chosen = show_picker ? picker() : BOOT_HAKIOS;
+	unsigned chosen = show_picker ? picker() : BOOT_DARWIN;
 	if (chosen == BOOT_RESTART || chosen == BOOT_SHUTDOWN) {
 		oc_log(chosen == BOOT_RESTART ? "Restarting" : "Shutting Down", 0);
 		sleep_us(500000);
@@ -438,7 +438,7 @@ void start_with_stack(long *stack)
 			syscall6(SYS_sigsuspend, 0, 0, 0, 0, 0, 0);
 		}
 	}
-	long scripted = chosen == BOOT_HAKIOS ? read_file("/etc/opencore/startup", script, sizeof(script)) : 0;
+	long scripted = chosen == BOOT_DARWIN ? read_file("/etc/opencore/startup", script, sizeof(script)) : 0;
 	unsigned commands_in_script = scripted > 0 ? count_commands(script) : 0;
 	steps_total = 2 + commands_in_script;
 
@@ -456,7 +456,7 @@ void start_with_stack(long *stack)
 		bar_row = 0;
 	}
 	progress();
-	oc_log("OpenCore HakiOS ", version);
+	oc_log("OpenCore Darwin ", version);
 	oc_log("Booting ", entry_names[chosen]);
 	if (board_name[0]) {
 		oc_log("Board ", board_name);

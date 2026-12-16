@@ -30,7 +30,7 @@
 #     --board-data FILE a board as boot data (tools/boards.py data NAME -o FILE), carried in the payload: the loader
 #                       and the kernel take the machine from it, whatever they were built with. Not for --image
 #     --audio FILE      a virtio sound device, whose output QEMU writes into FILE (a WAV file); the kernel
-#                       plays /dev/hakios-audio through it
+#                       plays /dev/darwin-audio through it
 #     --disk FILE       a disk image on a virtio disk, read only, which the kernel gets as the block device /dev/rvblk0
 #     --cpus N          processors (default 1)
 #     --qemu ARGS       more for QEMU: devices, e.g. --qemu "-device virtio-keyboard-device" (the kernel's virtio
@@ -67,8 +67,8 @@ absolute() {
 	printf '%s/%s\n' "$(cd "$dir" && pwd -P)" "$(basename "$path")"
 }
 # the emulator, its processor, memory and firmware: build.config.qemu (QEMU_BUILD_CONFIG: another file of the top)
-HAKIOS=$HERE
-export HAKIOS
+DARWIN=$HERE
+export DARWIN
 # shellcheck source=../build.config.qemu
 source "$HERE/${QEMU_BUILD_CONFIG:-build.config.qemu}"
 until_text='Waiting on <dict|panic\(' seconds=300 screen='' log=$PWD/qemu-kernel.log args='' defconfig='' ramdisk='' resident='' cpus=1 verbose=-v extra=() typed='' after=5 forward='' then='' monitor='' qmp='' disk='' audio='' interactive='' display=none

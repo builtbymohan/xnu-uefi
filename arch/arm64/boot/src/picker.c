@@ -1,7 +1,7 @@
 /* Part of the loader (included by loader.c, not compiled alone): the picker: what to start, chosen with the keys. */
 /*
- * OpenCore's picker on a phone. Where HakiOS starts in recovery's place (volume up + power), this asks first: HakiOS,
- * HakiOS verbose or safe, Android, or off. The volume keys move, power chooses; with no key touched the first one
+ * OpenCore's picker on a phone. Where Darwin starts in recovery's place (volume up + power), this asks first: Darwin,
+ * Darwin verbose or safe, Android, or off. The volume keys move, power chooses; with no key touched the first one
  * starts when the time is up.
  *
  * Only for a payload that says picker=SECONDS and where the keys are, pickerkeys=CORE,CNFG,OBSERVER,EE,PON,UP (in
@@ -138,7 +138,7 @@ keys_held(void)
 	return held;
 }
 
-/* ---- the screen: HakiOS's mark in greys on black, as the boot logo -------------------------------------- */
+/* ---- the screen: Darwin's mark in greys on black, as the boot logo -------------------------------------- */
 
 #include "picker_mark.h"
 
@@ -183,10 +183,10 @@ picker_text(uint32_t x, uint32_t y, uint32_t scale, const char *text, uint32_t r
 	return x;
 }
 
-enum { PICK_HAKIOS, PICK_VERBOSE, PICK_SAFE, PICK_ANDROID, PICK_OFF, PICKS };
-static const char *const pick_names[PICKS] = { "HakiOS", "HakiOS verbose", "HakiOS safe mode", "Android", "Power off" };
+enum { PICK_DARWIN, PICK_VERBOSE, PICK_SAFE, PICK_ANDROID, PICK_OFF, PICKS };
+static const char *const pick_names[PICKS] = { "Darwin", "Darwin verbose", "Darwin safe mode", "Android", "Power off" };
 
-/* the entry's words: HakiOS's three say which partition they start (when darwin_part= names one) */
+/* the entry's words: Darwin's three say which partition they start (when darwin_part= names one) */
 static void
 picker_label(unsigned i, char *out, unsigned size)
 {
@@ -225,7 +225,7 @@ picker_draw(unsigned chosen, uint64_t seconds)
 	if (top > logo + 4 * unit) {
 		picker_logo(margin, top - logo - 4 * unit, cell);
 	}
-	picker_text(margin + logo + 8 * unit, top - logo / 2 - 14 * unit, 3 * unit, "HakiOS", PICKER_LIGHT);
+	picker_text(margin + logo + 8 * unit, top - logo / 2 - 14 * unit, 3 * unit, "Darwin", PICKER_LIGHT);
 	if (picker_device[0] != '\0') {
 		picker_text(margin + logo + 8 * unit, top - logo / 2 + 12 * unit, unit, picker_device, PICKER_DIM);
 	}
@@ -300,7 +300,7 @@ static void
 picker(const char *args)
 {
 	uint64_t seconds = picker_asked(args), freq = READ_SYSREG(CNTFRQ_EL0), from, shown = ~0ULL;
-	unsigned chosen = PICK_HAKIOS, held, last, down, live = 0;
+	unsigned chosen = PICK_DARWIN, held, last, down, live = 0;
 	int touched = 0, quiet = screen_quiet;
 
 	if (seconds == 0 || SCREEN.base == 0 || !keys_open()) {

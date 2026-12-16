@@ -21,7 +21,7 @@ If two models share a codename, say so in the README of your package.
 python3 tools/boards.py new salami --soc sm8550 --dts your-phone.dts
 ```
 
-The first writes `device/oneplus/salami/` (`product.json`, `board.mk`, `hakios_salami.mk`). The second writes the board's
+The first writes `device/oneplus/salami/` (`product.json`, `board.mk`, `darwin_salami.mk`). The second writes the board's
 description in `arch/arm64/boot/dts/salami/` (`board.dts`, `soc.dtsi`); with `--dts` it fills in what it can read from
 your phone's Android device tree. `arch/arm64/boot/dts/_template/board.dts` explains every key.
 

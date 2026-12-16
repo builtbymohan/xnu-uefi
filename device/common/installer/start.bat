@@ -1,5 +1,5 @@
 @echo off
-rem Start HakiOS on the @TITLE@ from the phone's RAM (Windows). Nothing is flashed:
+rem Start Darwin on the @TITLE@ from the phone's RAM (Windows). Nothing is flashed:
 rem "fastboot boot" is the only thing this does to it, and a reboot brings Android back. (The loader that then runs keeps
 rem its log in the phone's logdump partition, if there is one.)
 setlocal EnableExtensions
@@ -60,7 +60,7 @@ if /i "%UNLOCKED%"=="no" (
 
 rem 4. start it
 set "ANSWER="
-set /p "ANSWER=Start HakiOS on this %PRODUCT% from RAM now? [y/N] "
+set /p "ANSWER=Start Darwin on this %PRODUCT% from RAM now? [y/N] "
 if /i not "%ANSWER%"=="y" (
     echo Nothing was started.
     goto done

@@ -19,7 +19,7 @@ from Library.OcAdbLib import HELP, Device
 
 from .OpenCoreUi import Stop, say, yes
 
-LOGO = Path(__file__).resolve().parents[2] / 'Resources' / 'HakiOS.png'      # HakiOS's mark, the default boot logo
+LOGO = Path(__file__).resolve().parents[2] / 'Resources' / 'Darwin.png'      # Darwin's mark, the default boot logo
 
 
 def size_text(n: int) -> str:
@@ -136,7 +136,7 @@ def payload_of(efi: Path, extra_args: list[str] | None = None, with_loader: bool
         given += C.picker_args(efi, config)
     arguments = C.arguments(given + (extra_args or []), config['Misc']['Security']['AllowFlashWrite'])
     if not kernel['BootLogo'] and not any(a in ('-v', '-x', '-s') for a in arguments) and LOGO.is_file():
-        # (HakiOS's own mark for a start that does not ask for the log on the screen: the loader draws it, with the
+        # (Darwin's own mark for a start that does not ask for the log on the screen: the loader draws it, with the
         # kernel's progress bar under it; Kernel > BootLogo names another)
         entries.append(('bootlogo', OcBootLogoLib.from_source(LOGO)))
     if ramdisk is not None and not any(a.startswith('rd=') for a in arguments):
@@ -165,7 +165,7 @@ def duet_of(efi: Path) -> bytes:
     return driver.read_bytes()
 
 
-def hakios_of(efi: Path, extra_args: list[str] | None = None) -> bytes:
+def darwin_of(efi: Path, extra_args: list[str] | None = None) -> bytes:
     """OpenDuet with the folder's payload behind it, without a boot image around them (Library/OcDualLib.py)."""
     payload_blob = payload_of(efi, extra_args)
     config = C.load(efi)
@@ -204,7 +204,7 @@ def pack(efi: Path, out: Path, extra_args: list[str] | None = None) -> Path:
 
 def pack_resident(efi: Path, out: Path) -> Path:
     """The loader alone, told to stay and take commands over USB (fastboot protocol): kernels are then sent to it and
-    their logs fetched back, as HakiOS's ./bench does."""
+    their logs fetched back, as Darwin's ./bench does."""
     payload_of(efi)                                     # (the folder validated first, as for a boot)
     loader = (efi / C.load(efi)['Booter']['Loader']['Path']).read_bytes()
     return image_of(efi, OcBootImageLib.payload([('loader.efi', loader)], usb=True), out)

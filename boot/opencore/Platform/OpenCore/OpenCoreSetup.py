@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 from Library import OcConfigurationLib as C
-from Library import OcAppleLib, OcHakiosLib, OcProfileLib, OcRamDiskLib, OcSocLib
+from Library import OcAppleLib, OcDarwinLib, OcProfileLib, OcRamDiskLib, OcSocLib
 
 from .OpenCoreUi import Stop, say, step, yes
 
@@ -45,9 +45,9 @@ def _merge_args(existing: list[str], updates: list[str], drop_keys: set[str] | N
     return list(table.values())
 
 
-def _default_cpu_count(cfg: dict, hakios: Path | None) -> int:
+def _default_cpu_count(cfg: dict, darwin: Path | None) -> int:
     codename = cfg.get('PlatformInfo', {}).get('Phone', {}).get('Codename', '')
-    dev = OcHakiosLib.device_manifest(hakios, codename)
+    dev = OcDarwinLib.device_manifest(darwin, codename)
     known = OcProfileLib.known(codename)
     return int(dev.get('cpus') or known.get('cpus') or 8)
 
@@ -63,7 +63,7 @@ def configure_efi(
     save_data: bool | None = None,
     add_args: list[str] | None = None,
     drop_args: list[str] | None = None,
-    hakios: Path | None = None,
+    darwin: Path | None = None,
     ask=input,
 ) -> Path:
     """Update EFI/OC/config.plist cleanly using presets or interactive prompts, then refresh ramdisk and validate."""
@@ -103,7 +103,7 @@ def configure_efi(
     if profile:
         preset = list(PRESET_ARGS[profile])
         if profile in ('smp', 'arcturus', 'save') and cpus is None:
-            n_cpus = _default_cpu_count(cfg, hakios)
+            n_cpus = _default_cpu_count(cfg, darwin)
             preset.extend([f'cpus={n_cpus}', 'bootcpu=7' if n_cpus >= 8 else 'bootcpu=0'])
         if profile != 'save':
             drop_keys.update({'var_apfs', 'ufs_write', 'ufs_native'})
@@ -144,9 +144,9 @@ def configure_efi(
         cfg['Misc']['Boot']['Timeout'] = int(timeout)
 
     C.save(efi, cfg)
-    resolved_hakios = OcHakiosLib.find(hakios)
-    if resolved_hakios and (efi / C.LAUNCHD).is_file():
-        OcRamDiskLib.make(efi, resolved_hakios, say=say, search=False)
+    resolved_darwin = OcDarwinLib.find(darwin)
+    if resolved_darwin and (efi / C.LAUNCHD).is_file():
+        OcRamDiskLib.make(efi, resolved_darwin, say=say, search=False)
     C.refresh_files(efi)
 
     step('Updated OpenCore configuration')
@@ -173,13 +173,13 @@ def init_device(
     framebuffer: str = '',
     cpus: int = 8,
     defconfig: str = 'qcom_generic',
-    hakios: Path | None = None,
+    darwin: Path | None = None,
     model: str | None = None,
 ) -> Path:
-    """Create starter device/<vendor>/<codename>/ files (product.json, board.mk, hakios_<codename>.mk)."""
-    root = OcHakiosLib.find(hakios)
+    """Create starter device/<vendor>/<codename>/ files (product.json, board.mk, darwin_<codename>.mk)."""
+    root = OcDarwinLib.find(darwin)
     if root is None:
-        raise Stop('no HakiOS repository checkout found (pass --hakios DIR)')
+        raise Stop('no Darwin repository checkout found (pass --darwin DIR)')
     slug = OcProfileLib.slug(codename)
     if not slug:
         raise Stop('device codename is required')
@@ -189,14 +189,14 @@ def init_device(
     dev_dir = root / 'device' / v_slug / slug
     dev_dir.mkdir(parents=True, exist_ok=True)
 
-    model = model or OcProfileLib.APPLE['model']            # (the iPhone HakiOS is seen to boot as, unless one is asked for)
+    model = model or OcProfileLib.APPLE['model']            # (the iPhone Darwin is seen to boot as, unless one is asked for)
     iphone = OcAppleLib.entry(model)
     human = title or f'{v_slug.capitalize()} {slug}'
     manifest = {
         'codename': slug,
         'vendor': v_slug,
         'title': human,
-        'product': f'hakios_{slug}',
+        'product': f'darwin_{slug}',
         'soc': soc_id,
         'soc_family': soc_fam,
         'cpus': cpus,
@@ -212,7 +212,7 @@ def init_device(
     (dev_dir / 'product.json').write_text(json.dumps(manifest, indent=2) + '\n')
     (dev_dir / 'board.mk').write_text(
         f'# Board hardware config for {human} ({slug})\n'
-        'include device/common/HakiOSConfig.mk\n\n'
+        'include device/common/DarwinConfig.mk\n\n'
         f'TARGET_BOOTLOADER_BOARD_NAME := {slug}\n'
         f'TARGET_SOC := {soc_id}\n'
         f'TARGET_DEVICE_DIR := device/{v_slug}/{slug}\n'
@@ -220,9 +220,9 @@ def init_device(
         f'BOARD_DISPLAY_WIDTH := {width}\n'
         f'BOARD_DISPLAY_HEIGHT := {height}\n'
     )
-    (dev_dir / f'hakios_{slug}.mk').write_text(
-        f'# Product makefile for hakios_{slug}\n'
-        f'PRODUCT_NAME := hakios_{slug}\n'
+    (dev_dir / f'darwin_{slug}.mk').write_text(
+        f'# Product makefile for darwin_{slug}\n'
+        f'PRODUCT_NAME := darwin_{slug}\n'
         f'PRODUCT_DEVICE := {slug}\n'
         f'PRODUCT_MANUFACTURER := {v_slug.capitalize()}\n'
         f'PRODUCT_MODEL := {human}\n'

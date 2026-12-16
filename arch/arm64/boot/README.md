@@ -17,11 +17,11 @@ the loader takes commands over USB (the fastboot protocol) for the next run.
 | `build.sh` | Makes `platforms.h`, then builds `loader.efi` with clang and lld. No EDK2. The build is reproducible. |
 
 The Redwood board package and its U-Boot/Mu-Silicium port are maintained outside the kernel in the sibling
-`poco-x5-pro-device` and `poco-x5-pro-uefi` repositories. Set `HAKIOS_DEVICES` to the device repository when
+`poco-x5-pro-device` and `poco-x5-pro-uefi` repositories. Set `DARWIN_DEVICES` to the device repository when
 building the shared loader. The UEFI repository boots this same generic `loader.efi` through U-Boot's `bootefi`
 service; it holds the board-specific menu, USB fastboot and UEFI integration.
 
-At EFI entry, the loader clears the text screen and shows the colored HakiOS banner before its hardware and recovery status lines.
+At EFI entry, the loader clears the text screen and shows the colored Darwin banner before its hardware and recovery status lines.
 
 ## The parts
 
@@ -47,9 +47,9 @@ as when it was one file.
 | `src/ufs_block.c` | `ufs=2`: the kernel reads the phone's storage through the loader: the page's place, the controller, the firmware's tables. |
 | `src/own_partition.c` | The one partition a write may reach: is this it? |
 | `src/partition_named.c` | A partition of the phone's storage, by its name. |
-| `src/boot_once.c` | "boot once": the boot partition put back as it was, before anything else, after the HakiOS app started the phone from itself. |
-| `src/recovery_note.c` | Where HakiOS starts in recovery's place: the "start recovery" note in `misc` cleared. |
-| `src/picker.c` | What to start, chosen with the phone's volume and power keys: HakiOS (verbose, safe), Android, or off. The keys are only read. |
+| `src/boot_once.c` | "boot once": the boot partition put back as it was, before anything else, after the Darwin app started the phone from itself. |
+| `src/recovery_note.c` | Where Darwin starts in recovery's place: the "start recovery" note in `misc` cleared. |
+| `src/picker.c` | What to start, chosen with the phone's volume and power keys: Darwin (verbose, safe), Android, or off. The keys are only read. |
 | `src/dsu_extents.c` | Where the DSU image lies in userdata: Android's `lp_metadata`, read. |
 | `src/dsu_place.c` | The DSU image found on the phone, and read through its extents. |
 | `src/ufs_service.c` | `ufs=2`, the service itself: the storage's units and partitions listed, the kernel's requests answered. |
@@ -95,7 +95,7 @@ The storage controller the loader and the kernel may use directly (`ufs_native=`
 `ufs` of `platform { }` says; without that key it is not touched.
 
 A loader need not have been built with the board. A payload with an entry `board` (what `tools/boards.py data NAME`
-writes, and HakiOS OpenCore puts into its boot image) describes it: the loader takes its own values from it and gives the
+writes, and Darwin OpenCore puts into its boot image) describes it: the loader takes its own values from it and gives the
 whole text to the kernel as `/chosen/opencore-board`, which reads it the same way (`drivers/board/opencore_import.c`).
 Data that names another framebuffer than the firmware reports is another phone's, and is left alone.
 
@@ -114,7 +114,7 @@ reads the battery through them.
 ## Where it runs
 
 Under a UEFI started with `fastboot boot`: [Mu-Silicium](https://github.com/Project-Silicium/Mu-Silicium)
-on the phones (the `hakios-uefi` repository has the two changes the UEFI needs, and a phone's device repository its own
+on the phones (the `darwin-uefi` repository has the two changes the UEFI needs, and a phone's device repository its own
 port), stock firmware under QEMU.
 
 ## What it writes to the phone's storage
@@ -124,15 +124,15 @@ if you made it:
 
 | Where | When | The code |
 | --- | --- | --- |
-| `boot`, `boot_a` or `boot_b`, and its record in `logdump` | Only when the HakiOS app left a record there before restarting the phone (`opencore once`): the bytes the app overwrote are written back, and only while the partition holds exactly what the record says was written. The record is then cleared. | `src/boot_once.c` |
-| `misc`, its first 2048 bytes | Only for a payload with `dualboot=1` (Android and HakiOS in one `boot`), and only when they say `boot-recovery`: cleared, as a recovery would. | `src/recovery_note.c` |
+| `boot`, `boot_a` or `boot_b`, and its record in `logdump` | Only when the Darwin app left a record there before restarting the phone (`opencore once`): the bytes the app overwrote are written back, and only while the partition holds exactly what the record says was written. The record is then cleared. | `src/boot_once.c` |
+| `misc`, its first 2048 bytes | Only for a payload with `dualboot=1` (Android and Darwin in one `boot`), and only when they say `boot-recovery`: cleared, as a recovery would. | `src/recovery_note.c` |
 | A partition named `logdump` | After a run, its log and the kernel's, so that a run that ends in a reset leaves something. A phone without such a partition keeps the log in RAM only. | `src/logstore.c` |
 | The Darwin system image stored as an Android DSU image (`system_gsi`) | Only on `fastboot oem dsu patch OFFSET` followed by a download: into the image's own extents, read back. | `src/dsu_write.c` |
 | The port's own partition `darwin` | Only for a kernel started with `ufs_write=1`, only past what the build wrote there, and only if the partition's GPT entry is in every field the one the board file's `storage { }` gives. A board without `storage { }` has no such partition. | `src/ufs_service.c`, `src/own_partition.c` |
 
 Nothing else calls the firmware's `write_blocks`, and `make check` fails if a sixth place appears
-without a row here. No partition table is touched and nothing is erased. Of the tools here only the HakiOS app
-(`packages/apps/HakiOS`) writes a phone's `boot` or `recovery`, when its user asks and after a copy.
+without a row here. No partition table is touched and nothing is erased. Of the tools here only the Darwin app
+(`packages/apps/Darwin`) writes a phone's `boot` or `recovery`, when its user asks and after a copy.
 
 Renoir is currently started by a resident USB loader from the team's working tree, which is not in this
 repository; it passes the same board name.

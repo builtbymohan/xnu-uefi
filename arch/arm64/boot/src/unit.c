@@ -127,7 +127,7 @@ unit_seed_from_args(const char *args, uint64_t *seed)
 }
 
 /*
- * One's own values over the seed's (HakiOS OpenCore: PlatformInfo > Generic, as SMBIOS on a PC), each a boot argument
+ * One's own values over the seed's (Darwin OpenCore: PlatformInfo > Generic, as SMBIOS on a PC), each a boot argument
  * of its own: unit_serial= unit_mlb= unit_ecid= unit_wifi= unit_bt= unit_model= unit_region= unit_name= (with _ for a
  * space). A value of the wrong form is left as the seed gave it.
  */

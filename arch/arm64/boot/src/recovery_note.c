@@ -1,7 +1,7 @@
 /* Part of the loader (included by loader.c, not compiled alone): the "start recovery" note in misc cleared. */
 /*
- * Where HakiOS starts in recovery's place (boot/opencore/Platform/OpenPick), what Android leaves in misc to ask for
- * recovery -- "reboot recovery", a factory reset, an update, a rescue after crashes -- asks for HakiOS, and is asked
+ * Where Darwin starts in recovery's place (boot/opencore/Platform/OpenPick), what Android leaves in misc to ask for
+ * recovery -- "reboot recovery", a factory reset, an update, a rescue after crashes -- asks for Darwin, and is asked
  * again at every start until recovery clears it. So the loader clears it, as recovery would: the bootloader message,
  * the first 2048 bytes of misc, and only when it says "boot-recovery". What is behind (the state of an update's merge)
  * is not touched. Only for a payload with dualboot=1.

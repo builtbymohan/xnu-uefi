@@ -2,7 +2,7 @@
   "codename": "beryllium",
   "vendor": "xiaomi",
   "title": "Xiaomi Poco F1",
-  "product": "hakios_beryllium",
+  "product": "darwin_beryllium",
   "soc": "sdm845",
   "soc_family": "sdm8xx",
   "cpus": 8,

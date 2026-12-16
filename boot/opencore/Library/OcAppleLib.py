@@ -20,14 +20,14 @@ PRODUCT = re.compile(r'iPhone\d+,\d+')
 
 
 def models() -> dict[str, dict]:
-    """The iPhones HakiOS knows, by product type."""
+    """The iPhones Darwin knows, by product type."""
     table = json.loads(TABLE.read_text())
     return {k: v for k, v in table.items() if not k.startswith('_')}
 
 
 def nearest(width: int, height: int) -> str:
     """The iPhone whose screen has the shape (then the size) nearest WIDTH x HEIGHT: a phone's, whichever side is longer.
-    One HakiOS has seen boot wins a tie."""
+    One Darwin has seen boot wins a tie."""
     short, long_ = sorted((width, height))
     if short <= 0:
         raise C.ConfigError('the screen has no size')
@@ -44,7 +44,7 @@ def nearest(width: int, height: int) -> str:
 def entry(model: str) -> dict:
     found = models().get(model)
     if found is None:
-        raise C.ConfigError(f'{model}: not an iPhone HakiOS has ({", ".join(models())})'
+        raise C.ConfigError(f'{model}: not an iPhone Darwin has ({", ".join(models())})'
                             if PRODUCT.fullmatch(model) else f'{model}: an iPhone\'s product type is like iPhone12,1')
     return found
 

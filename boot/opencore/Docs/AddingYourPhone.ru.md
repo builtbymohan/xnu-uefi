@@ -21,7 +21,7 @@ device/oneplus/salami/       OnePlus 11 (а не oneplus/11)
 python3 tools/boards.py new salami --soc sm8550 --dts your-phone.dts
 ```
 
-Первая команда пишет `device/oneplus/salami/` (`product.json`, `board.mk`, `hakios_salami.mk`). Вторая пишет описание
+Первая команда пишет `device/oneplus/salami/` (`product.json`, `board.mk`, `darwin_salami.mk`). Вторая пишет описание
 платы в `arch/arm64/boot/dts/salami/` (`board.dts`, `soc.dtsi`); с `--dts` она берёт, что может, из дерева устройства
 вашего Android. Каждый ключ объяснён в `arch/arm64/boot/dts/_template/board.dts`.
 

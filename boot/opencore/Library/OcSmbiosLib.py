@@ -2,7 +2,7 @@
 
 Everything comes from Seed (16 hex digits), made once per EFI folder and kept over rebuilds, as the loader derives it
 (arch/arm64/boot/src/unit.c; tools/identity.py shows the same). A field filled in takes the place of the derived value.
-They reach the loader as boot arguments (identity=, unit_*=). This is what the system inside HakiOS is told: nothing of
+They reach the loader as boot arguments (identity=, unit_*=). This is what the system inside Darwin is told: nothing of
 the phone's own (its IMEI, its Android serial) is read or changed.
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ SEED = r'[0-9a-fA-F]{16}'
 
 def derived(seed: str) -> dict:
     """What the loader makes of SEED, by field."""
-    spec = importlib.util.spec_from_file_location('hakios_identity', Path(__file__).parents[3] / 'tools/identity.py')
+    spec = importlib.util.spec_from_file_location('darwin_identity', Path(__file__).parents[3] / 'tools/identity.py')
     identity = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(identity)
     unit = identity.unit(int(seed, 16))

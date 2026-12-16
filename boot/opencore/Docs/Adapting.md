@@ -1,6 +1,6 @@
 # Adapting a phone
 
-For whoever has a Snapdragon phone HakiOS has no port for, and the release kit (`HakiOS-OpenCore.zip`). The kit has
+For whoever has a Snapdragon phone Darwin has no port for, and the release kit (`Darwin-OpenCore.zip`). The kit has
 OpenCore, its tools and the loader, and the kernel **built**. What the kernel changes in Apple's xnu (its patches and
 overlay, `kernel/patches/` and `kernel/overlay/` and the places `kernel/lib.sh` lists) is published with it, under the
 APSL-2.0 as `NOTICE.md` says; none of that is needed for what is below. (The repository's split is

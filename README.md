@@ -1,6 +1,6 @@
 <p align="center"><img src="boot/opencore/Docs/Images/banner.png" alt="OpenCore banner" width="100%"></p>
 
-# HaсkiOS OpenCore
+# Darwin OpenCore
 
 ## What is here
 
@@ -14,7 +14,7 @@
 | `LICENSES/`, `NOTICE.md` | the licences, and what each part is under |
 
 Not here: the user space and the kernel's build scripts. The kernel comes built, in the release kit
-(`HakiOS-OpenCore.zip`, made by `tools/opencore-kit.py`), so a phone is added with data only.
+(`Darwin-OpenCore.zip`, made by `tools/opencore-kit.py`), so a phone is added with data only.
 
 No Mu-Silicium port is needed: OpenCore brings its own UEFI (OpenDuet).
 
@@ -42,7 +42,7 @@ the engine: `arcturus_engine_chip_status(chip_id)` answers in words, and so does
 
 ## Legal
 
-- HakiOS is based on XNU, which Apple publishes under the Apple Public Source License 2.0. Our changes to it are
+- This Darwin port is based on XNU, which Apple publishes under the Apple Public Source License 2.0. Our changes to it are
   published under the same licence (`LICENSES/other/APSL-2.0`, `NOTICE.md`). The Arcturus Engine is MIT.
 - The drivers, the loader, the UEFI (OpenDuet) and the graphics engine are our own work for third-party hardware. This
   is not an attack on Apple's infrastructure or services, and the project is not affiliated with Apple.
