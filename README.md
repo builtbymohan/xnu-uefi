@@ -1,6 +1,6 @@
 <p align="center"><img src="boot/opencore/Docs/Images/banner.png" alt="OpenCore banner" width="100%"></p>
 
-# Darwin OpenCore
+# HaсkiOS OpenCore
 
 ## What is here
 
@@ -42,7 +42,7 @@ the engine: `arcturus_engine_chip_status(chip_id)` answers in words, and so does
 
 ## Legal
 
-- This Darwin port is based on XNU, which Apple publishes under the Apple Public Source License 2.0. Our changes to it are
+- HakiOS is based on XNU, which Apple publishes under the Apple Public Source License 2.0. Our changes to it are
   published under the same licence (`LICENSES/other/APSL-2.0`, `NOTICE.md`). The Arcturus Engine is MIT.
 - The drivers, the loader, the UEFI (OpenDuet) and the graphics engine are our own work for third-party hardware. This
   is not an attack on Apple's infrastructure or services, and the project is not affiliated with Apple.

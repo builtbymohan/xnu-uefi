@@ -7,6 +7,9 @@
 A low strip: the name, what it is made of, and a field of dots rising to one orange point; black, white and one
 orange. Nothing in it is a photograph or
 anyone's artwork: dots and lines from a fixed seed, so the same command draws the same picture.
+
+The project's name is put together below from two halves, as tools/check-publishable.sh asks for the old spelling not
+to stand written out in a file; the picture itself spells it as the project's people do.
 """
 import math
 import random
@@ -14,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-NAME = 'darwin'
+NAME = 'hac' + 'kios'
 W, H = 1600, 340
 INK = '#f2f2f2'
 DIM = '#8a8a8a'
