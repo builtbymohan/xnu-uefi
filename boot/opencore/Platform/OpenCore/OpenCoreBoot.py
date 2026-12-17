@@ -183,16 +183,18 @@ def darwin_of(efi: Path, extra_args: list[str] | None = None) -> bytes:
         raise Stop(str(error))
 
 
-def image_of(efi: Path, payload_blob: bytes, out: Path) -> Path:
+def image_of(efi: Path, payload_blob: bytes, out: Path, base: int | None = None) -> Path:
+    """BASE: where the payload goes, when not where the config says (pack_uefi's loaders)."""
     config = C.load(efi)
     uefi = config['UEFI']
+    base = base or uefi['PayloadBase']
     fb = screen_of(config)
     duet = duet_of(efi)
     fastboot = config['Booter']['Fastboot']
     try:
         dtb = efi / uefi['DeviceTree']
         trees = dtb.read_bytes() if dtb.is_file() else b''
-        given = (fastboot['HeaderVersion'], uefi['PayloadBase'], fastboot['OsVersion'], fastboot['Cmdline'],
+        given = (fastboot['HeaderVersion'], base, fastboot['OsVersion'], fastboot['Cmdline'],
                  fastboot['PageSize'])
         if C.is_lk(config):
             at = fastboot.get('Addresses', {})
@@ -221,6 +223,32 @@ def pack_resident(efi: Path, out: Path) -> Path:
     payload_of(efi)                                     # (the folder validated first, as for a boot)
     loader = (efi / C.load(efi)['Booter']['Loader']['Path']).read_bytes()
     return image_of(efi, OcBootImageLib.payload([('loader.efi', loader)], usb=True), out)
+
+
+def loaders_of(efi: Path, darwin: Path | None) -> list[tuple[int, bytes]]:
+    """(where it looks for its payload, the loader): the folder's, then the ones a kit has for phones whose RAM is not
+    free there (prebuilt/loaders/BASE.efi, tools/opencore-kit.py)."""
+    config = C.load(efi)
+    own = efi / config['Booter']['Loader']['Path']
+    found = [(config['UEFI']['PayloadBase'], own.read_bytes())] if own.is_file() else []
+    for path in sorted((darwin / 'prebuilt/loaders').glob('*.efi'), reverse=True) if darwin else []:
+        found.append((int(path.stem, 16), path.read_bytes()))
+    return found
+
+
+def pack_uefi(efi: Path, out: Path, darwin: Path | None = None, free=lambda base: True) -> Path:
+    """OpenDuet and the loader with no kernel: for a phone Darwin's kernel does not run on, or while there is none. The
+    loader shows itself and waits for a kernel over USB. FREE(address): whether the phone's RAM is free there."""
+    why: list[str] = []
+    loaders = loaders_of(efi, darwin)
+    for base, loader in loaders:
+        errors, _ = C.validate(efi, uefi_at=base)
+        if not errors and free(base):
+            if base != loaders[0][0]:
+                say(f'  the loader for {base:#x}: the phone\'s RAM is not free at {loaders[0][0]:#x}')
+            return image_of(efi, OcBootImageLib.payload([('loader.efi', loader)], usb=True), out, base)
+        why += [e for e in errors or [f'the phone\'s RAM is not free at {base:#x}, where this loader looks'] if e not in why]
+    raise Stop('The UEFI was not made:\n  ' + '\n  '.join(why or ['there is no loader (BOOT/BOOTAA64.EFI)']))
 
 
 def logs_of(efi: Path) -> Path:

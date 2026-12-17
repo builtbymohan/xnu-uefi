@@ -114,6 +114,13 @@ class Dump:
         match = re.search(r'Physical size: (\d+)x(\d+)', size)
         if match:
             found['width'], found['height'] = int(match.group(1)), int(match.group(2))
+        else:
+            # (a recovery has no "wm": the panel's mode as the kernel lists it. Not the framebuffer's virtual size, which
+            # is two or three screens high)
+            modes = self.device.shell('cat /sys/class/drm/card*-DSI-*/modes /sys/class/graphics/fb0/modes 2>/dev/null')
+            match = re.search(r'(?<!\d)(\d{3,4})x(\d{3,4})(?!\d)', modes)
+            if match:
+                found['width'], found['height'] = int(match.group(1)), int(match.group(2))
         match = re.search(r'Physical density: (\d+)', density)
         if match:
             found['density'] = int(match.group(1))
@@ -126,7 +133,9 @@ class Dump:
             if len(parts) == 4 and parts[2].isdigit():
                 sizes[parts[3]] = int(parts[2]) * 1024
         found = {}
-        for where in ('/dev/block/by-name', '/dev/block/bootdevice/by-name'):
+        # (the last two: recoveries of phones from before Android 8 or so have no other)
+        for where in ('/dev/block/by-name', '/dev/block/bootdevice/by-name', '/dev/block/platform/*/by-name',
+                      '/dev/block/platform/*/*/by-name'):
             listing = self.device.shell(f'ls -l {where}/')
             if root and ('denied' in listing or '->' not in listing):
                 listing = self.device.su(f'ls -l {where}/')

@@ -17,6 +17,7 @@ phone and nothing of Apple's is in this repository.
 | Where | What to do |
 | --- | --- |
 | On the phone (rooted) | the Darwin app: **Install and start Darwin**. It reads the phone, builds its EFI folder and UEFI, makes a copy of `boot` first, and restarts into Darwin. Android stays beside it (volume up + power is Darwin). |
+| In TWRP | flash `Darwin-OpenCore-TWRP.zip`: it reads the phone and makes its UEFI on the phone itself, to start with `fastboot boot`. No partition is written. [TWRP](Docs/TWRP.md) ([по-русски](Docs/TWRP.ru.md)); not tried on a phone yet. |
 | On a computer | open `Darwin.command` (macOS, Linux) or `Darwin.bat` (Windows). It waits for the phone, makes its EFI folder and boots it from RAM: nothing is written to the phone. |
 
 ```bash
@@ -45,6 +46,7 @@ What is shown is what has been seen on a phone, and each port records it in [Dev
 - [Testing on a Samsung or a Pixel](Docs/Testing.md) ([по-русски](Docs/Testing.ru.md)): read and reported, not booted
 - [Adapting a phone](Docs/Adapting.md) ([по-русски](Docs/Adapting.ru.md)): your own Snapdragon phone with the release kit,
   the kernel built and its sources not shared; what to send back
+- [From TWRP](Docs/TWRP.md) ([по-русски](Docs/TWRP.ru.md)): one ZIP that makes the UEFI on the phone
 - [Phones with LK](Docs/LK.md) ([по-русски](Docs/LK.ru.md)): from before ABL, and how far they get
 - [Install](Docs/Install.md): from a phone in fastboot to its shell; a phone Darwin has never seen; which iPhone
 - [Configuration](Docs/Configuration.md): every key of `config.plist`, with its type and failsafe

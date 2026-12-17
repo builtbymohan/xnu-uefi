@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A ZIP for custom recoveries ([Docs/TWRP.md](Docs/TWRP.md)): flashed in TWRP, it reads the phone and makes its EFI folder
+  and UEFI there, with no computer. No partition is written. Made by `tools/opencore-kit.py --twrp`. Not tried on a phone yet.
+- `opencore uefi EFI`: the image without a kernel, OpenDuet and the loader, for a phone the kernel does not run on.
+- The loader, given an image without a kernel and no USB, says so on the screen and waits; it reset the phone at once before.
+  Its banner no longer says POCO X5 Pro on every phone.
 - Phones with LK, the bootloader from before ABL ([Docs/LK.md](Docs/LK.md)): their boot images read (a `QCDT` table,
   MediaTek's header) and made, the payload in the RAM disk; `Booter > Fastboot > Bootloader`, `Addresses`,
   `MediaTekHeader`, filled in by `opencore build`. The kernel still needs ARMv8.2 and a GICv3. Not tried on a phone yet.

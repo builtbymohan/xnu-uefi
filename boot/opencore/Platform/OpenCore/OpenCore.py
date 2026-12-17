@@ -7,6 +7,8 @@
   opencore dump [--root]            read the phone over adb into out/NAME/dump (read-only on the phone)
   opencore here [-o DIR]            on the phone itself, with root (the Darwin app): read it, build its EFI folder and
                                     pack out/NAME/Darwin-NAME.img
+  opencore recovery [ZIP]           in TWRP (the flashable ZIP runs it): as here, and the UEFI alone (OpenDuet and the
+                                    loader) where the kernel is missing or cannot run
   opencore space [IMAGE|--remove]   on the phone itself: room for Darwin's system image as an Android DSU, with
                                     nothing partitioned; alone, says what there is
   opencore settings EFI             the drivers and boot arguments (--enable, --disable, --set-boot-args, --json)
@@ -32,6 +34,8 @@
   opencore init-device NAME         scaffold device/<vendor>/<NAME>/ for any Snapdragon phone (--soc sm8550)
   opencore validate EFI             the folder held to its config.plist (Utilities/ocvalidate)
   opencore pack EFI [-o boot.img]   the image fastboot boot takes
+  opencore uefi EFI [-o uefi.img]   the same without a kernel: OpenDuet and the loader, for a phone the kernel does not
+                                    run on yet
   opencore boot EFI [--secs N]      pack it and boot it from RAM (asks first; nothing is written to the phone);
                                     --secs: the kernel comes back after N s and its log is kept in logdump
   opencore run EFI [--secs N]       run the kernel through the resident loader for N s and bring its log back
@@ -51,6 +55,7 @@ Darwin checkout, the kernel and loader built with it). Docs/Install.md walks thr
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import shutil
 import sys
@@ -63,6 +68,7 @@ from Library import OcConfigurationLib as C
 from Library.OcAdbLib import HELP, Device, DeviceError, find_tool
 from Library.OcDumpLib import Dump
 from Library.OcLocalLib import NEEDS_ROOT, LocalDevice
+from Library import OcDeviceTreeLib, OcRecoveryLib
 from Library.OcDarwinLib import find, newer_bash, python312
 
 from . import OpenCoreBoot, OpenCoreSetup, OpenCoreShell
@@ -316,9 +322,10 @@ def offer_board(efi: Path, a, name: str, ask, asked: bool = False) -> bool:
 
 COMMANDS = ('all', 'auto', 'doctor', 'devices', 'dump', 'info', 'build', 'configure', 'setup', 'init-device',
             'validate', 'pack', 'boot', 'run', 'log', 'root', 'shell', 'exec', 'qemu', 'here', 'space',
-            'settings', 'replace', 'apple', 'install', 'backup', 'restore', 'once', 'dual', 'darwin', 'smbios', 'parts', 'state')
+            'settings', 'replace', 'apple', 'install', 'backup', 'restore', 'once', 'dual', 'darwin', 'smbios', 'parts', 'state',
+            'recovery', 'uefi')
 # what is run on the phone itself, read and written with its own root
-ON_PHONE = ('here', 'space', 'install', 'backup', 'restore', 'once', 'dual', 'darwin', 'parts', 'state')
+ON_PHONE = ('here', 'recovery', 'space', 'install', 'backup', 'restore', 'once', 'dual', 'darwin', 'parts', 'state')
 
 
 def here(a, device) -> int:
@@ -344,6 +351,72 @@ def here(a, device) -> int:
     step('Packing the image')
     image = OpenCoreBoot.pack(efi, out / f'Darwin-{name}.img')
     say(f'  {OpenCoreBoot.size_text(image.stat().st_size)}: fastboot boot {image.name}')
+    say(f'RESULT {image}')
+    return 0
+
+
+def free_ram(dump: Path):
+    """FREE(address) of pack_uefi: by the phone's own tree, as its bootloader filled it in."""
+    try:
+        root = OcDeviceTreeLib.parse_dtb((dump / 'dtb/android.dtb').read_bytes())
+    except (OSError, OcDeviceTreeLib.TreeError):
+        return lambda base: True                 # (not known: what the config says is taken)
+    regs = OcProfileLib.regs_by_path(root)
+    return lambda base: not OcProfileLib.payload_room(root, regs, base)
+
+
+def no_kernel(p: dict, efi: Path) -> list[str]:
+    """Why the image is to be the UEFI alone, or []: no kernel here, or one this phone cannot run."""
+    if not (efi / C.load(efi)['Kernel']['Path']).is_file():
+        return ['this kit has no kernel in it']
+    why = []
+    if p['cpus'].get('atomics') is False:
+        why.append('the cores are ARMv8.0, the kernel needs ARMv8.2')
+    if p['blocks'].get('gic_v2') and not p['blocks'].get('gic'):
+        why.append('the phone has a GICv2, the kernel needs a GICv3')
+    return why or C.validate(efi)[0]
+
+
+def recovery(a, device) -> int:
+    """opencore recovery [ZIP]: from a custom recovery (Platform/OpenRecovery), to files on the phone's storage. No
+    partition is written."""
+    if not device.has_root():
+        raise Stop('the recovery gave no root shell')
+    root = a.out or OcRecoveryLib.storage(a.path)
+    if root is None:
+        # (not TMPDIR, which update-binary clears behind this)
+        root = OcRecoveryLib.IN_RAM
+        say(f'  note: no storage to keep it on (encrypted?): it stays in RAM. Before a restart: adb pull {root}')
+    props = device.props()
+    name = OcProfileLib.slug(props.get('ro.product.vendor.device') or props.get('ro.product.device', '')) or 'phone'
+    out = root / name
+    step('1/3 Reading the phone')
+    Dump(device, out / 'dump', say).run(root=True, firmware=False)
+    p = OcProfileLib.profile(out / 'dump')
+    say(f'  {p["maker"]} {p["marketname"] or p["model"]} ({p["codename"]}), {p["soc_name"] or p["soc"] or "chip not known"}')
+    step('2/3 Building its EFI folder')
+    darwin = find(a.darwin)
+    efi = build(out / 'dump', out, a.darwin, a.kernel, a.loader, a.dtb, None, None, a.arg, say)
+    why = no_kernel(p, efi)
+    for old in out.glob('*.img'):
+        old.unlink()                             # (an earlier flash's: one image is there, this one's)
+    if why:
+        step('3/3 Making the UEFI (OpenDuet and the loader, no kernel)')
+        for each in why:
+            say(f'  {each}')
+        image = OpenCoreBoot.pack_uefi(efi, out / f'UEFI-{name}.img', darwin, free_ram(out / 'dump'))
+    else:
+        step('3/3 Making the image (OpenDuet, the loader, the kernel)')
+        image = OpenCoreBoot.pack(efi, out / f'Darwin-{name}.img')
+    if not p['display'].get('framebuffer'):
+        say('  note: the screen\'s address is not in the phone\'s tree: the image starts with a dark screen')
+    if p['maker'].lower() == 'samsung':
+        say('  note: a Samsung has no fastboot: it can only be started from a partition, at your own risk')
+    OcRecoveryLib.hand_over(root)
+    say()
+    say(f'  {OpenCoreBoot.size_text(image.stat().st_size)}: {image}')
+    say(f'  Start it from a computer: fastboot boot {image.name}')
+    say('  Nothing was written to a partition.')
     say(f'RESULT {image}')
     return 0
 
@@ -606,10 +679,14 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
     a.path = located(a.path)
     if a.path and a.path.is_file() and a.path.name == 'config.plist' and a.path.parent.name == 'OC':
         a.path = a.path.parents[1]                  # (EFI/OC/config.plist given: its EFI folder)
+    if a.command == 'recovery' and device is None:
+        device = OcRecoveryLib.RecoveryDevice()
     device = device or (LocalDevice() if a.command in ON_PHONE and not a.boot else Device(a.serial))
     try:
         if a.command == 'here':
             return here(a, device)
+        if a.command == 'recovery':
+            return recovery(a, device)
         if a.command == 'space':
             return space(a, device)
         if a.command in ('settings', 'replace', 'smbios'):
@@ -738,6 +815,12 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
             for line in OpenCoreBoot.describe(image.read_bytes())[:2]:
                 say(f'  {line}')
             return 0
+        if a.command == 'uefi':
+            efi = need(a.path, 'EFI folder')
+            dump = efi.parent / 'dump'
+            image = OpenCoreBoot.pack_uefi(efi, a.out or efi.parent / 'uefi.img', find(a.darwin), free_ram(dump))
+            say(f'{image}: {OpenCoreBoot.size_text(image.stat().st_size)}')
+            return 0
         if a.command == 'boot':
             return OpenCoreBoot.boot(device, need(a.path, 'EFI folder'), ask, a.secs)
         if a.command == 'run':
@@ -768,5 +851,10 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
         return 1
     except (KeyboardInterrupt, EOFError):
         say('\nStopped.')
+        return 1
+    except OSError as error:
+        if error.errno != errno.ENOSPC:
+            raise
+        say(f'\nNo room left for {error.filename or "what was being written"}')
         return 1
     return 0

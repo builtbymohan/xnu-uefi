@@ -59,6 +59,8 @@ phone: ABL > OpenDuet > loader (its frame) > XNU (its log) > OpenCore's launchd:
 | `opencore replace EFI PART FILE` | your own UEFI, loader, kernel, device tree, root image, boot volume or iPhone identity in the folder |
 | `opencore settings EFI` | the drivers and boot arguments |
 | `opencore dual EFI` / `install` / `once` / `darwin` | on the phone itself: Android and Darwin in `boot`, or recovery, or for one start; a copy first |
+| `opencore recovery` | in TWRP, run by the flashed ZIP: the phone read, its EFI folder and image made on its storage ([TWRP.md](TWRP.md)) |
+| `opencore uefi EFI [-o uefi.img]` | the image without a kernel: OpenDuet and the loader |
 | `opencore backup` / `restore` / `state` | on the phone itself: the copies of `boot`, put back, and what `boot` holds |
 | `opencore parts` | on the phone itself: the partitions behind userdata (`--delete`, `--make`; a copy of the table first) |
 | `opencore init-device NAME --soc SOC` | a package for a phone no one has ported (`--model` iPhone) |

@@ -128,7 +128,13 @@ efi_main(efi_handle image, efi_system_table *st)
 		flush_log();
 		usb_command_loop();
 	}
-	if (!have_payload) {
+	/* (nor is an image without a kernel, OpenCore's UEFI alone: where there is no USB either, what the loader says stays
+	 * on the screen. A reset would take it off before anyone has read it) */
+	if (!have_payload || pi.kernel == NULL) {
+		if (have_payload) {
+			print("\nThe UEFI and the loader run on this phone. There is no kernel in this image.\n");
+			print("To leave: hold the power key (with volume down on some phones) until the phone restarts.\n");
+		}
 		print("USB recovery unavailable; holding in loader\n");
 		flush_log();
 		for (;;) {

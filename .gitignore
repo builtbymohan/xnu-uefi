@@ -1,0 +1,8 @@
+# what the tools build here
+/build/
+/arch/arm64/boot/identity.h
+/arch/arm64/boot/loader.efi
+/arch/arm64/boot/loader.obj
+/boot/opencore/out/
+__pycache__/
+.DS_Store

@@ -314,8 +314,8 @@ def check_schema(value, schema, where: str, errors: list, warnings: list):
             errors.append(f'{where}: {_types(kind)} is needed')
 
 
-def check_config(config: dict) -> tuple[list[str], list[str]]:
-    """(errors, warnings) of the config alone, as ocvalidate checks a config.plist."""
+def check_config(config: dict, kernel: bool = True) -> tuple[list[str], list[str]]:
+    """(errors, warnings) of the config alone, as ocvalidate checks a config.plist. KERNEL false: for the UEFI alone."""
     errors, warnings = [], []
     check_schema(config, SCHEMA, '', errors, warnings)
     if errors:
@@ -335,7 +335,7 @@ def check_config(config: dict) -> tuple[list[str], list[str]]:
         errors.append('Misc > Security > AllowFlashWrite: only for a Darwin data volume on the flash (boot-args with '
                       'var_apfs=1 and root_apfs=, the kernel then writes nowhere else)')
     vendor = config['PlatformInfo']['Phone']['Vendor']
-    if vendor not in socs.SUPPORTED:
+    if kernel and vendor not in socs.SUPPORTED:
         errors.append(f'PlatformInfo > Phone > Vendor: Darwin does not boot {vendor or "unknown"} chips yet (the folder '
                       'is a draft for a port)')
     boot = config['Misc']['Boot']
@@ -428,19 +428,21 @@ def named_paths(config: dict) -> list[tuple[str, str]]:
     return [(where, path) for where, path in found if path]
 
 
-def check_files(efi: Path, config: dict) -> tuple[list[str], list[str]]:
-    """(errors, warnings) of the files the config names."""
+def check_files(efi: Path, config: dict, kernel: bool = True) -> tuple[list[str], list[str]]:
+    """(errors, warnings) of the files the config names. KERNEL false: of those the UEFI alone is made of."""
     errors, warnings = [], []
     uefi = config['UEFI']
     paths = {'Booter > Loader > Path': config['Booter']['Loader']['Path'], 'Kernel > Path': config['Kernel']['Path'],
              'UEFI > Driver': uefi['Driver'], 'DeviceTree > Board': config['DeviceTree']['Board']}
+    if not kernel:
+        del paths['Kernel > Path'], paths['DeviceTree > Board']
     if config['Booter']['Fastboot']['HeaderVersion'] < 3:       # (v3, v4: ABL takes the trees from vendor_boot)
         paths['UEFI > DeviceTree'] = uefi['DeviceTree']
     for key, path in paths.items():
         if not (efi / path).is_file():
             errors.append(f'{key}: {path} is missing')
     commands = ''
-    for path in startup_scripts(config):
+    for path in startup_scripts(config) if kernel else ():
         if not (efi / path).is_file():
             warnings.append(f'Misc > Tools: {path} is missing')
         else:
@@ -455,7 +457,7 @@ def check_files(efi: Path, config: dict) -> tuple[list[str], list[str]]:
     # each part what it says it is: a file put in the wrong place boots nothing, and says nothing on the phone
     for key, magic, at, what in (('Booter > Loader > Path', b'MZ', 0, 'a UEFI program (PE)'),
                                  ('Kernel > Path', b'\xcf\xfa\xed\xfe', 0, 'an arm64 Mach-O kernel')):
-        path = efi / paths[key]
+        path = efi / paths.get(key, '')
         if path.is_file():
             with open(path, 'rb') as f:
                 f.seek(at)
@@ -488,6 +490,8 @@ def check_files(efi: Path, config: dict) -> tuple[list[str], list[str]]:
         if uefi['DeviceTreeFrom'] == 'live' and config['Booter']['Fastboot']['HeaderVersion'] < 3:
             warnings.append('UEFI > DeviceTree: the live tree (dtbo\'s overlays already on it): the bootloader may refuse it; '
                             'opencore dump --root reads the boot image\'s own')
+    if not kernel:
+        return errors, warnings
     name = config['PlatformInfo']['Phone']['Codename']
     # a loader and a kernel that read the board from the boot image need not have been built with it
     imported = False
@@ -640,8 +644,9 @@ def picker_args(efi: Path, config: dict) -> list[str]:
     return [f'picker={boot["Timeout"]}', 'pickerkeys=' + ','.join(f'0x{value:x}' for value in values)]
 
 
-def validate(efi: Path) -> tuple[list[str], list[str]]:
-    """(errors, warnings) of an EFI folder: an error stops a boot, a warning does not."""
+def validate(efi: Path, uefi_at: int | None = None) -> tuple[list[str], list[str]]:
+    """(errors, warnings) of an EFI folder: an error stops a boot, a warning does not. UEFI_AT: only of what the UEFI
+    alone needs (opencore uefi), its loader's payload at that address."""
     try:
         load(efi)
         config = read(efi / CONFIG)
@@ -649,10 +654,14 @@ def validate(efi: Path) -> tuple[list[str], list[str]]:
         return [str(error)], []
     schema_errors: list[str] = []
     check_schema(config, SCHEMA, '', schema_errors, [])
-    errors, warnings = check_config(config)
+    kernel = uefi_at is None
+    errors, warnings = check_config(config, kernel)
     if schema_errors:
         return errors, warnings                    # (the files cannot be told from a config of the wrong types)
-    more_errors, more_warnings = check_files(efi, with_failsafes(config, SCHEMA))
+    config = with_failsafes(config, SCHEMA)
+    if not kernel:
+        config['UEFI']['PayloadBase'] = uefi_at
+    more_errors, more_warnings = check_files(efi, config, kernel)
     return errors + more_errors, warnings + more_warnings
 
 
