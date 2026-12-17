@@ -78,7 +78,7 @@ What validation checks:
 | `Booter > Fastboot > Product` empty | `Booter > Loader > FramebufferBase` 0 |
 | `OsVersion` 0 with header 3 or 4, and no AVB `os_version` | the same below 3; `Cmdline` empty |
 | `Avb > PartitionSize` not a multiple of 4096; `PageSize` not 2048, 4096 or 16384 | |
-| `HeaderVersion` not 0 to 4 | no `Misc > Tools` entry enabled, or its script missing |
+| `HeaderVersion` not 0 to 4; over 2 with `LK`, or not 0 with a `QCDT` table | no `Misc > Tools` entry enabled, or its script missing |
 | `UEFI > PayloadBase` in a reserved region of the phone | `Misc > Boot > Timeout` 0 with the menu shown |
 | `ufs_write` in `boot-args` without `AllowFlashWrite`; `AllowFlashWrite` without `var_apfs=1` and `root_apfs=` | the loader or kernel does not name the board |
 | `PlatformInfo > Phone > Vendor` not one Darwin boots | a file changed since `opencore build` |
@@ -191,7 +191,7 @@ How the phone gets to the loader: which phone, which boot image, which loader.
    **Type**: `plist string`\
    **Failsafe**: `opencore`\
    **Description**: the boot image header's own command line. OpenDuet does not read it; it is there because some
-   bootloaders refuse an image whose command line is empty.
+   bootloaders refuse an image whose command line is empty. A MediaTek phone's keeps its `bootopt=`, which LK reads.
 
 5. **`PageSize`**\
    **Type**: `plist integer`\
@@ -199,7 +199,24 @@ How the phone gets to the loader: which phone, which boot image, which loader.
    **Description**: the boot image's page size for header 0, 1 and 2: `2048`, `4096` or `16384` (3 and 4 are always
    4096). `opencore build` takes the phone's own boot image's.
 
-6. **`Avb`**\
+6. **`Bootloader`**\
+   **Type**: `plist string`\
+   **Failsafe**: `ABL` (left out of an ABL phone's config)\
+   **Description**: `ABL`, or `LK` for phones from before it ([LK](LK.md)). With `LK` the payload is the image's RAM disk,
+   the header is 0 to 2, and a `QCDT` table of device trees goes behind the image. `opencore build` tells which it is.
+
+7. **`Addresses`**\
+   **Type**: `plist dict`\
+   **Failsafe**: `0` in each: `mkbootimg`'s own\
+   **Description**: for `LK`: where the image asks to be put, the stock image's `Kernel`, `RamDisk` and `Tags` (the device
+   tree). `pack` stops when one would land on another.
+
+8. **`MediaTekHeader`**\
+   **Type**: `plist boolean`\
+   **Failsafe**: `false`\
+   **Description**: for `LK`: MediaTek's 512-byte header on the kernel and the RAM disk, as the stock image has it.
+
+9. **`Avb`**\
    **Type**: `plist dict`\
    **Description**: an Android Verified Boot footer on the image, as `avbtool add_hash_footer` writes it. A bootloader
    that no longer reads the header's `os_version` takes it from here (a Pixel's: its own boot image has the header's

@@ -27,7 +27,8 @@ The one write is the loader's own log, kept in the phone's `logdump` partition i
 
 ## 1. Does the phone fit
 
-- Snapdragon 845 or newer (ARMv8.2 and a GICv3 interrupt controller).
+- Snapdragon 845 or newer (ARMv8.2 and a GICv3 interrupt controller). An older one starts OpenDuet and the loader, not the
+  kernel ([LK](LK.md)).
 - The bootloader is unlocked and `fastboot boot` works. Samsung's has no fastboot: those phones are read and reported only
   ([Testing](Testing.md), also for a Pixel with a Tensor).
 - USB debugging is on; with root, more of the phone can be read (`./opencore dump --root`).

@@ -34,6 +34,7 @@ release kit (`tools/opencore-kit.py`) has the kernel, loader and UEFI built: Pyt
 | Chip | State |
 | --- | --- |
 | Qualcomm Snapdragon | **boots** on the phones with a port (`./opencore devices`); any other with an unlocked bootloader is read and described (`EFI/OC/DeviceTree`) the same way, and what it still lacks is listed. A new one: `./opencore init-device NAME --soc sm8550`, [Install](Docs/Install.md#a-phone-darwin-has-never-seen-for-example-a-xiaomi-13). |
+| Snapdragon 820/821 and older (LK) | **OpenDuet and the loader only**, and not tried on a phone yet: the bootloader is supported, but the kernel needs ARMv8.2 and a GICv3. [LK](Docs/LK.md) ([по-русски](Docs/LK.ru.md)). |
 | MediaTek | **dumped and drafted**: the phone and its chip are read and a board package is drafted. The Darwin kernel has no MediaTek platform yet (`opencore info DUMP` says what is missing). |
 | Samsung Exynos, Google Tensor | **dumped and reported**: the phone and its chip are read and checked, and `REPORT.md` says what Darwin lacks. Not booted: the kernel has neither platform, and Samsung has no `fastboot boot`. For testers: [Testing](Docs/Testing.md) ([по-русски](Docs/Testing.ru.md)). A Pixel before the 6 and a Samsung with a Snapdragon are Snapdragon phones and go the Snapdragon way. |
 
@@ -44,6 +45,7 @@ What is shown is what has been seen on a phone, and each port records it in [Dev
 - [Testing on a Samsung or a Pixel](Docs/Testing.md) ([по-русски](Docs/Testing.ru.md)): read and reported, not booted
 - [Adapting a phone](Docs/Adapting.md) ([по-русски](Docs/Adapting.ru.md)): your own Snapdragon phone with the release kit,
   the kernel built and its sources not shared; what to send back
+- [Phones with LK](Docs/LK.md) ([по-русски](Docs/LK.ru.md)): from before ABL, and how far they get
 - [Install](Docs/Install.md): from a phone in fastboot to its shell; a phone Darwin has never seen; which iPhone
 - [Configuration](Docs/Configuration.md): every key of `config.plist`, with its type and failsafe
 - [Sample.plist](Docs/Sample.plist): a whole config

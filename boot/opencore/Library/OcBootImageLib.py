@@ -2,7 +2,7 @@
 
   payload    = "XNUP" container: loader.efi, kernel, ramdisk, boot arguments (Darwin's mkpayload.py format)
   boot image = Android boot image v0-v2 whose "kernel" is gzip(OpenDuet + payload) + the phone's device trees
-               (OcDuetLib.boot_image)
+               (OcDuetLib.boot_image); for LK the payload is the RAM disk instead (OcDuetLib.lk_image)
   stock_dtbs = the device trees of the phone's own boot image, which ABL picks from and lays its overlays on
 """
 from __future__ import annotations
@@ -11,6 +11,8 @@ import hashlib
 import re
 import struct
 import zlib
+
+from . import OcLkLib as lk
 
 PAYLOAD_MAGIC = 0x50554E58                 # "XNUP"
 PAYLOAD_MAX = 0x04000000                   # the room the UEFI's memory map leaves for a payload
@@ -72,29 +74,33 @@ def payload_entries(blob: bytes) -> list[tuple[str, bytes]]:
 
 # --- the Android boot image ------------------------------------------------------------------
 def android_image(kernel: bytes, header_version: int = 1, dtb: bytes = b'', os_version: int = 0,
-                  cmdline: str = CMDLINE, page: int = PAGE) -> bytes:
+                  cmdline: str = CMDLINE, page: int = PAGE, ramdisk: bytes = RAMDISK, table: bytes = b'',
+                  addresses: lk.Addresses = lk.Addresses()) -> bytes:
     """An Android boot image, header v0 to v4, as mkbootimg makes it. DTB goes into v2's dtb section; v0 and v1 carry
     the trees appended to the kernel (the caller's), v3 and v4 have none: ABL takes them from vendor_boot.
     OS_VERSION (os_version_of) and CMDLINE fill the header's own; OpenDuet reads neither. (A Pixel's bootloader takes
-    the OS version from the AVB footer instead: OcAvbLib.)"""
+    the OS version from the AVB footer instead: OcAvbLib.) TABLE is LK's table of device trees, for header v0 only,
+    and ADDRESSES the stock image's, where LK goes by them (OcLkLib); 0 in them is mkbootimg's own."""
     if header_version not in (0, 1, 2, 3, 4):
         raise ImageError(f'header version {header_version}: 0 to 4 are made here')
     if page not in PAGES:
         raise ImageError(f'page size {page}: one of {", ".join(map(str, PAGES))}')
+    if table and header_version:
+        raise ImageError(f'a QCDT table goes with header 0, not {header_version}: its size is where the version would be')
 
     def pad(data, page):
         return data + b'\0' * (-len(data) % page)
     if header_version >= 3:
         # v3/v4: a 4K page, no addresses (ABL places everything), no second stage, no dtb (vendor_boot's)
-        header = struct.pack('<8s4I4I I1536s', b'ANDROID!', len(kernel), len(RAMDISK), os_version,
+        header = struct.pack('<8s4I4I I1536s', b'ANDROID!', len(kernel), len(ramdisk), os_version,
                              1580 + (4 if header_version == 4 else 0), 0, 0, 0, 0, header_version,
                              cmdline.encode()[:1535])
         if header_version == 4:
             header += struct.pack('<I', 0)                   # signature_size: unsigned (an unlocked bootloader)
-        return pad(header, 4096) + pad(kernel, 4096) + pad(RAMDISK, 4096)
+        return pad(header, 4096) + pad(kernel, 4096) + pad(ramdisk, 4096)
     dtb = dtb if header_version == 2 else b''
     sha = hashlib.sha1()
-    for part in (kernel, RAMDISK, b''):
+    for part in (kernel, ramdisk, b''):
         sha.update(part)
         sha.update(struct.pack('<I', len(part)))
     if header_version >= 1:
@@ -102,14 +108,18 @@ def android_image(kernel: bytes, header_version: int = 1, dtb: bytes = b'', os_v
     if header_version >= 2:
         sha.update(dtb)
         sha.update(struct.pack('<I', len(dtb)))
-    header = struct.pack('<8s10I16s512s32s1024s', b'ANDROID!', len(kernel), BASE + KERNEL_OFFSET, len(RAMDISK),
-                         BASE + RAMDISK_OFFSET, 0, 0, BASE + TAGS_OFFSET, page, header_version, os_version, b'',
+    if table:
+        sha.update(table)
+        sha.update(struct.pack('<I', len(table)))
+    header = struct.pack('<8s10I16s512s32s1024s', b'ANDROID!', len(kernel), addresses.kernel or BASE + KERNEL_OFFSET,
+                         len(ramdisk), addresses.ramdisk or BASE + RAMDISK_OFFSET, 0, 0,
+                         addresses.tags or BASE + TAGS_OFFSET, page, len(table) or header_version, os_version, b'',
                          cmdline.encode()[:511], sha.digest(), b'')
     if header_version >= 1:
         header += struct.pack('<IQI', 0, 0, len(header) + 16 + (12 if header_version >= 2 else 0))
     if header_version >= 2:
         header += struct.pack('<IQ', len(dtb), BASE + DTB_OFFSET)
-    return pad(header, page) + pad(kernel, page) + pad(RAMDISK, page) + (pad(dtb, page) if dtb else b'')
+    return pad(header, page) + pad(kernel, page) + pad(ramdisk, page) + pad(dtb or table, page)
 
 
 def os_version_of(release: str, patch: str) -> int:
@@ -124,11 +134,17 @@ def os_version_of(release: str, patch: str) -> int:
     return (a << 14 | b << 7 | c) << 11 | (year & 0x7f) << 4 | (month & 0xf)
 
 
+def version_in(header: bytes) -> int:
+    """The header version of a boot image. LK's images keep the size of their device tree table in that field, and are
+    version 0 (OcLkLib)."""
+    return 0 if lk.dt_size_of(header) else struct.unpack_from('<I', header, 40)[0]
+
+
 def stock_os_version(boot_partition_start: bytes) -> int:
     """The os_version of the phone's own boot image (its first bytes), or 0."""
     if boot_partition_start[:8] != b'ANDROID!' or len(boot_partition_start) < 48:
         return 0
-    version = struct.unpack_from('<I', boot_partition_start, 40)[0]
+    version = version_in(boot_partition_start)
     return struct.unpack_from('<I', boot_partition_start, 16 if version >= 3 else 44)[0]
 
 
@@ -136,7 +152,7 @@ def stock_page(boot_partition_start: bytes) -> int | None:
     """The page size of the phone's own boot image (header 0 to 2), or None."""
     if boot_partition_start[:8] != b'ANDROID!' or len(boot_partition_start) < 44:
         return None
-    if struct.unpack_from('<I', boot_partition_start, 40)[0] >= 3:
+    if version_in(boot_partition_start) >= 3:
         return None
     page = struct.unpack_from('<I', boot_partition_start, 36)[0]
     return page if page in PAGES else None
@@ -146,7 +162,7 @@ def header_version(boot_partition_start: bytes) -> int | None:
     """The header version of a boot partition's first bytes (an image of the phone's own boot), or None."""
     if boot_partition_start[:8] != b'ANDROID!' or len(boot_partition_start) < 44:
         return None
-    return struct.unpack_from('<I', boot_partition_start, 40)[0]
+    return version_in(boot_partition_start)
 
 
 # --- the phone's own device trees ------------------------------------------------------------------
@@ -167,10 +183,11 @@ def _dtbs_at(blob: bytes, at: int) -> bytes:
 
 def stock_dtbs(boot: bytes, vendor_boot: bytes = b'') -> bytes:
     """The device trees of a stock boot image: v2's dtb section; v0/v1's, appended to the kernel (gzip'd or raw); v3
-    and v4 keep them in vendor_boot. b'' when there are none."""
+    and v4 keep them in vendor_boot; the whole QCDT table of an LK phone's. b'' when there are none."""
     if boot[:8] != b'ANDROID!' or len(boot) < 1660:
         return b''
-    kernel_size, _, ramdisk_size, _, second_size, _, _, page, version = struct.unpack_from('<9I', boot, 8)
+    kernel_size, _, ramdisk_size, _, second_size, _, _, page = struct.unpack_from('<8I', boot, 8)
+    version, table_size = version_in(boot), lk.dt_size_of(boot)
     if version >= 3:
         if vendor_boot[:8] != b'VNDRBOOT' or len(vendor_boot) < 2112:
             return b''
@@ -185,13 +202,21 @@ def stock_dtbs(boot: bytes, vendor_boot: bytes = b'') -> bytes:
     def pages(n):
         return -(-n // page) * page
     kernel_at = page
+    if table_size:
+        at = kernel_at + pages(kernel_size) + pages(ramdisk_size) + pages(second_size)
+        table = boot[at:at + table_size]
+        try:
+            lk.qcdt_entries(table)
+        except lk.LkError:
+            return b''
+        return table
     if version == 2:
         dtbo_size = struct.unpack_from('<I', boot, 1632)[0]
         dtb_size = struct.unpack_from('<I', boot, 1648)[0]
         at = kernel_at + pages(kernel_size) + pages(ramdisk_size) + pages(second_size) + pages(dtbo_size)
         if dtb_size:
             return _dtbs_at(boot[:at + dtb_size], at)
-    kernel = boot[kernel_at:kernel_at + kernel_size]
+    kernel = lk.mtk_unwrap(boot[kernel_at:kernel_at + kernel_size])
     if kernel[:2] == b'\x1f\x8b':
         inflate = zlib.decompressobj(31)
         try:
@@ -209,10 +234,10 @@ def stock_dtbs(boot: bytes, vendor_boot: bytes = b'') -> bytes:
 
 # --- reading an image back -------------------------------------------------------------------------
 def header_of(image: bytes) -> dict:
-    """An Android boot image's header: version, page, sizes, os_version and command line."""
+    """An Android boot image's header: version, page, sizes (dt_size: of LK's table), os_version and command line."""
     if image[:8] != b'ANDROID!' or len(image) < 1660:
         raise ImageError('not an Android boot image')
-    version = struct.unpack_from('<I', image, 40)[0]
+    version = version_in(image)
     if version >= 3:
         kernel, ramdisk, os_version, header_size = struct.unpack_from('<4I', image, 8)
         cmdline = image[44:44 + 1536]
@@ -222,7 +247,7 @@ def header_of(image: bytes) -> dict:
         os_version = struct.unpack_from('<I', image, 44)[0]
         cmdline = image[64:64 + 512]
     return {'version': version, 'page': page, 'kernel_size': kernel, 'ramdisk_size': ramdisk,
-            'os_version': os_version, 'cmdline': cmdline.split(b'\0', 1)[0].decode(errors='replace')}
+            'dt_size': lk.dt_size_of(image), 'os_version': os_version, 'cmdline': cmdline.split(b'\0', 1)[0].decode(errors='replace')}
 
 
 def os_version_text(os_version: int) -> str:

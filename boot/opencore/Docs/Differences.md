@@ -106,7 +106,7 @@ will take nothing older (`Booter > Fastboot > HeaderVersion`). The phone's devic
 them: appended to the kernel (0, 1), the dtb section (2), or nowhere (3, 4: ABL takes them from `vendor_boot`).
 The header carries the phone's own `os_version` and a command line of its own, its page size is the phone's own,
 and where the stock image has an AVB footer the image gets one with the same properties (a Pixel's bootloader
-reads the OS version there, not in the header). The image also carries the time it was packed: the phone's clock.
+reads the OS version there, not in the header). A phone whose bootloader is LK gets another image ([LK](LK.md)). The image also carries the time it was packed: the phone's clock.
 
 The image is small (some 7 MiB) beside the stock one (often 64 or 96 MiB): the stock image is padded to its
 partition and carries Android's kernel and ramdisk, while this one carries OpenDuet and the payload only.

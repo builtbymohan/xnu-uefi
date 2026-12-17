@@ -23,7 +23,7 @@ import subprocess
 from pathlib import Path
 
 from Library import __version__
-from Library import OcBoardLib, OcDuetLib, OcProfileLib, OcRamDiskLib, OcSmbiosLib
+from Library import OcBoardLib, OcDuetLib, OcLkLib, OcProfileLib, OcRamDiskLib, OcSmbiosLib
 from Library import OcBootImageLib as OcBootImage
 from Library import OcConfigurationLib as C
 from Library.OcDarwinLib import find, first, parts, python312
@@ -78,9 +78,20 @@ def group_firmware(dump: Path, target: Path) -> list[dict]:
 def header_version(p: dict) -> int:
     """The boot image header for fastboot boot: the phone's own when it is 0 to 2; else 1, with the trees appended to the
     kernel -- what ABLs of every generation take from fastboot boot (a POCO X5 Pro's, whose own boot image is newer,
-    boots it). 3 and 4 are made too, for an ABL that will take nothing older (Booter > Fastboot > HeaderVersion)."""
+    boots it). 3 and 4 are made too, for an ABL that will take nothing older (Booter > Fastboot > HeaderVersion).
+    LK: 0 when not known, since an older one reads a version as the size of a device tree table (OcLkLib)."""
     found = p['boot'].get('header_version')
-    return found if found in (0, 1, 2) else 1
+    return found if found in (0, 1, 2) else 0 if p['boot'].get('bootloader') == OcLkLib.LK else 1
+
+
+def lk_of(p: dict) -> dict:
+    """The keys of Booter > Fastboot an LK phone has and an ABL one has not."""
+    boot = p['boot']
+    if boot.get('bootloader') != OcLkLib.LK:
+        return {}
+    stock = boot.get('addresses') or {}
+    return {'Bootloader': OcLkLib.LK, 'MediaTekHeader': bool(boot.get('mediatek_header')),
+            'Addresses': {'Kernel': stock.get('kernel', 0), 'RamDisk': stock.get('ramdisk', 0), 'Tags': stock.get('tags', 0)}}
 
 
 def avb_of(p: dict) -> dict:
@@ -98,8 +109,8 @@ def make_config(p: dict, args: list[str], dtb_from: str, firmware: list[dict], r
     return {
         'Booter': {
             'Fastboot': {'Product': p['codename'], 'HeaderVersion': header_version(p), 'OsVersion': p['boot']['os_version'],
-                         'Cmdline': OcBootImage.CMDLINE, 'PageSize': p['boot'].get('page') or OcBootImage.PAGE,
-                         'Avb': avb_of(p)},
+                         'Cmdline': ' '.join(filter(None, (OcBootImage.CMDLINE, p['boot'].get('cmdline')))),
+                         'PageSize': p['boot'].get('page') or OcBootImage.PAGE, **lk_of(p), 'Avb': avb_of(p)},
             'Loader': {'Path': C.LOADER, 'FramebufferBase': p['display'].get('framebuffer', 0)},
         },
         'DeviceTree': {'Board': f'{C.DEVICE_TREE}/board.dts', 'SoC': f'{C.DEVICE_TREE}/soc.dtsi'},

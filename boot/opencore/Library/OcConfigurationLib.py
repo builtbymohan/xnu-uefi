@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 from . import OcDarwinLib
+from . import OcLkLib as lk
 from . import OcSocLib as socs
 
 CONFIG = 'OC/config.plist'
@@ -66,6 +67,9 @@ SCHEMA = {
     'Booter': {
         'Fastboot': {'Product': (str, ''), 'HeaderVersion': (int, 1), 'OsVersion': (int, 0),
                      'Cmdline': (str, 'opencore'), 'PageSize': (int, 2048),
+                     # (an ABL phone's config, and one from before 0.8, has none of these)
+                     'Bootloader?': (str, lk.ABL), 'MediaTekHeader?': (bool, False),
+                     'Addresses?': {'Kernel': (int, 0), 'RamDisk': (int, 0), 'Tags': (int, 0)},
                      'Avb': {'Footer': (bool, False), 'PartitionSize': (int, 0), 'Properties': (dict, {}),
                              'KernelCmdline': [(str, '')]}},
         'Loader': {'Path': (str, LOADER), 'FramebufferBase': (int, 0)},
@@ -344,7 +348,7 @@ def check_config(config: dict) -> tuple[list[str], list[str]]:
     fastboot = config['Booter']['Fastboot']
     avb = fastboot['Avb']
     avb_version = avb['Footer'] and 'com.android.build.boot.os_version' in avb['Properties']
-    if not fastboot['OsVersion'] and not avb_version:
+    if not fastboot['OsVersion'] and not avb_version and not is_lk(config):        # (LK does not look at it)
         (errors if fastboot['HeaderVersion'] >= 3 else warnings).append(
             'Booter > Fastboot > OsVersion: 0, and no AVB footer with com.android.build.boot.os_version; a bootloader '
             'may refuse the image ("missing cmdline or OS version": a Pixel\'s does). opencore dump --root, then '
@@ -365,6 +369,19 @@ def check_config(config: dict) -> tuple[list[str], list[str]]:
         errors.append('Booter > Fastboot > PageSize: 2048, 4096 or 16384')
     if config['Booter']['Fastboot']['HeaderVersion'] not in (0, 1, 2, 3, 4):
         errors.append('Booter > Fastboot > HeaderVersion: 0 to 4')
+    if fastboot.get('Bootloader', lk.ABL) not in lk.BOOTLOADERS:
+        errors.append(f'Booter > Fastboot > Bootloader: {" or ".join(lk.BOOTLOADERS)}')
+    elif is_lk(config):
+        if fastboot['HeaderVersion'] > 2:
+            errors.append(f'Booter > Fastboot > HeaderVersion: {fastboot["HeaderVersion"]}; LK takes 0 to 2')
+        if avb['Footer']:
+            warnings.append('Booter > Fastboot > Avb > Footer: LK does not read it')
+    else:
+        for key in ('Addresses', 'MediaTekHeader'):
+            if any(fastboot[key].values()) if key == 'Addresses' and key in fastboot else fastboot.get(key):
+                warnings.append(f'Booter > Fastboot > {key}: only for Bootloader LK; not used')
+    if any(not 0 <= value < 1 << 32 for value in fastboot.get('Addresses', {}).values()):
+        errors.append('Booter > Fastboot > Addresses: Kernel, RamDisk and Tags are addresses below 4 GiB')
     for where, path in named_paths(config):
         if path.startswith(('/', '\\')) or ':' in path[:3] or '..' in path.replace('\\', '/').split('/'):
             errors.append(f'{where}: {path} is outside the EFI folder; paths are from it (OC/...)')
@@ -390,6 +407,11 @@ def check_config(config: dict) -> tuple[list[str], list[str]]:
     if not startup_scripts(config):
         warnings.append('Misc > Tools: none enabled; the phone goes straight to its shell')
     return errors, warnings
+
+
+def is_lk(config: dict) -> bool:
+    """Whether the phone's bootloader is LK (Booter > Fastboot > Bootloader; ABL when it does not say)."""
+    return config['Booter']['Fastboot'].get('Bootloader', lk.ABL) == lk.LK
 
 
 def named_paths(config: dict) -> list[tuple[str, str]]:
@@ -446,14 +468,25 @@ def check_files(efi: Path, config: dict) -> tuple[list[str], list[str]]:
             errors.append(f'UEFI > Driver: {uefi["Driver"]} is not OpenDuet (opencore build makes it)')
     if dtb.is_file():
         blob = dtb.read_bytes()
-        if blob[:4] != b'\xd0\x0d\xfe\xed':
-            errors.append(f'UEFI > DeviceTree: {uefi["DeviceTree"]} is not a device tree')
+        try:
+            trees = lk.trees_of(blob)
+        except lk.LkError as error:
+            trees = []
+            errors.append(f'UEFI > DeviceTree: {uefi["DeviceTree"]}: {error}')
         else:
+            if not trees:
+                errors.append(f'UEFI > DeviceTree: {uefi["DeviceTree"]} is not a device tree')
+        if blob[:4] == lk.QCDT_MAGIC:
+            if not is_lk(config):
+                errors.append('UEFI > DeviceTree: a QCDT table, which only LK reads (Booter > Fastboot > Bootloader)')
+            elif config['Booter']['Fastboot']['HeaderVersion']:
+                errors.append('Booter > Fastboot > HeaderVersion: 0 is needed with a QCDT table')
+        if trees:
             clash = payload_clash(blob, uefi['PayloadBase'])
             if clash:
                 errors.append(f'UEFI > PayloadBase: {uefi["PayloadBase"]:#x} is in the phone\'s reserved region {clash}')
         if uefi['DeviceTreeFrom'] == 'live' and config['Booter']['Fastboot']['HeaderVersion'] < 3:
-            warnings.append('UEFI > DeviceTree: the live tree (dtbo\'s overlays already on it): ABL may refuse it; '
+            warnings.append('UEFI > DeviceTree: the live tree (dtbo\'s overlays already on it): the bootloader may refuse it; '
                             'opencore dump --root reads the boot image\'s own')
     name = config['PlatformInfo']['Phone']['Codename']
     # a loader and a kernel that read the board from the boot image need not have been built with it
@@ -626,15 +659,12 @@ def validate(efi: Path) -> tuple[list[str], list[str]]:
 def payload_clash(dtb: bytes, base: int, size: int = 0x04000000) -> str:
     """The name of a reserved region of the device tree(s) DTB that [BASE, BASE + SIZE) falls in, or ''."""
     from . import OcDeviceTreeLib as fdt, OcProfileLib
-    at = 0
-    while at + 40 <= len(dtb) and dtb[at:at + 4] == b'\xd0\x0d\xfe\xed':
-        total = int.from_bytes(dtb[at + 4:at + 8], 'big')
+    for tree in lk.trees_of(dtb):
         try:
-            root = fdt.parse_dtb(dtb[at:at + total])
+            root = fdt.parse_dtb(tree)
             for name, b, s in OcProfileLib.reserved(root, OcProfileLib.regs_by_path(root)):
                 if b < base + size and b + s > base:
                     return f'{name} ({b:#x}, {s:#x} bytes)'
         except fdt.TreeError:
             pass                                    # (a damaged tree: nothing said of its regions)
-        at += max(total, 40)
     return ''

@@ -20,6 +20,8 @@ jobs:
           python -m Platform.OpenCore --version
           python -m Platform.OpenCore --help
           python -m Platform.OpenCore devices
+      - name: Tests
+        run: python -m unittest discover -s Utilities/tests
       - name: Validate the sample config
         run: python Utilities/ocvalidate/ocvalidate.py Docs/Sample.plist
       - name: A broken config is an error, not a traceback

@@ -1,15 +1,15 @@
 /*
  * OpenDuet: a UEFI of OpenCore's own for Snapdragon phones, in place of a per-phone Mu-Silicium.
  *
- * A phone's ABL starts it as it starts Linux (`fastboot boot`), with the device tree it gives every Linux kernel: the
+ * A phone's ABL, or the LK of one from before it, starts it as it starts Linux (`fastboot boot`), with the device tree it gives every Linux kernel: the
  * phone's memory and its reserved regions are in that tree, on every Snapdragon, so nothing here is per phone. What it
  * does, in order:
  *
  *   1. reads the tree: the RAM, the reserved regions, the UART (QEMU), how PSCI is called;
  *   2. maps the RAM that is free 1:1, cached, and nothing that is reserved (a cached mapping of a protected region
  *      faults on a Qualcomm phone the moment the CPU reads ahead into it); the screen uncached; the turns the MMU on;
- *   3. copies the payload OpenCore put behind it (the XNUP container: loader, kernel, RAM disk, boot arguments) to
- *      where the loader looks for it;
+ *   3. copies the payload OpenCore put behind it (the XNUP container: loader, kernel, RAM disk, boot arguments), or
+ *      gave LK as the RAM disk, to where the loader looks for it;
  *   4. builds the UEFI the loader needs -- the memory map, page and pool allocation, the screen (GOP, the framebuffer
  *      the phone's own bootloader left lit), a timer, text out, reset through PSCI -- and nothing else;
  *   5. loads the loader (a PE32+ program: Darwin's loader.efi) and starts it, as any UEFI would.
@@ -29,9 +29,10 @@ struct duet_config {
 	uint64_t fb_base;               /* the framebuffer the phone's bootloader left lit; 0: no screen */
 	uint32_t fb_width, fb_height, fb_stride, fb_bpp;        /* pixels, pixels, pixels a line, bits a pixel */
 	uint64_t uart_base;             /* a PL011's registers; 0: the tree's, if it has one */
-	uint32_t flags, pad;
+	uint32_t flags, pad;            /* DUET_IN_RAMDISK */
 	uint64_t epoch;                 /* seconds since 1970 when OpenCore packed the image; 0: no clock */
 };
+#define DUET_IN_RAMDISK 1               /* the payload is the boot image's RAM disk (an LK phone): the tree says where it is */
 extern struct duet_config duet_config;
 
 extern uint8_t _head[], _image_end[];
@@ -373,10 +374,11 @@ struct range {
 static struct range ram[MAX_RANGES], reserved[MAX_RANGES];
 static unsigned ram_count, reserved_count;
 static int psci_hvc;
-static int hyp_watchdog;
+static int hyp_watchdog;                /* the tree has Qualcomm's hypervisor watchdog (qcom,hh-watchdog, qcom,gh-watchdog) */
+static uint64_t initrd_base, initrd_end;        /* /chosen's linux,initrd-start and -end: where the bootloader put the RAM disk */
 static uint64_t usb_dwc3[4];            /* the USB controllers (snps,dwc3) the tree has on: their registers */
 static unsigned usb_dwc3_count;
-static uint64_t ufs_hc;                 /* the UFS host controller (qcom,ufshc, its first reg), not disabled */           /* the tree has Qualcomm's hypervisor watchdog (qcom,hh-watchdog, qcom,gh-watchdog) */
+static uint64_t ufs_hc;                 /* the UFS host controller (qcom,ufshc, its first reg), not disabled */
 
 static void add_range(struct range *list, unsigned *count, uint64_t base, uint64_t size)
 {
@@ -386,6 +388,15 @@ static void add_range(struct range *list, unsigned *count, uint64_t base, uint64
 	list[*count].base = base;
 	list[*count].end = base + size;
 	(*count)++;
+}
+
+/* Qualcomm's trees from before /reserved-memory (Linux 3.10: the phones with LK) take memory from Linux with pairs of
+ * cells, base and size, in a node of any name (arch/arm/mach-msm's dt_scan_for_memory_hole, qcom,msm-mem-hole) */
+static void add_holes(const uint8_t *value, uint32_t len)
+{
+	for (uint32_t at = 0; at + 8 <= len; at += 8) {
+		add_range(reserved, &reserved_count, be32(value + at), be32(value + at + 4));
+	}
 }
 
 static void read_tree(const uint8_t *dtb)
@@ -469,11 +480,14 @@ static void read_tree(const uint8_t *dtb)
 				}
 				int is_memory = depth == 1 && starts(names[1], "memory");
 				int is_reserved = depth == 2 && starts(names[1], "reserved-memory");
+				/* (those trees also keep the regions as the memory node's children; one with no base is put
+				 * wherever there is room by Linux, and reserves nothing here) */
+				int is_region = depth == 2 && starts(names[1], "memory");
 				for (uint32_t at = 0; step && at + step <= len; at += step) {
 					uint64_t base = cells(value + at, ac), size = cells(value + at + 4 * ac, sc);
 					if (is_memory) {
 						add_range(ram, &ram_count, base, size);
-					} else if (is_reserved) {
+					} else if (is_reserved || (is_region && base)) {
 						add_range(reserved, &reserved_count, base, size);
 					}
 				}
@@ -492,6 +506,15 @@ static void read_tree(const uint8_t *dtb)
 					    bytes_same(value + at, "qcom,gh-watchdog", 17)) {
 						hyp_watchdog = 1;
 					}
+				}
+			} else if (bytes_same(prop, "qcom,memblock-remove", 21) || bytes_same(prop, "qcom,memblock-reserve", 22)) {
+				add_holes(value, len);
+			} else if (depth == 1 && bytes_same(names[1], "chosen", 7) && (len == 4 || len == 8) &&
+			    starts(prop, "linux,initrd-")) {
+				if (bytes_same(prop + 13, "start", 6)) {
+					initrd_base = cells(value, len / 4);
+				} else if (bytes_same(prop + 13, "end", 4)) {
+					initrd_end = cells(value, len / 4);
 				}
 			} else if (bytes_same(prop, "status", 7) && depth >= 0) {
 				node_off[depth] |= bytes_same(value, "disabled", 9);
@@ -1895,6 +1918,8 @@ static void rt_reset_system(int type, efi_status status, uint64_t size, const vo
 	} else {
 		duet_smc(fn, 0, 0, 0);
 	}
+	/* (the firmware came back: a phone from before PSCI) */
+	puts_("OpenDuet: the firmware does not do it: hold the power key\n");
 	for (;;) {
 		__asm__ volatile ("wfe");
 	}
@@ -2436,12 +2461,38 @@ void duet_main(const uint8_t *dtb, uint8_t *base)
 	if (ram_count == 0) {
 		fail("the tree has no memory node", 0);
 	}
+	if (c->flags & DUET_IN_RAMDISK) {
+		/* (read with the MMU off: it must be in the RAM, and aligned) */
+		if (initrd_base == 0 || initrd_end < initrd_base + 8) {
+			fail("the bootloader gave no RAM disk (linux,initrd-start), where the payload is", initrd_base);
+		}
+		if ((initrd_base & 15) || !touches_ram(initrd_base, initrd_base + 8)) {
+			fail("the RAM disk is not at an address of the RAM", initrd_base);
+		}
+		payload = (const uint8_t *)(uintptr_t)initrd_base;
+		if (*(const uint32_t *)payload != PAYLOAD_MAGIC) {
+			fail("the RAM disk is not the payload, at", initrd_base);
+		}
+		payload_size = 8 + (uint64_t)*(const uint32_t *)(payload + 4);
+		if (payload_size > initrd_end - initrd_base) {
+			fail("the RAM disk was cut short, its bytes", initrd_end - initrd_base);
+		}
+		say("payload in the RAM disk at", initrd_base);
+	}
 	for (unsigned i = 0; i < ram_count; i++) {
 		usable[usable_count].base = (ram[i].base + PAGE - 1) & ~(PAGE - 1);
 		usable[usable_count++].end = ram[i].end & ~(PAGE - 1);
 	}
 	for (unsigned i = 0; i < reserved_count; i++) {
+		/* (the RAM disk itself, which some bootloaders reserve, is free once the payload is copied from it) */
+		if ((c->flags & DUET_IN_RAMDISK) && reserved[i].base >= (initrd_base & ~(PAGE - 1)) &&
+		    reserved[i].end <= ((initrd_end + PAGE - 1) & ~(PAGE - 1))) {
+			continue;
+		}
 		subtract(reserved[i].base, reserved[i].end);
+	}
+	if ((c->flags & DUET_IN_RAMDISK) && !is_usable(initrd_base, initrd_base + payload_size)) {
+		fail("the RAM disk is in memory the tree reserves", initrd_base);
 	}
 	say("RAM ranges", ram_count);
 	say("reserved regions", reserved_count);
@@ -2455,10 +2506,10 @@ void duet_main(const uint8_t *dtb, uint8_t *base)
 		uint64_t me = (uint64_t)(uintptr_t)base, me_end = me + image_bytes;
 		uint64_t tree = (uint64_t)(uintptr_t)dtb, tree_end = tree + be32(dtb + 4);
 		if (to < me_end && to_end > me) {
-			fail("ABL put OpenDuet where the payload goes, at", me);
+			fail("the bootloader put OpenDuet where the payload goes, at", me);
 		}
 		if (to < tree_end && to_end > tree) {
-			fail("ABL put the device tree where the payload goes, at", tree);
+			fail("the bootloader put the device tree where the payload goes, at", tree);
 		}
 		if (payload_size > c->payload_max ||
 		    !map_take(c->payload_base, c->payload_max / PAGE, EfiLoaderData)) {
@@ -2503,6 +2554,11 @@ void duet_main(const uint8_t *dtb, uint8_t *base)
 		}
 	}
 	say("loader.efi at", (uint64_t)(uintptr_t)loaded_image.image_base);
+	/* (the loader runs on these; the kernel's atomic instructions are ARMv8.1's, and its interrupts a GICv3's) */
+	if (((READ_SYSREG(ID_AA64ISAR0_EL1) >> 20) & 15) == 0) {
+		say("this processor has no atomic instructions (ARMv8.0): the kernel needs an ARMv8.2 one. MIDR",
+		    READ_SYSREG(MIDR_EL1));
+	}
 	stripe(3, 0xf0d020);
 	efi_status status = duet_call_image(&image_handle, &st, entry);
 	fail("the loader returned", status);

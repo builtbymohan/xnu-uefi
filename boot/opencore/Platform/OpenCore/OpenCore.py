@@ -122,6 +122,7 @@ def devices() -> int:
         system = entry.get('apple', {}).get('system', 'iOS')
         say(f'  {name:9} {entry["soc"]:8} {entry["title"]:22} {system} {seen + " seen" if seen else "not seen yet"}')
     say('  Any other Snapdragon phone: plug it in and run opencore; OpenDuet boots it, nothing per phone is needed.')
+    say('  One from before the Snapdragon 845 (LK, or an early ABL): OpenDuet and the loader; the kernel needs ARMv8.2 and GICv3.')
     say('  A MediaTek, Samsung (Exynos) or Pixel (Tensor) phone: it is dumped and reported, for testers; Darwin does not boot '
         'those chips yet.')
     return 0
@@ -133,7 +134,7 @@ def efi_summary(efi: Path) -> list[str]:
     phone, fastboot, uefi = config['PlatformInfo']['Phone'], config['Booter']['Fastboot'], config['UEFI']
     lines = [f'{phone["Maker"]} {phone["MarketName"] or phone["Model"]} ({phone["Codename"]}), {phone["SoC"]} '
              f'{phone["SoCName"]}'.strip(),
-             f'fastboot product {fastboot["Product"]}, header v{fastboot["HeaderVersion"]}, page {fastboot["PageSize"]}, '
+             f'fastboot product {fastboot["Product"]}, {"LK" if C.is_lk(config) else "ABL"}, header v{fastboot["HeaderVersion"]}, page {fastboot["PageSize"]}, '
              f'os_version {OcBootImageLib.os_version_text(fastboot["OsVersion"]) or "none"}'
              + (f', AVB footer ({len(fastboot["Avb"]["Properties"])} properties)' if fastboot['Avb']['Footer'] else ''),
              f'payload at {uefi["PayloadBase"]:#x}; screen ' + (f'{uefi["Output"]["Width"]}x{uefi["Output"]["Height"]} at '
@@ -179,7 +180,8 @@ def show(p: dict, efi: Path | None = None):
              (' (Android\'s properties; fastboot getvar unlocked decides)'
               if p['boot']['unlocked'] is False and not p['boot'].get('unlocked_from') else '') +
              (f', slot {p["boot"]["slot"]}' if p['boot']['slot'] else '') +
-             (f', boot header v{p["boot"]["header_version"]}' if p['boot'].get('header_version') is not None else '')),
+             (f', boot header v{p["boot"]["header_version"]}' if p['boot'].get('header_version') is not None else '') +
+             f', {p["boot"]["bootloader"]} ({p["boot"]["bootloader_from"]})'),
             ('Cores', f'{p["cpus"].get("cores", "?")}' + (f', small mask {p["cpus"]["small_cores"]:#x}'
                                                          if 'small_cores' in p['cpus'] else '')),
             ('Memory', f'{p["memory"]["total"] / (1 << 30):.1f} GiB' if 'total' in p['memory'] else '?'),

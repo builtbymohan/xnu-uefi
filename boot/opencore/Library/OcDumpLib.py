@@ -8,7 +8,7 @@ memory map, the partitions' sizes, and the boot image's header and device trees.
   DUMP/display.json       the panel's size and density as Android reports them
   DUMP/partitions.json    the partitions by name: their block device and size
   DUMP/dtb/android.dtb    the phone's device tree (scrubbed), from /sys/firmware/fdt (root) or /proc/device-tree
-  DUMP/boot/header.bin    the first 4 KiB of the active boot partition (root)
+  DUMP/boot/header.bin    the first 4 KiB of the active boot partition (root); of a MediaTek's, its kernel's header too
   DUMP/boot/avb.json      its AVB footer: the partition's size, its properties and kernel command lines (root)
   DUMP/dtb/stock.dtb      the device trees of the stock boot image (root): what ABL picks the phone's from
   DUMP/bootloader/lk.img  MediaTek's stock LK (root)
@@ -28,7 +28,7 @@ import tarfile
 from pathlib import Path
 
 from . import __version__
-from . import OcAvbLib as avb, OcBootImageLib as bootimg, OcDeviceTreeLib as fdt, OcSocLib as socs
+from . import OcAvbLib as avb, OcBootImageLib as bootimg, OcDeviceTreeLib as fdt, OcLkLib as lk, OcSocLib as socs
 from .OcAdbLib import Device, DeviceError
 
 PRIVATE_KEYS = re.compile(r'serial|imei|meid|iccid|imsi|wifimac|wifi\.mac|btmac|bt\.mac|macaddr|bdaddr|cpuid|uuid|'
@@ -171,7 +171,7 @@ class Dump:
         return tree
 
     def boot_image(self, props: dict[str, str], partitions: dict):
-        """The stock boot image's header (boot/header.bin) and device trees (dtb/stock.dtb): ABL picks the phone's
+        """The stock boot image's header (boot/header.bin) and device trees (dtb/stock.dtb): ABL or LK picks the phone's
         tree from them and lays dtbo's overlays on it, so the boot image OpenCore makes carries them as they are. The
         maker's kernel is not kept."""
         slot = props.get('ro.boot.slot_suffix', '')
@@ -192,7 +192,9 @@ class Dump:
         if boot[:8] != b'ANDROID!':
             self.note('the boot partition was not read: the device trees for ABL are the live one')
             return
-        self.write('boot/header.bin', boot[:4096])
+        page = bootimg.stock_page(boot) or 0
+        mediatek = page and boot[page:page + 4] == lk.MTK_MAGIC
+        self.write('boot/header.bin', boot[:max(4096, page + lk.MTK_HEADER if mediatek else 0)])
         try:
             footer = avb.read_footer(boot)
         except avb.AvbError as error:

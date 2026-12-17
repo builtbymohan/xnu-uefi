@@ -22,6 +22,7 @@ jobs:
           python3 -m compileall -q Library Platform Utilities
           python3 -m Platform.OpenCore devices
           python3 Utilities/ocvalidate/ocvalidate.py Docs/Sample.plist
+          python3 -m unittest discover -s Utilities/tests
   engine:
     runs-on: macos-latest
     steps:

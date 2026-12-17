@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Phones with LK, the bootloader from before ABL ([Docs/LK.md](Docs/LK.md)): their boot images read (a `QCDT` table,
+  MediaTek's header) and made, the payload in the RAM disk; `Booter > Fastboot > Bootloader`, `Addresses`,
+  `MediaTekHeader`, filled in by `opencore build`. The kernel still needs ARMv8.2 and a GICv3. Not tried on a phone yet.
+- Fixed: the stock boot image of an LK phone was taken for one of header 3 or newer (its `dt_size` is where the version is
+  now), and its device trees were not found.
+- OpenDuet: memory kept from Linux by `qcom,memblock-remove`, `qcom,memblock-reserve` and the memory node's children is
+  not mapped; a processor without atomic instructions is said; so is a firmware that does not reset the phone.
+- `opencore info DUMP`: the bootloader, the processor's ARMv8.2 and the GICv3 the kernel needs, and whether the phone has
+  RAM at all at 0xF0000000; a bootloader whose lock Android does not report is no longer said to be locked.
+- `./opencore` on a Mac without Apple's command line tools says what to install, and no longer opens their window.
+- `Utilities/tests`.
 - The Darwin app's "Install and start Darwin" makes the build again from its own kit each time (the files one gave, the
   boot arguments and the identity stay): an earlier kit's loader had left a phone starting with a loader that did
   not know `darwin_part=`.

@@ -29,6 +29,9 @@ fastboot boot boot.img
     5. loader.efi from the payload, laid out and relocated as a PE32+ program, and started
 ```
 
+On a phone with LK ([Docs/LK.md](../../Docs/LK.md)) the payload is the boot image's RAM disk (`flags`, bit 0): OpenDuet takes it
+from where `/chosen`'s `linux,initrd-start` says, checks that it is whole and in free RAM, and goes on from step 2.
+
 What is per phone is not in the code but in the config block at 0x40 of the image (`struct duet_config`), which
 `Library/OcDuetLib.py` fills in when it packs: the screen (base, width, height, stride), the payload's place, the
 time.

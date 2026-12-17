@@ -19,6 +19,9 @@ this phone has neither usable, so the values would have been made up.
 | PSCI | No `CPU_ON` |
 | Unlocked, `fastboot boot` works | Yes |
 
+Its bootloader is LK, which OpenCore makes images for (`boot/opencore/Docs/LK.md`): OpenDuet and the loader are worth trying
+on it. The kernel is not, for the reasons above.
+
 ## What was read
 
 ```text

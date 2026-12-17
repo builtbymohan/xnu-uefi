@@ -13,7 +13,7 @@ import time
 import zlib
 from pathlib import Path
 
-from Library import OcAvbLib, OcBootImageLib, OcBootLogoLib, OcDuetLib, OcSmbiosLib
+from Library import OcAvbLib, OcBootImageLib, OcBootLogoLib, OcDuetLib, OcLkLib, OcSmbiosLib
 from Library import OcConfigurationLib as C
 from Library.OcAdbLib import HELP, Device
 
@@ -31,18 +31,20 @@ def size_text(n: int) -> str:
     return f'{n / (1 << 20):.1f} MiB'.replace('.0 MiB', ' MiB')
 
 
-def _duet_lines(inner: bytes) -> list[str]:
-    """OpenDuet's config block and the payload behind it, as describe says them."""
+def _duet_lines(inner: bytes, ramdisk: bytes = b'') -> list[str]:
+    """OpenDuet's config block and the payload behind it, or in the image's RAMDISK, as describe says them."""
     (_, version, payload_at, base, room, fb, width, height, stride, bpp, uart,
      flags, epoch) = OcDuetLib.CONFIG.unpack_from(inner, OcDuetLib.CONFIG_AT)
-    lines = [f'OpenDuet config v{version}: payload at +{payload_at:#x} to {base:#x} (room {size_text(room)}), '
+    in_ramdisk = flags & OcDuetLib.IN_RAMDISK
+    lines = [f'OpenDuet config v{version}: payload ' + ('in the RAM disk' if in_ramdisk else f'at +{payload_at:#x}')
+             + f' to {base:#x} (room {size_text(room)}), '
              + (f'screen {width}x{height} stride {stride} at {fb:#x}' if fb else 'no screen given (no GOP: Booter > Loader > FramebufferBase and UEFI > Output)')
              + (f', UART {uart:#x}' if uart else ''),
              'clock: ' + (time.strftime('%Y-%m-%d %H:%M:%S UTC, when it was packed', time.gmtime(epoch)) if epoch
                           else 'none (GetTime unsupported)')]
-    if payload_at:
+    if payload_at or in_ramdisk:
         try:
-            for name, data in OcBootImageLib.payload_entries(inner[payload_at:]):
+            for name, data in OcBootImageLib.payload_entries(ramdisk if in_ramdisk else inner[payload_at:]):
                 shown = data.rstrip(b'\0').decode(errors='replace') if name in ('cmdline', 'usb') else size_text(len(data))
                 lines.append(f'  {name:12} {shown}')
         except OcBootImageLib.ImageError as error:
@@ -59,6 +61,14 @@ def describe(image: bytes) -> list[str]:
              f'os_version {h["os_version"]:#x} ({OcBootImageLib.os_version_text(h["os_version"]) or "none"}), '
              f'cmdline "{h["cmdline"]}"']
     kernel = image[h['page']:h['page'] + h['kernel_size']]
+    ramdisk_at = h['page'] - (-h['kernel_size'] // h['page']) * h['page']
+    ramdisk = OcLkLib.mtk_unwrap(image[ramdisk_at:ramdisk_at + h['ramdisk_size']])
+    if kernel[:4] == OcLkLib.MTK_MAGIC:
+        lines.append('MediaTek\'s header on the kernel and the RAM disk')
+        kernel = OcLkLib.mtk_unwrap(kernel)
+    at = OcLkLib.addresses_of(image)
+    if h['version'] < 3:
+        lines.append(f'addresses: kernel {at.kernel:#x}, RAM disk {at.ramdisk:#x}, tags {at.tags:#x}')
     trees = b''
     inner = kernel
     if kernel[:2] == b'\x1f\x8b':
@@ -69,7 +79,7 @@ def describe(image: bytes) -> list[str]:
         except zlib.error as error:
             lines.append(f'the kernel does not inflate: {error}')
     if inner[OcDuetLib.CONFIG_AT:OcDuetLib.CONFIG_AT + 4] == b'ODCF':
-        lines += _duet_lines(inner)
+        lines += _duet_lines(inner, ramdisk)
     elif inner[56:60] == b'ARMd':
         # (a stock image: Linux's arm64 Image, its trees after it when they are appended)
         lines.append('kernel: an arm64 Linux image, not OpenDuet (a stock boot image)')
@@ -78,14 +88,12 @@ def describe(image: bytes) -> list[str]:
         lines.append('kernel: not OpenDuet, not an arm64 Linux image')
     else:
         lines.append('kernel: none (a header 3 or 4 image with its kernel elsewhere)')
-    if h['version'] == 2:
+    if h['version'] == 2 or h['dt_size']:
         trees = OcBootImageLib.stock_dtbs(image)
-    count = 0
-    at = trees.find(OcBootImageLib.DTB_MAGIC)
-    while 0 <= at < len(trees) - 8:
-        count += 1
-        at = trees.find(OcBootImageLib.DTB_MAGIC, at + int.from_bytes(trees[at + 4:at + 8], 'big'))
-    lines.append(f'device trees: {count} ({size_text(len(trees))})' if count else
+    table = trees[:4] == OcLkLib.QCDT_MAGIC
+    count = len(OcLkLib.trees_of(trees if table else trees[max(trees.find(OcBootImageLib.DTB_MAGIC), 0):]))
+    lines.append(f'device trees: {count} ({size_text(len(trees))}' + (
+                     f', a QCDT table of {len(OcLkLib.qcdt_entries(trees))} boards, for LK)' if table else ')') if count else
                  'device trees: none' + (' (vendor_boot\'s)' if h['version'] >= 3 else ''))
     try:
         footer = OcAvbLib.read_footer(image)
@@ -180,14 +188,19 @@ def image_of(efi: Path, payload_blob: bytes, out: Path) -> Path:
     uefi = config['UEFI']
     fb = screen_of(config)
     duet = duet_of(efi)
+    fastboot = config['Booter']['Fastboot']
     try:
         dtb = efi / uefi['DeviceTree']
-        image = OcDuetLib.boot_image(duet, payload_blob,
-                                     dtb.read_bytes() if dtb.is_file() else b'', fb,
-                                     config['Booter']['Fastboot']['HeaderVersion'], uefi['PayloadBase'],
-                                     config['Booter']['Fastboot']['OsVersion'], config['Booter']['Fastboot']['Cmdline'],
-                                     config['Booter']['Fastboot']['PageSize'])
-        avb = config['Booter']['Fastboot']['Avb']
+        trees = dtb.read_bytes() if dtb.is_file() else b''
+        given = (fastboot['HeaderVersion'], uefi['PayloadBase'], fastboot['OsVersion'], fastboot['Cmdline'],
+                 fastboot['PageSize'])
+        if C.is_lk(config):
+            at = fastboot.get('Addresses', {})
+            addresses = OcLkLib.Addresses(at.get('Kernel', 0), at.get('RamDisk', 0), at.get('Tags', 0))
+            image = OcDuetLib.lk_image(duet, payload_blob, trees, fb, *given, addresses, fastboot.get('MediaTekHeader', False))
+        else:
+            image = OcDuetLib.boot_image(duet, payload_blob, trees, fb, *given)
+        avb = fastboot['Avb']
         if avb['Footer']:
             image = OcAvbLib.hash_footer(image, avb['PartitionSize'], avb['Properties'], avb['KernelCmdline'])
     except (OcDuetLib.DuetError, OcAvbLib.AvbError, OcBootImageLib.ImageError) as error:
