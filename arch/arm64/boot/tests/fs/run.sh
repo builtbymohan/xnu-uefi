@@ -97,7 +97,7 @@ if command -v mkfs.erofs > /dev/null; then
 	for opt in "" "-zlz4" "-zlz4hc,12" "-zlz4hc -C65536" "-zlz4hc -Eztailpacking" "-Ededupe -zlz4"; do
 		rm -f "$W/e.img"
 		# shellcheck disable=SC2086
-		mkfs.erofs -q $opt "$W/e.img" "$W/t" > /dev/null
+		mkfs.erofs --quiet $opt "$W/e.img" "$W/t" > /dev/null
 		check "EROFS ${opt:-plain}" "$W/t" "$W/e.img"
 	done
 else
