@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes the work directory for tools/ios/build.sh, once: hakios-xnu-kernel at the commit these scripts know, with
-# hakios-mac.patch; the iPhoneOS 16.5 SDK's headers (theos/sdks); procursus' ldid; and on a Mac, LZFSE as a library and a
+# darwin-mac.patch; the iPhoneOS 16.5 SDK's headers (theos/sdks); procursus' ldid; and on a Mac, LZFSE as a library and a
 # case-sensitive volume for the IPSW (the system volume has names that differ in case only). Each step is skipped when
 # its result is there. Needs git and curl; on a Mac the Command Line Tools (xcode-select --install), no Xcode.
 #
@@ -19,15 +19,19 @@ say() { echo "prepare: $*"; }
 todo() { say "missing: $*"; [ $check = 1 ] || return 1; }
 mkdir -p "$DK/bin"
 
-if [ ! -f "$HAKIOS/Makefile" ]; then
-	todo "$HAKIOS (hakios-xnu-kernel)" || {
-		git clone -q -b common "$HAKIOS_URL" "$HAKIOS"
-		git -C "$HAKIOS" -c advice.detachedHead=false checkout -q -b opencore "$HAKIOS_COMMIT"
-		git -C "$HAKIOS" -c user.name=opencore -c user.email=opencore@localhost am -q "$OC_REPO/tools/ios/hakios-mac.patch"
-		say "hakios-xnu-kernel at $HAKIOS_COMMIT, with hakios-mac.patch"
+if [ ! -f "$KERNEL_TREE/Makefile" ]; then
+	todo "$KERNEL_TREE (hakios-xnu-kernel)" || {
+		git clone -q -b common "$UPSTREAM_URL" "$KERNEL_TREE"
+		git -C "$KERNEL_TREE" -c advice.detachedHead=false checkout -q -b opencore "$UPSTREAM_COMMIT"
+		# its own names are darwin's here (darwin-names.py says which stay), and the patch is written in them
+		python3 "$OC_REPO/tools/ios/darwin-names.py" "$KERNEL_TREE"
+		git -C "$KERNEL_TREE" add -A
+		git -C "$KERNEL_TREE" -c user.name=opencore -c user.email=opencore@localhost commit -q -m "The kernel's names: darwin for hakios"
+		git -C "$KERNEL_TREE" -c user.name=opencore -c user.email=opencore@localhost am -q "$OC_REPO/tools/ios/darwin-mac.patch"
+		say "hakios-xnu-kernel at $UPSTREAM_COMMIT, in darwin's names, with darwin-mac.patch"
 	}
 else
-	say "ok: $HAKIOS ($(git -C "$HAKIOS" log -1 --format=%h))"
+	say "ok: $KERNEL_TREE ($(git -C "$KERNEL_TREE" log -1 --format=%h))"
 fi
 if [ ! -d "$DARWIN_SDK/usr/include" ]; then
 	todo "$DARWIN_SDK" || {

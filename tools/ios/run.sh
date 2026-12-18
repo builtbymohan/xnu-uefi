@@ -86,7 +86,7 @@ boot = found.get(sys.argv[1], {}).get('boot', {})
 print(' '.join(boot.get('bootargs', [])), f"cpus={boot['cpus']}" if boot.get('cpus') else '')
 PY
 ) || die "$BOARD: no package of it here (arch/arm64/boot/dts)"
-	[ -z "$PROFILE" ] || profile=$(cd "$HAKIOS" && "$PYTHON3" tools/defconfig.py "$PROFILE")
+	[ -z "$PROFILE" ] || profile=$(cd "$KERNEL_TREE" && "$PYTHON3" tools/defconfig.py "$PROFILE")
 	# (one of each name, the last given: the profile's over the board's, ARGS and what run.sh adds over both)
 	# (and Bluetooth off: its firmware is not in the small image unless build.sh small BOARD found it)
 	"$PYTHON3" - "$own $profile bt=0 ${ARGS:-} $*" <<'PY'
@@ -157,7 +157,7 @@ run)
 	# which of the phone's firmware the loader reads for the kernel, from the phone's partitions (fwread.c): the board
 	# package's own names; the loader adds what the phone's device tree says it has
 	fwlist "$DK/run-firmware.txt"
-	"$PYTHON3" "$HAKIOS/arch/arm64/boot/mkpayload.py" -o "$DK/run-payload.bin" kernel="$KERNEL" ramdisk="$SMALL" \
+	"$PYTHON3" "$KERNEL_TREE/arch/arm64/boot/mkpayload.py" -o "$DK/run-payload.bin" kernel="$KERNEL" ramdisk="$SMALL" \
 		identity="$IDENTITY" firmware="$DK/run-firmware.txt" --cmdline "$a" > /dev/null
 	stamp=$(date +%H%M%S)
 	if [ -n "$SERIAL" ]; then
@@ -168,7 +168,8 @@ run)
 		deadline=$(($(date +%s) + secs + 100))
 		while [ "$(date +%s)" -lt "$deadline" ]; do
 			sleep 10
-			if ua shell log > "$LOGS/$stamp-run.log.new" 2> /dev/null && [ -s "$LOGS/$stamp-run.log.new" ]; then
+			if ua shell log > "$LOGS/$stamp-run.log.new" 2> /dev/null && [ -s "$LOGS/$stamp-run.log.new" ] &&
+				[ -z "$(tail -c 1 "$LOGS/$stamp-run.log.new")" ]; then	# (cut off in a line: the cable was pulled)
 				mv "$LOGS/$stamp-run.log.new" "$LOGS/$stamp-run.log"
 				tail -2 "$LOGS/$stamp-run.log" | sed 's/^/  | /'
 			else

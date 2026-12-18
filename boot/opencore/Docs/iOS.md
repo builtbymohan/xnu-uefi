@@ -26,7 +26,8 @@ tools/ios/prepare.sh --check
 tools/ios/prepare.sh
 ```
 
-It takes hakios-xnu-kernel at the commit these scripts know and puts `tools/ios/hakios-mac.patch` on it (on a Mac: the
+It takes hakios-xnu-kernel at the commit these scripts know, gives its own names darwin's (`tools/ios/darwin-names.py`:
+`hakios_board()` is `darwin_board()`; authors, licences and other projects' names stay) and puts `tools/ios/darwin-mac.patch` on it (on a Mac: the
 SDK from a directory, `migcom` beside `mig`, the IPSW decrypted without the `ipsw` program, a RAM image under 4 GiB),
 the iPhoneOS 16.5 SDK's headers, `ldid`, and on a Mac a case-sensitive volume for the IPSW. GNU bash 5, gawk, 7-Zip
 and Python 3.12 with `cryptography`: the head of `prepare.sh` says where from. All of it goes into `~/darwin_kernel`
@@ -44,11 +45,12 @@ tools/ios/build.sh all ~/darwin_kernel/ipsw/iPhone12,1_27.2_24B119_Restore.ipsw
 | --- | --- | --- |
 | `firmware` | the phone's own firmware, read from its partitions through the UEFI (below) | seconds |
 | `kernel` | the kernel, a row for every package of `arch/arm64/boot/dts`, the FocalTech touch firmware in it | 10 minutes, the first time |
+| `wifi` | Linux's ath11k driver for the phone's radio (WCN6750, WCN6855), and the kernel again with it in; needs `kernel` first | 403 MB to fetch once, then 2 minutes |
 | `unpack IPSW` | the system volume and both cryptexes, decrypted and unpacked | 4 minutes |
 | `cache` | the shared cache with its PAC instructions rewritten for cores without them | 1 minute |
 | `libs` | the libraries the kernel inserts into SpringBoard and the rest, arm64e | seconds |
 | `metal` | the Metal driver the screen is drawn with on the GPU (Mesa's shader compiler is fetched once, its hash checked) | 3 minutes, the first time |
-| `small` | the small image `/hakios` and the launchd jobs, the Metal driver in it | seconds |
+| `small` | the small image `/darwin` and the launchd jobs, the Metal driver in it | seconds |
 | `system` | the system image for RAM, 4.0 GB | 10 minutes |
 | `identity` | which iPhone Darwin is told it is, from the IPSW's device tree | a second |
 
@@ -84,6 +86,7 @@ repository.
 ```sh
 tools/ios/build.sh firmware
 tools/ios/build.sh kernel
+tools/ios/build.sh wifi
 tools/ios/build.sh small redwood
 ```
 
@@ -118,6 +121,18 @@ The log says what it found:
 ```
 hardware: battery pmic-glink (the audio DSP's), GPU Adreno642Lv1, Wi-Fi wcn6750, Bluetooth qcom,wcn6750-bt, touch xiaomi,m20-spi, haptic, amplifier, panel m20_42_0d_0b_dsc_vid
 ```
+
+The screen's light comes from the same reading. `backlight=2` with the panel's own range is added when the command line
+names no `backlight=`: the panel in use's DCS light (`qcom,mdss-dsi-bl-pmic-control-type` is `bl_ctrl_dcs`), its least and
+its greatest level (the factory's, `qcom,mdss-dsi-factory-bl-max-level`, where there is one: above it is the mode for
+sunlight), the byte order and the DSI controller's address. Any other kind of light gets the picture darkened in
+software, which works on every panel.
+
+Wi-Fi's calibration is this phone's own: the names `board.dts` gives, else `bdwlan.eXX` for the board id the radio itself
+reports, else the only `bd_*.elf` in its partitions. Where there are several and none is named, none is taken, and the
+log says so: calibration that is another board's is worse than no Wi-Fi. `tools/boards.py new NAME --soc SOC --dts FILE`
+fills in the DSP's memory, the radio's supplies, pins and SMMU stream, and the panel's light from the phone's tree; FILE may be
+the compiled tree as the loader gives it (`adb exec-out tree > phone.dtb`), with no `dtc`.
 
 Seen on the POCO X5 Pro (redwood), 18 December 2026, with a small system image that held no firmware of its own: the
 loader read 109 files (37 MB) from vendor, modem, bluetooth and dsp; the GPU took its `a660_*` microcode from the pack and

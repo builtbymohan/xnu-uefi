@@ -26,7 +26,8 @@ tools/ios/prepare.sh --check
 tools/ios/prepare.sh
 ```
 
-Скрипт берёт hakios-xnu-kernel на известном этим скриптам коммите и накладывает `tools/ios/hakios-mac.patch` (для Mac:
+Скрипт берёт hakios-xnu-kernel на известном этим скриптам коммите, переводит его имена в darwin
+(`tools/ios/darwin-names.py`: `hakios_board()` становится `darwin_board()`; авторы, лицензии и имена чужих проектов остаются) и накладывает `tools/ios/darwin-mac.patch` (для Mac:
 SDK из отдельной папки, `migcom` рядом с `mig`, расшифровка IPSW без программы `ipsw`, образ для памяти меньше 4 ГиБ),
 скачивает заголовки iPhoneOS 16.5 SDK и `ldid`, а на Mac создаёт для IPSW том, различающий регистр. GNU bash 5, gawk,
 7-Zip и Python 3.12 с `cryptography`: откуда их взять, написано в начале `prepare.sh`. Всё складывается в
@@ -44,11 +45,12 @@ tools/ios/build.sh all ~/darwin_kernel/ipsw/iPhone12,1_27.2_24B119_Restore.ipsw
 | --- | --- | --- |
 | `firmware` | собственные прошивки телефона, прочитанные из его разделов через UEFI (см. ниже) | секунды |
 | `kernel` | ядро со строкой для каждого пакета из `arch/arm64/boot/dts` и с прошивкой тача FocalTech | 10 минут в первый раз |
+| `wifi` | драйвер ath11k из Linux для радио телефона (WCN6750, WCN6855) и снова ядро, уже с ним; сначала нужен `kernel` | один раз скачать 403 МБ, дальше 2 минуты |
 | `unpack IPSW` | системный том и оба cryptex, расшифрованные и распакованные | 4 минуты |
 | `cache` | общий кэш библиотек, где PAC-инструкции заменены для ядер без них | 1 минута |
 | `libs` | библиотеки, которые ядро подгружает в SpringBoard и другие процессы, arm64e | секунды |
 | `metal` | драйвер Metal, которым экран рисуется на GPU (компилятор шейдеров Mesa скачивается один раз, хеш проверяется) | 3 минуты в первый раз |
-| `small` | малый образ `/hakios` и задания launchd, с драйвером Metal | секунды |
+| `small` | малый образ `/darwin` и задания launchd, с драйвером Metal | секунды |
 | `system` | системный образ для памяти, 4,0 ГБ | 10 минут |
 | `identity` | каким iPhone считает себя Darwin, из дерева устройства в IPSW | секунда |
 
@@ -83,6 +85,7 @@ Adreno 660, Wi-Fi WCN6750 (`wpss`, board data и база регионов), Blu
 ```sh
 tools/ios/build.sh firmware
 tools/ios/build.sh kernel
+tools/ios/build.sh wifi
 tools/ios/build.sh small redwood
 ```
 
@@ -116,6 +119,18 @@ tools/ios/build.sh small redwood
 ```
 hardware: battery pmic-glink (the audio DSP's), GPU Adreno642Lv1, Wi-Fi wcn6750, Bluetooth qcom,wcn6750-bt, touch xiaomi,m20-spi, haptic, amplifier, panel m20_42_0d_0b_dsc_vid
 ```
+
+Оттуда же берётся подсветка. Если в командной строке нет `backlight=`, загрузчик добавляет `backlight=2` с диапазоном самой
+панели: подсветка по DCS у той панели, что стоит в телефоне (`qcom,mdss-dsi-bl-pmic-control-type` равно `bl_ctrl_dcs`), её
+минимум и максимум (заводской, `qcom,mdss-dsi-factory-bl-max-level`, если он есть: выше него режим для яркого солнца),
+порядок байтов и адрес контроллера DSI. При подсветке другого вида картинка затемняется программно, это работает на любой
+панели.
+
+Калибровка Wi-Fi тоже своя у каждого телефона: имена из `board.dts`, иначе `bdwlan.eXX` по номеру платы, который сообщает
+само радио, иначе единственный `bd_*.elf` в его разделах. Если файлов несколько и ни один не назван, не берётся ни один, и
+журнал об этом скажет: с чужой калибровкой хуже, чем совсем без Wi-Fi. `tools/boards.py new NAME --soc SOC --dts FILE` сам заполняет
+из дерева телефона память DSP, питание, выводы и поток SMMU радио и подсветку панели; FILE может быть и собранным деревом, как
+его отдаёт загрузчик (`adb exec-out tree > phone.dtb`), `dtc` не нужен.
 
 Проверено на POCO X5 Pro (redwood) 18 декабря 2026, с малым образом системы без своих прошивок: загрузчик прочитал
 109 файлов (37 MB) с vendor, modem, bluetooth и dsp; GPU взял микрокод `a660_*` из пакета и запустился; драйвер тача

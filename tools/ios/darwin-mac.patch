@@ -1,0 +1,1404 @@
+From fe12648d6758461915c91b1b57d9da6e77b0edaf Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Thu, 17 Dec 2026 23:52:57 +0200
+Subject: [PATCH 01/12] mac: build with Command Line Tools and an SDK directory
+
+---
+ kernel/build.sh            | 6 +++---
+ kernel/deps/host/bin/xcrun | 2 +-
+ kernel/deps/stage1.sh      | 7 ++++---
+ 3 files changed, 8 insertions(+), 7 deletions(-)
+
+diff --git a/kernel/build.sh b/kernel/build.sh
+index 151718f8..a4def7c2 100755
+--- a/kernel/build.sh
++++ b/kernel/build.sh
+@@ -41,7 +41,7 @@ if [ "$HOST_OS" = Darwin ]; then
+ 			XNU_CLANG_DIR=$(dirname "$(/usr/bin/xcrun --find clang)")
+ 		fi
+ 	fi
+-	DARWIN_SDK=${DARWIN_SDK:-$(/usr/bin/xcrun --sdk iphoneos --show-sdk-path)}
++	DARWIN_SDK=${DARWIN_SDK:-$(/usr/bin/xcrun --sdk "${DARWIN_SDK:-iphoneos}" --show-sdk-path)}
+ 	TOOLCHAIN=${TOOLCHAIN:-apple}
+ else
+ 	export XNU_CLANG_DIR=${XNU_CLANG_DIR:-/usr/bin}
+@@ -145,10 +145,10 @@ apple)
+ 	[ "$HOST_OS" = Darwin ] || die "TOOLCHAIN=apple is only available on macOS"
+ 	log "Mach-O tools: Xcode's, from the iPhoneOS SDK"
+ 	for t in nm otool strip lipo libtool nmedit ctf_insert codesign_allocate install_name_tool; do
+-		tool=$(/usr/bin/xcrun --sdk iphoneos --find "$t") || die "Xcode does not provide $t"
++		tool=$(/usr/bin/xcrun --sdk "${DARWIN_SDK:-iphoneos}" --find "$t") || die "Xcode does not provide $t"
+ 		link "$tool" "host/bin/$t"
+ 	done
+-	tool=$(/usr/bin/xcrun --sdk iphoneos --find ld) || die "Xcode does not provide ld"
++	tool=$(/usr/bin/xcrun --sdk "${DARWIN_SDK:-iphoneos}" --find ld) || die "Xcode does not provide ld"
+ 	link "$tool" host/bin/ld64
+ 	;;
+ cctools)
+diff --git a/kernel/deps/host/bin/xcrun b/kernel/deps/host/bin/xcrun
+index 85453f5f..444dafa8 100755
+--- a/kernel/deps/host/bin/xcrun
++++ b/kernel/deps/host/bin/xcrun
+@@ -28,7 +28,7 @@ esac
+ if [ -n "$find" ]; then
+   for d in "$HB" /usr/bin; do [ -x "$d/$find" ] && { echo "$d/$find"; exit 0; }; done
+   # on macOS, what is not here is Xcode's
+-  [ -x /usr/bin/xcrun ] && exec /usr/bin/xcrun --sdk iphoneos -f "$find"
++  [ -x /usr/bin/xcrun ] && exec /usr/bin/xcrun --sdk "${DARWIN_SDK:-iphoneos}" -f "$find"
+   exit 1
+ fi
+ [ $# -gt 0 ] && exec "$@"
+diff --git a/kernel/deps/stage1.sh b/kernel/deps/stage1.sh
+index 4e8086d7..732e77bd 100755
+--- a/kernel/deps/stage1.sh
++++ b/kernel/deps/stage1.sh
+@@ -46,7 +46,7 @@ stage1_darwin() {
+ 	for tool in git curl tar xz make cc clang flex bison m4 perl xcrun; do
+ 		command -v "$tool" > /dev/null || die "not installed: $tool"
+ 	done
+-	sdk=$(/usr/bin/xcrun --sdk iphoneos --show-sdk-path) || die "no iPhoneOS SDK in Xcode (xcode-select -p?)"
++	sdk=$(/usr/bin/xcrun --sdk "${DARWIN_SDK:-iphoneos}" --show-sdk-path) || die "no iPhoneOS SDK in Xcode (xcode-select -p?)"
+ 	[ -d "$sdk/usr/include" ] || die "no iPhoneOS SDK headers in $sdk"
+ 
+ 	fetch AvailabilityVersions https://github.com/apple-oss-distributions/AvailabilityVersions.git \
+@@ -57,12 +57,13 @@ stage1_darwin() {
+ 		a6c70ca0e544347a0377babf748f831577ec24f9        # libpthread-514.100.2
+ 	mkdir -p "$D/host/bin"
+ 	for tool in mig migcom unifdef; do
+-		path=$(/usr/bin/xcrun --sdk iphoneos --find "$tool") || die "Xcode does not provide $tool"
++		path=$(/usr/bin/xcrun --sdk "${DARWIN_SDK:-iphoneos}" --find "$tool" 2> /dev/null) ||
++			path=$(dirname "$(/usr/bin/xcrun --find mig)")/../libexec/$tool    # (migcom, beside mig)
+ 		[ -x "$path" ] || die "Xcode tool is missing: $path"
+ 		ln -sfn "$path" "$D/host/bin/$tool"
+ 	done
+ 	for tool in nm otool strip lipo libtool nmedit ctf_insert codesign_allocate install_name_tool ld; do
+-		path=$(/usr/bin/xcrun --sdk iphoneos --find "$tool") || die "Xcode does not provide $tool"
++		path=$(/usr/bin/xcrun --sdk "${DARWIN_SDK:-iphoneos}" --find "$tool") || die "Xcode does not provide $tool"
+ 		[ -x "$path" ] || die "Xcode tool is missing: $path"
+ 		name=$tool
+ 		[ "$tool" != ld ] || name=ld64
+-- 
+2.39.5 (Apple Git-154)
+
+
+From 018b71e29994290abb48451870d484c6b5851e44 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Fri, 18 Dec 2026 00:11:30 +0200
+Subject: [PATCH 02/12] mac: unpack and decrypt without ipsw, a RAM image
+ without the big apps
+
+---
+ darwin/tools/im4p.py      | 67 +++++++++++++++++++++++++++++++++++++++
+ darwin/tools/mkimage26.py |  6 ++++
+ darwin/tools/unpack.sh    | 10 +++---
+ kernel/deps/stage1.sh     |  4 ++-
+ 4 files changed, 81 insertions(+), 6 deletions(-)
+ create mode 100644 darwin/tools/im4p.py
+
+diff --git a/darwin/tools/im4p.py b/darwin/tools/im4p.py
+new file mode 100644
+index 00000000..5536c1c1
+--- /dev/null
++++ b/darwin/tools/im4p.py
+@@ -0,0 +1,67 @@
++#!/usr/bin/env python3
++"""The payload of an Apple image file (IM4P: a DER sequence of "IM4P", a type, a description and the data).
++
++  im4p.py FILE OUT
++
++The data may be compressed with LZFSE ("bvx2"...): then Apple's decoder is needed, as for aea.py (LZFSE_LIB=PATH).
++"""
++import ctypes
++import ctypes.util
++import os
++import sys
++
++
++def element(data, at):
++    """(tag, where its content starts, where it ends)"""
++    tag, size, at = data[at], data[at + 1], at + 2
++    if size & 0x80:
++        count = size & 0x7F
++        size, at = int.from_bytes(data[at:at + count], 'big'), at + count
++    if at + size > len(data):
++        sys.exit('im4p: the file is cut short')
++    return tag, at, at + size
++
++
++def payload(data):
++    tag, at, end = element(data, 0)
++    if tag != 0x30:
++        sys.exit('im4p: not an IM4P')
++    parts = []
++    while at < end:
++        tag, start, stop = element(data, at)
++        parts.append((tag, data[start:stop]))
++        at = stop
++    if len(parts) < 4 or parts[0] != (0x16, b'IM4P') or parts[3][0] != 0x04:
++        sys.exit('im4p: not an IM4P')
++    return parts[1][1].decode(), parts[3][1]
++
++
++def decompressed(data):
++    path = os.environ.get('LZFSE_LIB') or ctypes.util.find_library('lzfse')
++    if not path:
++        sys.exit('im4p: the data is compressed and there is no LZFSE library (LZFSE_LIB=PATH)')
++    decode = ctypes.CDLL(path).lzfse_decode_buffer
++    decode.restype = ctypes.c_size_t
++    decode.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p]
++    room = 16 << 20
++    out = ctypes.create_string_buffer(room)
++    size = decode(out, room, data, len(data), None)
++    if not 0 < size < room:
++        sys.exit('im4p: LZFSE could not expand the data')
++    return out.raw[:size]
++
++
++def main():
++    if len(sys.argv) != 3:
++        sys.exit(__doc__)
++    with open(sys.argv[1], 'rb') as f:
++        kind, data = payload(f.read())
++    if data[:3] == b'bvx':
++        data = decompressed(data)
++    with open(sys.argv[2], 'wb') as f:
++        f.write(data)
++    print(f'im4p: {kind}, {len(data)} bytes')
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/darwin/tools/mkimage26.py b/darwin/tools/mkimage26.py
+index 69faf4f0..5c035cd9 100644
+--- a/darwin/tools/mkimage26.py
++++ b/darwin/tools/mkimage26.py
+@@ -82,6 +82,12 @@ MIN_FILES = ['usr/lib/dyld', 'sbin/launchd', 'bin/ps', 'bin/df', 'usr/bin/uname'
+ # draws it: SpringBoard shows it with boot-arg setup=1 on a new data volume (userland/src/inject26.c).
+ PRUNED_APPS = ('Bridge', 'SOSBuddy', 'Diagnostics', 'DiagnosticsService', 'SequoiaTranslator',
+                'ContinuityCaptureShieldUI')
++# RAM_APPS=0: and the user apps that merely take space, for an image that goes into RAM in one fastboot download (the
++# flash's image keeps them): Darwin 27.2's is 4.6 GB with them
++RAM_LEFT_OUT_APPS = ('Freeform', 'Maps', 'Music', 'Books', 'Podcasts', 'News', 'AppleTV', 'Journal', 'Fitness', 'Games',
++                     'Health', 'FindMy', 'Tips', 'Stocks')
++if os.environ.get('RAM_APPS') == '0':
++    PRUNED_APPS += RAM_LEFT_OUT_APPS
+ # What cannot work on this phone and is big (Darwin 27's image is 4.59 GB with the rules above, over the
+ # 4 GiB - 1 that fastboot can send in one download): the RAW camera's neural networks, Metal portrait
+ # filters, the A13 camera ISP's firmware, DriverKit
+diff --git a/darwin/tools/unpack.sh b/darwin/tools/unpack.sh
+index f4cab796..2d567d6c 100755
+--- a/darwin/tools/unpack.sh
++++ b/darwin/tools/unpack.sh
+@@ -31,7 +31,7 @@ IPSW=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+ OUT=${2:-$(dirname "$IPSW")}
+ mkdir -p "$OUT"
+ OUT=$(cd "$OUT" && pwd)
+-for tool in unzip 7z ipsw cc python3; do
++for tool in unzip 7z cc python3; do
+ 	command -v $tool > /dev/null || { echo "unpack.sh: $tool is not installed" >&2; exit 1; }
+ done
+ WORK=$OUT/unpack.tmp
+@@ -81,11 +81,11 @@ PY
+ image() { # image PATH-IN-IPSW: the disk image out of the IPSW, decrypted, in WORK; its path on stdout
+ 	local image
+ 	image=$WORK/$(basename "$1")
+-	unzip -o -q -j "$IPSW" "$1" -d "$WORK" || return 1
+ 	if [ "${image%.aea}" != "$image" ]; then
+-		(cd "$WORK" && ipsw fw aea "$image" -o "$WORK" > /dev/null 2>&1) || { echo "unpack.sh: ipsw could not decrypt $1" >&2; return 1; }
+-		rm "$image"
+ 		image=${image%.aea}
++		python3 "$HERE/aea.py" decrypt "$IPSW" "$1" "$image" >&2 || { echo "unpack.sh: could not decrypt $1" >&2; return 1; }
++	else
++		unzip -o -q -j "$IPSW" "$1" -d "$WORK" || return 1
+ 	fi
+ 	[ -s "$image" ] || { echo "unpack.sh: $1: no image came out of the IPSW" >&2; return 1; }
+ 	echo "$image"
+@@ -150,7 +150,7 @@ while read -r name path; do
+ 	rootfs | cryptex/os | cryptex/app) unpack "$name" "$path" ;;
+ 	devicetree)
+ 		unzip -o -q -j "$IPSW" "$path" -d "$WORK"
+-		ipsw img4 im4p extract "$WORK/$(basename "$path")" -o "$OUT/DeviceTree.bin" > /dev/null 2>&1
++		python3 "$HERE/im4p.py" "$WORK/$(basename "$path")" "$OUT/DeviceTree.bin"
+ 		echo "unpack.sh: the device tree: $(basename "$path")" ;;
+ 	esac
+ done < "$WORK/parts"
+diff --git a/kernel/deps/stage1.sh b/kernel/deps/stage1.sh
+index 732e77bd..3e8d85a5 100755
+--- a/kernel/deps/stage1.sh
++++ b/kernel/deps/stage1.sh
+@@ -26,7 +26,9 @@ log() { echo "stage1: $*"; }
+ die() { echo "stage1: $*" >&2; exit 1; }
+ 
+ missing=
+-for tool in git curl tar xz make cc flex bison m4 perl autoreconf automake; do
++autotools="autoreconf automake"
++[ "$(uname -s)" != Darwin ] || autotools=       # (stage1_darwin builds nothing that needs them)
++for tool in git curl tar xz make cc flex bison m4 perl $autotools; do
+ 	command -v "$tool" > /dev/null || missing="$missing $tool"
+ done
+ [ -z "$missing" ] || die "not installed:$missing"
+-- 
+2.39.5 (Apple Git-154)
+
+
+From 66666b0e51be94da707468b4fae191a58d8c92e6 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Fri, 18 Dec 2026 00:15:40 +0200
+Subject: [PATCH 03/12] mac: a RAM image under 4 GiB
+
+---
+ darwin/tools/mkimage26.py | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/darwin/tools/mkimage26.py b/darwin/tools/mkimage26.py
+index 5c035cd9..c7e2c18a 100644
+--- a/darwin/tools/mkimage26.py
++++ b/darwin/tools/mkimage26.py
+@@ -85,7 +85,9 @@ PRUNED_APPS = ('Bridge', 'SOSBuddy', 'Diagnostics', 'DiagnosticsService', 'Sequo
+ # RAM_APPS=0: and the user apps that merely take space, for an image that goes into RAM in one fastboot download (the
+ # flash's image keeps them): Darwin 27.2's is 4.6 GB with them
+ RAM_LEFT_OUT_APPS = ('Freeform', 'Maps', 'Music', 'Books', 'Podcasts', 'News', 'AppleTV', 'Journal', 'Fitness', 'Games',
+-                     'Health', 'FindMy', 'Tips', 'Stocks')
++                     'Health', 'FindMy', 'Tips', 'Stocks',
++                     # (and what wants the network or the GPU: Setup is shown with setup=1 only, drawn by Metal)
++                     'Setup', 'Weather', 'AppStore', 'iCloud+', 'Home', 'Preview', 'GameCenterWidgets')
+ if os.environ.get('RAM_APPS') == '0':
+     PRUNED_APPS += RAM_LEFT_OUT_APPS
+ # What cannot work on this phone and is big (Darwin 27's image is 4.59 GB with the rules above, over the
+-- 
+2.39.5 (Apple Git-154)
+
+
+From dbdc7bce5d2d83df5a6ac8d5a454a176f8fd04ad Mon Sep 17 00:00:00 2001
+From: shimoku <egor68591@gmail.com>
+Date: Fri, 18 Dec 2026 01:19:48 +0200
+Subject: [PATCH 04/12] board: the phone's own firmware from the loader's pack,
+ the touch firmware too
+
+---
+ drivers/board/goodix.c | 25 +++++++++++++----
+ drivers/board/image.c  | 64 ++++++++++++++++++++++++++++++++++++++++++
+ drivers/board/kernel.h |  1 +
+ 3 files changed, 85 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/board/goodix.c b/drivers/board/goodix.c
+index bd7037d8..0c696e91 100644
+--- a/drivers/board/goodix.c
++++ b/drivers/board/goodix.c
+@@ -847,6 +847,7 @@ focaltech_write(uint8_t address, const uint8_t *data, uint32_t length)
+ #define FTS_FLASH_PACKET_LENGTH         32		/* bytes per PRAM write */
+ 
+ #include "focaltech_fw.h"
++extern const uint8_t *darwin_image_file(const char *dir, const char *name, uint64_t *size, int *disk_out);   /* board/image.c */
+ 
+ /*
+  * Vendor fts_read_bootid(): send { 0x55, 0xAA } as a 2-byte framed write (treated as a write of
+@@ -967,9 +968,23 @@ focaltech_probe(bool verbose)
+ 	if (focaltech_wait_valid(&high, &low)) {
+ 		return true;
+ 	}
+-	if (FOCALTECH_FW_LENGTH == 0) {
+-		/* (the build's stand-in focaltech_fw.h: started, the boot ROM would jump into empty PRAM) */
+-		printf("focaltech: no firmware built in (focaltech_fw.h is empty): the chip is not started\n");
++	/*
++	 * The firmware: the phone's own (Android's /vendor/firmware/focaltech_ts_fw_*.bin, which the loader read from the
++	 * phone's partitions this start, or a RAM disk's fw/ has), else the one built in (tools/mk-focaltech-fw.py)
++	 */
++	const uint8_t *firmware = focaltech_fw;
++	uint64_t firmware_length = FOCALTECH_FW_LENGTH;
++	uint64_t found = 0;
++	const uint8_t *phone = darwin_image_file("fw", "focaltech_ts_fw*", &found, NULL);
++
++	if (phone != NULL && found > 0 && found <= 256 * 1024) {
++		printf("focaltech: the phone's own firmware, %llu bytes\n", found);
++		firmware = phone;
++		firmware_length = found;
++	}
++	if (firmware_length == 0) {
++		/* (the build's stand-in focaltech_fw.h, and none from the phone: started, the boot ROM would jump into empty PRAM) */
++		printf("focaltech: no firmware (none from the phone, focaltech_fw.h is empty): the chip is not started\n");
+ 		return false;
+ 	}
+ 
+@@ -980,8 +995,8 @@ focaltech_probe(bool verbose)
+ 		return false;
+ 	}
+ 
+-	printf("focaltech: downloading %u bytes of firmware to PRAM...\n", FOCALTECH_FW_LENGTH);
+-	if (!focaltech_write_pram(focaltech_fw, FOCALTECH_FW_LENGTH)) {
++	printf("focaltech: downloading %llu bytes of firmware to PRAM...\n", firmware_length);
++	if (!focaltech_write_pram(firmware, (uint32_t)firmware_length)) {
+ 		printf("focaltech: PRAM download failed\n");
+ 		return false;
+ 	}
+diff --git a/drivers/board/image.c b/drivers/board/image.c
+index ac6181cf..808f24c6 100644
+--- a/drivers/board/image.c
++++ b/drivers/board/image.c
+@@ -12,6 +12,8 @@
+  * or twice a session and its driver keeps it while the phone runs, so nothing gives it back.
+  */
+ #include <kern/kalloc.h>
++#include <pexpert/device_tree.h>
++#include <pexpert/pexpert.h>
+ #include <kern/locks.h>
+ #include <libkern/libkern.h>
+ #include <sys/errno.h>
+@@ -167,6 +169,57 @@ out:
+ 	return data;
+ }
+ 
++/*
++ * The phone's own firmware, read by the loader from the phone's partitions (its vendor, modem, bluetooth, dsp: fwread.c
++ * of arm64-opencore's loader) each time it starts the kernel, and left in the kernel's static memory as one pack that
++ * /chosen/memory-map names "FirmwarePack": "FWPK", the count, then entries of a 48-byte name, an offset and a size.
++ * A file a RAM disk's fw/ has comes from there first: the pack is what a disk lacks, not what overrides it.
++ */
++#define FIRMWARE_PACK_MAGIC     0x4b505746u
++struct firmware_pack_entry {
++	char name[48];
++	uint64_t offset, size;
++};
++
++static const uint8_t *
++firmware_pack_file(const char *name, uint64_t *size)
++{
++	DTEntry map;
++	const void *value;
++	unsigned int length;
++	const uint64_t *where;
++	const uint8_t *pack;
++	const uint32_t *head;
++
++	if (SecureDTLookupEntry(NULL, "/chosen/memory-map", &map) != kSuccess ||
++	    SecureDTGetProperty(map, "FirmwarePack", &value, &length) != kSuccess || length < 2 * sizeof(uint64_t)) {
++		return NULL;
++	}
++	where = value;
++	if (where[0] == 0 || where[1] < 4096) {
++		return NULL;
++	}
++	pack = (const uint8_t *)ml_static_ptovirt((vm_offset_t)where[0]);
++	head = (const uint32_t *)pack;
++	if (head[0] != FIRMWARE_PACK_MAGIC || 16 + (uint64_t)head[1] * sizeof(struct firmware_pack_entry) > where[1]) {
++		return NULL;
++	}
++	for (uint32_t i = 0; i < head[1]; i++) {
++		const struct firmware_pack_entry *e = (const struct firmware_pack_entry *)(pack + 16) + i;
++
++		size_t n = strlen(name);
++		bool prefix = n != 0 && name[n - 1] == '*';    /* "focaltech_ts_fw*": the first that begins so */
++
++		if (e->offset > where[1] || e->size > where[1] - e->offset ||
++		    (prefix ? strncasecmp(e->name, name, n - 1) : strncasecmp(e->name, name, sizeof(e->name))) != 0) {
++			continue;
++		}
++		*size = e->size;
++		return pack + e->offset;
++	}
++	return NULL;
++}
++
+ const uint8_t *
+ darwin_image_file(const char *dir, const char *name, uint64_t *size, int *disk_out)
+ {
+@@ -187,5 +240,16 @@ darwin_image_file(const char *dir, const char *name, uint64_t *size, int *disk_o
+ 			return data;
+ 		}
+ 	}
++	/* (the firmware's folders only, fw/ and a profile's fw-gpu/ and the like: the pack has nothing else) */
++	if (strncmp(dir[0] == '/' ? dir + 1 : dir, "fw", 2) == 0) {
++		const uint8_t *data = firmware_pack_file(name, size);
++
++		if (data != NULL) {
++			if (disk_out != NULL) {
++				*disk_out = -1;
++			}
++			return data;
++		}
++	}
+ 	return NULL;
+ }
+diff --git a/drivers/board/kernel.h b/drivers/board/kernel.h
+index e16bfa36..4e738206 100644
+--- a/drivers/board/kernel.h
++++ b/drivers/board/kernel.h
+@@ -10,6 +10,7 @@
+ #include <sys/types.h>
+ 
+ extern vm_offset_t ml_io_map(vm_offset_t phys_addr, vm_size_t size);
++extern vm_offset_t ml_static_ptovirt(vm_offset_t paddr);   /* (the kernel's static memory: what the loader left below topOfKernelData) */
+ extern vm_offset_t ml_io_map_wcomb(vm_offset_t phys_addr, vm_size_t size);
+ extern vm_offset_t ml_io_map_unmappable(vm_offset_t phys_addr, vm_size_t size, unsigned int flags);
+ extern void ml_io_unmap(vm_offset_t addr, vm_size_t sz);
+-- 
+2.39.5 (Apple Git-154)
+
+
+From 331049a6d00076b140e6f0e74a62793355a2138b Mon Sep 17 00:00:00 2001
+From: shimoku <egor68591@gmail.com>
+Date: Fri, 18 Dec 2026 01:53:38 +0200
+Subject: [PATCH 05/12] board: an .mdt with its hashes packed behind the
+ headers, as Linux takes it
+
+---
+ drivers/board/mdt.h | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/board/mdt.h b/drivers/board/mdt.h
+index 739d1a4e..f6511dc4 100644
+--- a/drivers/board/mdt.h
++++ b/drivers/board/mdt.h
+@@ -95,7 +95,12 @@ mdt_header_whole(const uint8_t *header, uint32_t count, uint64_t size, uint32_t
+ 		}
+ 	}
+ 	*hashes = seen == 1 ? found.file_size : 0;
+-	return seen == 1 && found.file_size != 0 && found.offset == MDT_ELF_HEADER + (uint64_t)MDT_SEGMENT * count &&
++	/*
++	 * The hashes right behind the headers in the .mdt, whatever offset the segment itself gives (a split image packs
++	 * them so: the POCO X5 Pro's audio DSP says 0x1000 in its own ELF, and its .mdt has them at the headers' end), as
++	 * Linux's qcom_mdt_read_metadata() takes them
++	 */
++	return seen == 1 && found.file_size != 0 &&
+ 	       MDT_ELF_HEADER + (uint64_t)MDT_SEGMENT * count + found.file_size == size;
+ }
+ 
+-- 
+2.39.5 (Apple Git-154)
+
+
+From 6a3f9ea330e5c1e90fcb992c16e345054aaa96db Mon Sep 17 00:00:00 2001
+From: shimoku <egor68591@gmail.com>
+Date: Fri, 18 Dec 2026 02:20:01 +0200
+Subject: [PATCH 06/12] arcturus: built on a Mac: Apple's ar, arm64e, a float's
+ sign constexpr for Apple's clang
+
+---
+ darwin/userland/arcturus.sh                        |  2 +-
+ graphics/arcturus/Makefile                         |  3 ++-
+ graphics/arcturus/include/arcturus-engine/a6xx.hpp |  4 +++-
+ graphics/arcturus/tools/mk-mesa.sh                 | 14 ++++++++++----
+ 4 files changed, 16 insertions(+), 7 deletions(-)
+
+diff --git a/darwin/userland/arcturus.sh b/darwin/userland/arcturus.sh
+index 9fe35472..0c1bbc50 100755
+--- a/darwin/userland/arcturus.sh
++++ b/darwin/userland/arcturus.sh
+@@ -23,5 +23,5 @@ $DYN -bundle -framework Foundation -framework IOKit -framework IOSurface -framew
+ 	-I"$M/include" -I"$M/runtime" -o "$OBJ/ArcturusEngine" "$M/runtime/ArcturusEngineCA.m" "$M/runtime/ca_paths.c" "$M/out/ios/libarcturus-engine.a" $MESA_LIBS -lc++
+ pac_strip "$OBJ/ArcturusEngine"
+ "$LDID" -S "$OBJ/ArcturusEngine"
+-if [ "$(uname -s)" = Darwin ]; then SIZE=$(stat -f %z "$OBJ/ArcturusEngine"); else SIZE=$(stat -c %s "$OBJ/ArcturusEngine"); fi
++SIZE=$(wc -c < "$OBJ/ArcturusEngine" | tr -d " ")    # (stat differs between a Mac's and GNU's, and either may come first)
+ echo "  ArcturusEngine: $(file -b "$OBJ/ArcturusEngine" | cut -c1-60), $SIZE bytes"
+diff --git a/graphics/arcturus/Makefile b/graphics/arcturus/Makefile
+index e0fbf164..ccf9965f 100644
+--- a/graphics/arcturus/Makefile
++++ b/graphics/arcturus/Makefile
+@@ -46,7 +46,8 @@ endif
+ # the SDK: DARWIN_SDK (as kernel/build.sh takes it), or as darwin lays it out: theos, or on macOS xnu-deps/theos-mac
+ SDK       ?= $(abspath $(firstword $(wildcard $(DARWIN_SDK) $(THEOS)/sdks/iPhoneOS16.5.sdk $(DARWIN_TREE)/xnu-deps/theos-mac/sdks/iPhoneOS16.5.sdk $(HOME)/theos/sdks/iPhoneOS16.5.sdk)))
+ ifeq ($(shell uname),Darwin)
+-IOS_CXX   ?= xcrun clang++ -arch arm64 -isysroot $(SDK) -miphoneos-version-min=16.0
++# (IOS_ARCH as on Linux: arm64e for iOS 26 and 27, whose processes load nothing else)
++IOS_CXX   ?= xcrun clang++ -arch $(IOS_ARCH) -isysroot $(SDK) -miphoneos-version-min=16.0
+ IOS_AR    ?= ar rcs
+ # (render_test's darwin_bench_mark is a weak import a sampler may give: Apple's linker wants it named as left undefined,
+ # where Linux's takes a weak symbol that is not there as it is)
+diff --git a/graphics/arcturus/include/arcturus-engine/a6xx.hpp b/graphics/arcturus/include/arcturus-engine/a6xx.hpp
+index 66245078..3449b463 100644
+--- a/graphics/arcturus/include/arcturus-engine/a6xx.hpp
++++ b/graphics/arcturus/include/arcturus-engine/a6xx.hpp
+@@ -3989,7 +3989,9 @@ constexpr uint32_t regVfdDestCntlInstr(uint32_t i) { return REG_A6XX_VFD_DEST_CN
+ // by 2^23 (exact: a float has 24 significant bits). A finite value round-trips exactly (tests/a6xx_test.cpp holds it
+ // to memcpy); NaN gives the quiet NaN, an infinity 0x7f800000 with its sign.
+ constexpr uint32_t fui(float f) {
+-    uint32_t sign = __builtin_signbit(f) ? 0x80000000u : 0u;
++    // (the sign through __builtin_bit_cast, which clang evaluates in a constant expression; Apple's clang does not take
++    // __builtin_signbit there)
++    uint32_t sign = __builtin_bit_cast(uint32_t, f) & 0x80000000u;
+     if (f != f) {
+         return 0x7fc00000u;
+     }
+diff --git a/graphics/arcturus/tools/mk-mesa.sh b/graphics/arcturus/tools/mk-mesa.sh
+index 9b5cc580..2e6fb11c 100755
+--- a/graphics/arcturus/tools/mk-mesa.sh
++++ b/graphics/arcturus/tools/mk-mesa.sh
+@@ -16,7 +16,7 @@
+ # archive.mesa3d.org; either way it is checked against the hash below. The sources are unpacked and patched
+ # again whenever a patch changes; the front end is copied in at every run, so an edit of tools/mesa/air is
+ # always in the next build. Needs meson, ninja, bison, flex, python3 with venv (Mako and PyYAML go into a
+-# private environment), llvm-ar.
++# private environment), llvm-ar (on a Mac, Apple's ar when there is no llvm-ar).
+ set -euo pipefail
+ VERSION=25.0.7
+ SHA256=592272df3cf01e85e7db300c449df5061092574d099da275d19e97ef0510f8a6
+@@ -65,14 +65,20 @@ if [ ! -x venv/bin/python3 ]; then
+ 	venv/bin/pip -q install mako pyyaml packaging
+ fi
+ export PATH=$B/venv/bin:$PATH
++# the archiver: LLVM's; on a Mac Apple's own (the Command Line Tools have no llvm-ar), whose archives Apple's ld reads
++if [ "$(uname -s)" = Darwin ] && ! command -v llvm-ar > /dev/null; then
++	AR=$(xcrun --find ar) RANLIB=$(xcrun --find ranlib) STRIP=$(xcrun --find strip)
++else
++	AR=llvm-ar RANLIB=llvm-ranlib STRIP=llvm-strip
++fi
+ cat > cross-$IOS_ARCH.ini <<INI
+ [binaries]
+ c = ['$CC', '-arch', '$IOS_ARCH', '-isysroot', '$SDK', '-D_DARWIN_C_SOURCE']
+ cpp = ['$CC++', '-arch', '$IOS_ARCH', '-isysroot', '$SDK', '-D_DARWIN_C_SOURCE', '-fuse-cxa-atexit']
+ objc = ['$CC', '-arch', '$IOS_ARCH', '-isysroot', '$SDK', '-D_DARWIN_C_SOURCE']
+-ar = 'llvm-ar'
+-ranlib = 'llvm-ranlib'
+-strip = 'llvm-strip'
++ar = '$AR'
++ranlib = '$RANLIB'
++strip = '$STRIP'
+ pkg-config = 'false'
+ 
+ [host_machine]
+-- 
+2.39.5 (Apple Git-154)
+
+
+From ff6fe566c09dae1abd06569a73ca63abbe75febe Mon Sep 17 00:00:00 2001
+From: shimoku <egor68591@gmail.com>
+Date: Fri, 18 Dec 2026 02:20:01 +0200
+Subject: [PATCH 07/12] adsp: battmgr says why a round got no answer
+
+---
+ drivers/board/adsp.c | 31 ++++++++++++++++++++++++++++++-
+ 1 file changed, 30 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/board/adsp.c b/drivers/board/adsp.c
+index f456603e..4c09de56 100644
+--- a/drivers/board/adsp.c
++++ b/drivers/board/adsp.c
+@@ -2725,6 +2725,9 @@ static struct {
+ 	uint32_t opcode, property, value, result, length;
+ 	bool wanted;
+ 	volatile bool runs;
++	int last_send;                          /* the last request's: glink_send()'s error, 0 when it went */
++	uint32_t last_result, others;           /* its answer's result; answers of another question in its wait */
++	char last_why;                          /* s: not sent; t: no answer in its second; r: answered with an error */
+ } battmgr;
+ 
+ static void
+@@ -2761,16 +2764,22 @@ battmgr_get(uint32_t opcode, uint32_t property, uint32_t *value)
+ 	struct battmgr_message q = { BATTMGR_OWNER, BATTMGR_REQUEST, opcode, { 0, property, 0 } };
+ 	uint32_t before = os_atomic_load(&battmgr.answers, acquire);
+ 
+-	if (glink_send(&glink.channel[CHANNEL_PMIC], &q, sizeof(q)) != 0) {
++	battmgr.last_send = glink_send(&glink.channel[CHANNEL_PMIC], &q, sizeof(q));
++	if (battmgr.last_send != 0) {
++		battmgr.last_why = 's';
+ 		return false;
+ 	}
++	battmgr.last_why = 't';
+ 	for (unsigned ms = 0; ms < 1000; ms++) {
+ 		if (os_atomic_load(&battmgr.answers, acquire) != before) {
+ 			if (battmgr.opcode != opcode || battmgr.property != property || battmgr.length < sizeof(struct battmgr_message)) {
+ 				before = battmgr.answers;       /* (somebody else's answer: wait on) */
++				battmgr.others++;
+ 				continue;
+ 			}
+ 			if (battmgr.result != 0) {
++				battmgr.last_why = 'r';
++				battmgr.last_result = battmgr.result;
+ 				return false;
+ 			}
+ 			*value = battmgr.value;
+@@ -2875,6 +2884,26 @@ battmgr_thread(__unused void *parameter, __unused wait_result_t result)
+ 			    "(hundredths of a degree), charge %u uAh, USB online %u (type %u, %u uV, %u uA)\n",
+ 			    good ? "the DSP says:" : "NO ANSWER to all of", capacity, status, present, (int)volt, (int)curr, (int)temp,
+ 			    charge, usb, usb_type, usb_volt, usb_curr);
++			if (!good) {
++				/* (why: what the link was like at the last question, for the log) */
++				struct glink_channel *pmic = &glink.channel[CHANNEL_PMIC];
++				unsigned there = 0, in_use = 0;
++				uint32_t room;
++
++				lck_mtx_lock(&glink_lock);
++				for (unsigned n = 0; n < sizeof(pmic->their_intents) / sizeof(pmic->their_intents[0]); n++) {
++					there += pmic->their_intents[n].there;
++					in_use += pmic->their_intents[n].there && pmic->their_intents[n].in_use;
++				}
++				room = glink.up ? glink_room() : 0;
++				lck_mtx_unlock(&glink_lock);
++				tell("adsp: battmgr: why: %s (send %d, result %u); answers %u, notices %u, others %u; link up %d broken %d "
++				    "given up %d, channel open %d, its intents %u (%u in use), request answered %d granted %d, room %u\n",
++				    battmgr.last_why == 's' ? "not sent" : battmgr.last_why == 'r' ? "answered with an error" :
++				    "no answer in a second", battmgr.last_send, battmgr.last_result, battmgr.answers, battmgr.notices,
++				    battmgr.others, glink.up, glink.broken, glink.given_up, pmic->open, there, in_use,
++				    pmic->request_answered, pmic->request_granted, room);
++			}
+ 			if (round % 30 == 0 && good) {
+ 				tell("adsp: battmgr: full charge %u uAh, as designed %u uAh, %u cycles\n", full, design, cycles);
+ 			}
+-- 
+2.39.5 (Apple Git-154)
+
+
+From c20743ab1c0813082e4262289a4cb2b1c4040b5e Mon Sep 17 00:00:00 2001
+From: shimoku <egor68591@gmail.com>
+Date: Fri, 18 Dec 2026 12:01:39 +0200
+Subject: [PATCH 08/12] board: Wi-Fi takes the unit's address from the loader;
+ a DSP that gave up no longer shows a charger; its crash said aloud
+
+---
+ drivers/board/adsp.c    |  9 +++++----
+ drivers/board/battery.c | 39 +++++++++++++++++++++++++++++++++++++++
+ drivers/board/wifi.c    | 22 +++++++++++++++++++++-
+ include/board/input.h   |  1 +
+ 4 files changed, 66 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/board/adsp.c b/drivers/board/adsp.c
+index 4c09de56..9dd40dea 100644
+--- a/drivers/board/adsp.c
++++ b/drivers/board/adsp.c
+@@ -429,16 +429,16 @@ show_crash_reason(void)
+ 	uint32_t size = 0, at = smem_item(ITEM_CRASH_REASON, &size);
+ 
+ 	if (at == 0 || size == 0) {
+-		printf("adsp: %u: item %u, the DSP's last words: not there\n", step, ITEM_CRASH_REASON);
++		tell("adsp: %u: item %u, the DSP's last words: not there\n", step, ITEM_CRASH_REASON);
+ 		return;
+ 	}
+ 	bzero(text, sizeof(text));
+ 	smem_peek(at, text, size < sizeof(text) - 1 ? size : sizeof(text) - 1);
+ 	printable(text, sizeof(text), text, sizeof(text));
+ 	if (text[0] == 0) {
+-		printf("adsp: %u: item %u, the DSP's last words (%u bytes): none\n", step, ITEM_CRASH_REASON, size);
++		tell("adsp: %u: item %u, the DSP's last words (%u bytes): none\n", step, ITEM_CRASH_REASON, size);
+ 	} else {
+-		printf("adsp: %u: THE AUDIO DSP'S LAST WORDS (item %u, %u bytes): \"%s\"\n", step, ITEM_CRASH_REASON, size, text);
++		tell("adsp: %u: THE AUDIO DSP'S LAST WORDS (item %u, %u bytes): \"%s\"\n", step, ITEM_CRASH_REASON, size, text);
+ 	}
+ }
+ 
+@@ -3000,8 +3000,9 @@ link_thread(__unused void *parameter, __unused wait_result_t result)
+ 				lck_mtx_lock(&glink_lock);
+ 				glink.given_up = true;
+ 				lck_mtx_unlock(&glink_lock);
+-				printf("adsp: link: THE AUDIO DSP SAYS IT HAS GIVEN UP (\"slave-kernel\" = %#x)\n", dsp_state(&words));
++				tell("adsp: link: THE AUDIO DSP SAYS IT HAS GIVEN UP (\"slave-kernel\" = %#x)\n", dsp_state(&words));
+ 				show_crash_reason();
++				darwin_battery_source_lost("the audio DSP has given up");
+ 			}
+ 		}
+ 		for (;;) {
+diff --git a/drivers/board/battery.c b/drivers/board/battery.c
+index 61c27e05..b46374be 100644
+--- a/drivers/board/battery.c
++++ b/drivers/board/battery.c
+@@ -443,6 +443,45 @@ darwin_battery_report(const struct darwin_battery_state *b)
+ 	(void)battery_quiet();          /* (that it speaks again, if it had gone quiet) */
+ }
+ 
++/*
++ * The audio DSP's battery manager is gone for good in this run (the DSP has said it gave up: adsp.c). Its last report
++ * said what the port and the battery were then -- a charger on, charging -- and with no other source (the loader's
++ * cache is not valid where the firmware has no charger protocols) iOS went on showing that: the bolt with the cable
++ * out. From here the charge stays at its last figure, and nothing is said to be on the port or going into the battery:
++ * not known is shown as not there, not as the last thing heard.
++ */
++void
++darwin_battery_source_lost(const char *why)
++{
++	struct darwin_battery_state told;
++
++	lck_mtx_lock(&battery_report_lock);
++	if (!battery_source_dsp) {
++		lck_mtx_unlock(&battery_report_lock);
++		return;
++	}
++	memset(&told, 0, sizeof(told));
++	told.size = sizeof(told);
++	told.percent_hundredths = battery_soc_percent * 100;
++	told.voltage_uv = battery_voltage_mv * 1000;
++	told.temperature_hundredths = battery_temperature_c > -273 ? battery_temperature_c * 100 : 2500;
++	told.present = battery_present;
++	told.external = 0;
++	told.status = 3;                        /* POWER_SUPPLY_STATUS_NOT_CHARGING */
++	told.full_uah = battery_full_uah;
++	told.design_uah = battery_design_uah;
++	told.cycles = battery_cycles;
++	battery_charger_present = 0;
++	battery_charging = 0;
++	battery_current_ma = 0;
++	battery_charger_action = 3;
++	battery_time_tell(&told);
++	DarwinBatteryReport(&told, sizeof(told));
++	lck_mtx_unlock(&battery_report_lock);
++	printf("battery: %s: its last charge (%d%%) is kept, the port and the charging are no longer said to be as it last said\n",
++	    why, battery_soc_percent);
++}
++
+ static void
+ battery_thread(__unused void *parameter, __unused wait_result_t result)
+ {
+diff --git a/drivers/board/wifi.c b/drivers/board/wifi.c
+index 0b982256..97b82c50 100644
+--- a/drivers/board/wifi.c
++++ b/drivers/board/wifi.c
+@@ -155,6 +155,7 @@
+  * drivers/firmware/qcom_scm{,-smc}.c, drivers/spmi/spmi-pmic-arb.c,
+  * drivers/regulator/qcom_spmi-regulator.c, drivers/pinctrl/qcom/pinctrl-msm.c.
+  */
++#include <pexpert/device_tree.h>     /* /chosen: the unit's Wi-Fi address, from the loader */
+ #include <kern/clock.h>
+ #include <kern/kalloc.h>
+ #include <kern/locks.h>
+@@ -3806,7 +3807,26 @@ darwin_wifi_radio_address(uint8_t *address)
+ 	bool good;
+ 
+ 	if (!PE_parse_boot_arg_str("wifi_mac", text, sizeof(text)) || text[0] == 0) {
+-		printf("wifi: %u: the driver asks for the radio's address: none was given (wifi_mac)\n", step);
++		/*
++		 * (none given: this unit's own, which the loader puts into /chosen as iBoot does -- mac-address-wifi0,
++		 * unicast and locally administered, from the seed of identity= or a new one each start -- the address
++		 * MobileGestalt already reads, so the radio and Darwin's Wi-Fi side say the same)
++		 */
++		DTEntry chosen;
++		const void *value;
++		unsigned int value_size = 0;
++
++		if (SecureDTLookupEntry(NULL, "/chosen", &chosen) == kSuccess &&
++		    SecureDTGetProperty(chosen, "mac-address-wifi0", &value, &value_size) == kSuccess && value_size == 6) {
++			memcpy(bytes, value, 6);
++			if (!(bytes[0] & 1) && (bytes[0] | bytes[1] | bytes[2] | bytes[3] | bytes[4] | bytes[5]) != 0) {
++				memcpy(address, bytes, sizeof(bytes));
++				printf("wifi: %u: the driver asks for the radio's address: this unit's, from the loader (mac-address-wifi0)\n",
++				    step);
++				return true;
++			}
++		}
++		printf("wifi: %u: the driver asks for the radio's address: none was given (wifi_mac), none in /chosen\n", step);
+ 		return false;
+ 	}
+ 	good = true;
+diff --git a/include/board/input.h b/include/board/input.h
+index 66895df9..17612e87 100644
+--- a/include/board/input.h
++++ b/include/board/input.h
+@@ -107,6 +107,7 @@ struct darwin_battery_state {
+ 	int32_t minutes_to_empty, minutes_to_full;
+ };
+ void darwin_battery_report(const struct darwin_battery_state *state);
++void darwin_battery_source_lost(const char *why); /* the DSP that reported has stopped: its last word is not shown as now */
+ void darwin_net_init(void);            /* en0, if there is something to carry its frames: sys/board/net.h */
+ void darwin_cpufreq_init(void);        /* boot-arg cpufreq=1: the phone's processor at full speed */
+ void darwin_ddr_init(bool with_cpufreq); /* boot-arg ddr=: the memory's bandwidth, asked of RPMh (bsd/dev/board/ddr.c) */
+-- 
+2.39.5 (Apple Git-154)
+
+
+From c157f2880d50c32e41926c6220de54e15c7473ec Mon Sep 17 00:00:00 2001
+From: shimoku <egor68591@gmail.com>
+Date: Fri, 18 Dec 2026 12:29:56 +0200
+Subject: [PATCH 09/12] lx: llvm-nm and llvm-size through xcrun on a Mac;
+ backlight: an incomplete DCS profile darkens the picture instead
+
+---
+ drivers/board/backlight.c | 15 +++++++++++----
+ kernel/lx/build.sh        |  9 ++++++---
+ 2 files changed, 17 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/board/backlight.c b/drivers/board/backlight.c
+index dc1da896..322b065e 100644
+--- a/drivers/board/backlight.c
++++ b/drivers/board/backlight.c
+@@ -56,7 +56,9 @@
+  * qcom,mdss-dsi-bl-min-level / -max-level, qcom,mdss-dsi-bl-inverted-dbv (MSB first), the panel's mode --
+  * and in its SoC's file the DSI controller (mdss_dsi0 "dsi_ctrl") and the display clock controller's
+  * offsets (Linux dispcc-*.c). `tools/boards.py new --dts` reads most of it from the device tree. Until
+- * then the boot-args above do the same, and a board not described at all gets backend soft.
++ * then the boot-args above do the same (the loader adds them from the phone's own device tree: the panel in use's
++ * qcom,mdss-dsi-bl-* and the first DSI controller), and a board not described at all, or one whose SoC's display
++ * clocks are not, gets backend soft.
+  */
+ #include <kern/clock.h>
+ #include <kern/locks.h>
+@@ -173,9 +175,14 @@ bl_choose(void)
+ 	if (profile.backend == BL_DCS && (profile.dsi == 0 || profile.dispcc == 0 || profile.gcc == 0 ||
+ 	    profile.raw_min == 0 || profile.raw_max <= profile.raw_min || (profile.bytes != 1 && profile.bytes != 2) ||
+ 	    (profile.bytes == 1 && profile.raw_max > 0xff))) {
+-		say("backlight: %s: no complete DCS profile (DSI %#x, %u to %u, %u bytes): nothing done\n", profile.board,
+-		    profile.dsi, profile.raw_min, profile.raw_max, profile.bytes);
+-		profile.backend = BL_NONE;
++		/*
++		 * Not the panel itself, then, but the picture: darkened on its way to the panel (backend soft), which any
++		 * phone can do. Where this SoC's display clocks are not described, or the panel's numbers are not known.
++		 */
++		say("backlight: %s: no complete DCS profile (DSI %#x, display clocks %#x, %u to %u, %u bytes): the picture is "
++		    "darkened instead (backend soft)\n", profile.board, profile.dsi, profile.dispcc, profile.raw_min, profile.raw_max,
++		    profile.bytes);
++		profile.backend = mode == 2 ? BL_SOFT : BL_NONE;
+ 	}
+ 	chosen = true;                  /* (last: whoever finds it set finds the profile filled) */
+ 	lck_mtx_unlock(&bl_choose_lock);
+diff --git a/kernel/lx/build.sh b/kernel/lx/build.sh
+index eb7cc152..853e7b69 100755
+--- a/kernel/lx/build.sh
++++ b/kernel/lx/build.sh
+@@ -162,7 +162,10 @@ OBJECTS=$(for f in $DRIVER; do echo obj/ath11k_$f.o; done; for f in "$W"/src/*.c
+ KERNEL="memcmp memcpy memmove memset strcmp strncmp strlen strchr strrchr strlcpy strlcat bzero
+ 	snprintf vsnprintf __stack_chk_fail __stack_chk_guard"
+ $LD -r -arch arm64 $OBJECTS -o out/all.o 2> out/ld.err || { cat out/ld.err; exit 1; }
+-llvm-nm -u --format=just-symbols out/all.o | sed 's/^_//' | sort > out/undefined.txt
++# (llvm's tools by their own names; on a Mac without them in PATH, the Command Line Tools' through xcrun)
++NM=$(command -v llvm-nm || xcrun -f llvm-nm 2> /dev/null) || { echo "lx/build.sh: no llvm-nm" >&2; exit 1; }
++SIZE=$(command -v llvm-size || xcrun -f llvm-size 2> /dev/null) || { echo "lx/build.sh: no llvm-size" >&2; exit 1; }
++"$NM" -u --format=just-symbols out/all.o | sed 's/^_//' | sort > out/undefined.txt
+ : > out/stubs.txt
+ : > out/stubs.s
+ missing=
+@@ -184,6 +187,6 @@ printf '_lx_prepare\n_lx_start\n_lx_stop\n_lx_transmit\n' > out/exported.txt
+ $LD -r -arch arm64 -exported_symbols_list out/exported.txt out/all.o out/stubs.o -o out/ath11k.o 2> out/ld.err ||
+ 	{ cat out/ld.err; exit 1; }
+ rm -f out/all.o
+-echo "lx/build.sh: out/ath11k.o: $(llvm-size out/ath11k.o | awk 'NR == 2 { print $1 + $2 }') bytes of code and data from" \
++echo "lx/build.sh: out/ath11k.o: $("$SIZE" out/ath11k.o | awk 'NR == 2 { print $1 + $2 }') bytes of code and data from" \
+ 	"$(echo $DRIVER | wc -w) of the driver's files; $(wc -l < out/stubs.txt) functions of the others are stubs (out/stubs.txt);" \
+-	"asks the kernel for $(llvm-nm -u --format=just-symbols out/ath11k.o | grep -vc 'section\$') names"
++	"asks the kernel for $("$NM" -u --format=just-symbols out/ath11k.o | grep -vc 'section\$') names"
+-- 
+2.39.5 (Apple Git-154)
+
+
+From d65e84864387cfdd7eba6e132d6b74644c2f7b01 Mon Sep 17 00:00:00 2001
+From: shimoku <egor68591@gmail.com>
+Date: Fri, 18 Dec 2026 12:34:59 +0200
+Subject: [PATCH 10/12] image: CoreImage's and NanoUniverse's shaders with
+ METAL=1, without which the icons' and the astronomy poster's processes end
+ and start for ever
+
+---
+ darwin/tools/mkimage26.py | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/darwin/tools/mkimage26.py b/darwin/tools/mkimage26.py
+index c7e2c18a..2b07a00e 100644
+--- a/darwin/tools/mkimage26.py
++++ b/darwin/tools/mkimage26.py
+@@ -118,9 +118,18 @@ LOCTABLE_KEEP = ('en', 'Base', 'English', 'en_US', 'en_GB')
+ # com.apple.MetalPerformanceShaders.MPSImage", Darwin 27 under QEMU). 56 MB before compression, with RenderBox's.
+ # RenderBox (SwiftUI's renderer, in SpringBoard and iconservicesagent among others) draws with Metal as well and
+ # aborts without its own shaders (Darwin 27 under QEMU, once MPS had its libraries).
++# CoreImage draws the icons (iconservicesagent: "Failed to load 'ci_stdlib' Metal library", then signal 11) and
++# NanoUniverse the astronomy poster (AegirPoster: a pipeline with no vertex function, then signal 6). On a POCO X5 Pro
++# both ended and were started again for as long as the phone ran, 32 and 49 times in 12 minutes. 21 MB; the *_bin ones
++# are an Apple GPU's machine code and stay out.
+ MPS = 'System/Library/Frameworks/MetalPerformanceShaders.framework/Frameworks/'
+ METAL_FILES = tuple(MPS + f'{name}.framework/default.metallib' for name in ('MPSCore', 'MPSImage', 'MPSFunctions')) + \
+-    tuple(f'System/Library/PrivateFrameworks/RenderBox.framework/{name}.metallib' for name in ('default', 'archive'))
++    tuple(f'System/Library/PrivateFrameworks/RenderBox.framework/{name}.metallib' for name in ('default', 'archive')) + \
++    tuple(f'System/Library/Frameworks/CoreImage.framework/{name}.metallib' for name in (
++        'default', 'ci_stdlib', 'ci_stdlib_h', 'ci_stdlib_stitchable', 'ci_stdlib_stitchable_h', 'ci_filters',
++        'ci_filters_stitchable', 'ci_raw', 'ci_raw_stitchable', 'ci_ubershader', 'ci_uberwrapper')) + \
++    tuple(f'System/Library/PrivateFrameworks/NanoUniverse.framework/{name}.metallib' for name in (
++        'default', 'NUNICalliopeShadersCompanion'))
+ # --metal: the Metal libraries that stay out all the same, 0.26 GB of machine learning's and the GPU tools' that
+ # nothing on the screen draws with (GESS's MLX, Espresso, MPS's graph and neural network kernels, the GPU trace
+ # replayer)
+-- 
+2.39.5 (Apple Git-154)
+
+
+From ae48a6aa6e62ec8921b5762e5002ab20f44fd52c Mon Sep 17 00:00:00 2001
+From: shimoku <egor68591@gmail.com>
+Date: Fri, 18 Dec 2026 13:02:05 +0200
+Subject: [PATCH 11/12] wifi: the radio's calibration by the board id it
+ reports, from the phone's own partitions; the probe requests say our rates
+ and 802.11n
+
+---
+ drivers/board/image.c    |  52 +++++++++++++++++
+ drivers/board/wifi.c     |  73 ++++++++++++++++++++----
+ drivers/board/wlfw.c     |  20 ++++---
+ include/board/input.h    |   2 +
+ kernel/lx/src/lx_80211.c | 119 ++++++++++++++++++++++++++++++---------
+ 5 files changed, 220 insertions(+), 46 deletions(-)
+
+diff --git a/drivers/board/image.c b/drivers/board/image.c
+index 808f24c6..a092a8a8 100644
+--- a/drivers/board/image.c
++++ b/drivers/board/image.c
+@@ -220,6 +220,58 @@ firmware_pack_file(const char *name, uint64_t *size)
+ 	return NULL;
+ }
+ 
++/*
++ * The only file of the loader's pack whose name begins and ends so, or NULL: where there are none, and where there are
++ * several with different contents, since which of them is this phone's is then not for a name to say. `count` is how many.
++ */
++const uint8_t *
++darwin_firmware_pack_only(const char *begins, const char *ends, const char **name, uint64_t *size, unsigned *count)
++{
++	DTEntry map;
++	const void *value;
++	unsigned int length;
++	const uint64_t *where;
++	const uint8_t *pack, *found = NULL;
++	const uint32_t *head;
++	uint64_t found_size = 0;
++
++	*count = 0;
++	if (SecureDTLookupEntry(NULL, "/chosen/memory-map", &map) != kSuccess ||
++	    SecureDTGetProperty(map, "FirmwarePack", &value, &length) != kSuccess || length < 2 * sizeof(uint64_t)) {
++		return NULL;
++	}
++	where = value;
++	if (where[0] == 0 || where[1] < 4096) {
++		return NULL;
++	}
++	pack = (const uint8_t *)ml_static_ptovirt((vm_offset_t)where[0]);
++	head = (const uint32_t *)pack;
++	if (head[0] != FIRMWARE_PACK_MAGIC || 16 + (uint64_t)head[1] * sizeof(struct firmware_pack_entry) > where[1]) {
++		return NULL;
++	}
++	for (uint32_t i = 0; i < head[1]; i++) {
++		const struct firmware_pack_entry *e = (const struct firmware_pack_entry *)(pack + 16) + i;
++		size_t n = strnlen(e->name, sizeof(e->name)), b = strlen(begins), t = strlen(ends);
++
++		if (n == sizeof(e->name) || n < b + t || strncasecmp(e->name, begins, b) != 0 ||
++		    strncasecmp(e->name + n - t, ends, t) != 0 || e->offset > where[1] || e->size > where[1] - e->offset) {
++			continue;
++		}
++		if (found != NULL && e->size == found_size && memcmp(found, pack + e->offset, (size_t)e->size) == 0) {
++			continue;                       /* (the same file under a second name) */
++		}
++		(*count)++;
++		found = pack + e->offset;
++		found_size = e->size;
++		*name = e->name;
++	}
++	if (*count != 1) {
++		return NULL;
++	}
++	*size = found_size;
++	return found;
++}
++
+ const uint8_t *
+ darwin_image_file(const char *dir, const char *name, uint64_t *size, int *disk_out)
+ {
+diff --git a/drivers/board/wifi.c b/drivers/board/wifi.c
+index 97b82c50..185b725a 100644
+--- a/drivers/board/wifi.c
++++ b/drivers/board/wifi.c
+@@ -3771,22 +3771,75 @@ darwin_wifi_dsp_is_up(void)
+ }
+ 
+ /*
+- * ath11k asks for files by the names Linux's firmware tree has ("ath11k/WCN6750/hw1.0/board.bin");
+- * fw-wifi/ has what the phone's Android loads, under the names the board's wifi { } gives
+- * (board-data, regdb). The others it asks for first and can do without (a container of several
+- * boards' data, a table of the firmware's features) are not there.
++ * The radio's calibration and its regulatory database, for any phone. The names board.dts gives come first. Without them,
++ * or where no such file is: the board's data under the names Qualcomm's own driver looks for, made from the board id the
++ * radio itself reports (0xff: it has none); then the only bd_*.elf (Xiaomi's way of naming them) the loader found in the
++ * phone's partitions. Of several none is taken: calibration that is another board's is worse than no Wi-Fi.
++ */
++extern const uint8_t *darwin_image_file(const char *dir, const char *name, uint64_t *size, int *disk_out);
++extern const uint8_t *darwin_firmware_pack_only(const char *begins, const char *ends, const char **name, uint64_t *size,
++    unsigned *count);
++
++static uint32_t radio_board_id = 0xff;
++
++void
++darwin_wifi_board_id(uint32_t id)
++{
++	radio_board_id = id;
++}
++
++const uint8_t *
++darwin_wifi_calibration(bool regulatory, const char **name, uint64_t *size)
++{
++	static char made[2][4][24];
++	char (*names)[24] = made[regulatory];
++	const char *given = regulatory ? darwin_board()->wifi.regdb : darwin_board()->wifi.board_data;
++	const uint8_t *data;
++	unsigned count = 0, several = 0;
++
++	if (given != NULL && given[0] != 0 && (data = darwin_image_file("fw", given, size, NULL)) != NULL) {
++		*name = given;
++		return data;
++	}
++	if (regulatory) {
++		strlcpy(names[0], "regdb.bin", sizeof(names[0]));
++		count = 1;
++	} else {
++		if (radio_board_id != 0xff) {
++			snprintf(names[0], sizeof(names[0]), radio_board_id < 0xff ? "bdwlan.e%02x" : "bdwlan.e%04x", radio_board_id);
++			snprintf(names[1], sizeof(names[1]), radio_board_id < 0xff ? "bdwlan.b%02x" : "bdwlan.b%04x", radio_board_id);
++			count = 2;
++		}
++		strlcpy(names[count++], "bdwlan.elf", sizeof(names[0]));
++		strlcpy(names[count++], "bdwlan.bin", sizeof(names[0]));
++	}
++	for (unsigned i = 0; i < count; i++) {
++		if ((data = darwin_image_file("fw", names[i], size, NULL)) != NULL) {
++			*name = names[i];
++			return data;
++		}
++	}
++	data = darwin_firmware_pack_only(regulatory ? "regdb" : "bd_", regulatory ? ".bin" : ".elf", name, size, &several);
++	if (data == NULL) {
++		darwin_wifi_tell("wifi: %u: NO %s FOR THIS PHONE: board.dts names \"%s\", the radio's board id is %#x, and the phone's "
++		    "partitions have %u files it could be: name the right one in board.dts\n", step, regulatory ? "REGULATORY DATABASE" :
++		    "BOARD DATA", given != NULL ? given : "", radio_board_id, several);
++	}
++	return data;
++}
++
++/*
++ * ath11k asks for files by the names Linux's firmware tree has ("ath11k/WCN6750/hw1.0/board.bin"). The others it asks
++ * for first and can do without (a container of several boards' data, a table of the firmware's features) are not there.
+  */
+ const uint8_t *
+ darwin_wifi_driver_file(const char *name, uint64_t *size)
+ {
+-	const char *const files[][2] = { { "board.bin", darwin_board()->wifi.board_data }, { "regdb.bin", darwin_board()->wifi.regdb } };
+-	const char *last = strrchr(name, '/');
++	const char *last = strrchr(name, '/'), *found;
+ 
+ 	last = last == NULL ? name : last + 1;
+-	for (unsigned i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+-		if (strcmp(last, files[i][0]) == 0) {
+-			return image_file(files[i][1], size);
+-		}
++	if (strcmp(last, "board.bin") == 0 || strcmp(last, "regdb.bin") == 0) {
++		return darwin_wifi_calibration(last[0] == 'r', &found, size);
+ 	}
+ 	return NULL;
+ }
+diff --git a/drivers/board/wlfw.c b/drivers/board/wlfw.c
+index 5573f5d9..cd4f3e98 100644
+--- a/drivers/board/wlfw.c
++++ b/drivers/board/wlfw.c
+@@ -266,19 +266,23 @@ ask(const char *what, int message, size_t largest, const struct qmi_elem_info *r
+  * (down to "what is left" as the total, and one structure reused for every piece).
+  */
+ static bool
+-send_file(const char *what, const char *name, uint8_t type, uint32_t board_id)
++send_file(const char *what, bool regulatory, uint32_t board_id)
+ {
+ 	static struct qmi_wlanfw_bdf_download_req_msg_v01 request;
+ 	struct qmi_wlanfw_bdf_download_resp_msg_v01 reply;
+ 	uint64_t size = 0, began = now_ms();
+-	const uint8_t *data = darwin_wifi_file(name, &size);
++	const char *name = "(none)";
++	const uint8_t *data = darwin_wifi_calibration(regulatory, &name, &size);
++	uint8_t type;
+ 	uint32_t left, pieces = 0;
+ 
+ 	if (data == NULL || size < 4 || size > 256 * 1024) {      /* (its first four bytes are said below) */
+-		say("wifi: %u: %s: fw/%s is not in the small image (or is no such file: %llu bytes): not sent\n", wlfw.step, what, name,
+-		    size);
++		say("wifi: %u: %s: fw/%s is neither in the small image nor in the phone's partitions (or is no such file: %llu "
++		    "bytes): not sent\n", wlfw.step, what, name, size);
+ 		return false;
+ 	}
++	type = regulatory ? ATH11K_QMI_BDF_TYPE_REGDB : memcmp(data, "\177ELF", 4) == 0 ? ATH11K_QMI_BDF_TYPE_ELF :
++	    ATH11K_QMI_BDF_TYPE_BIN;
+ 	say("wifi: %u: %s: fw/%s, %llu bytes, beginning %02x %02x %02x %02x; as type %u for board id %#x\n", wlfw.step, what, name,
+ 	    size, data[0], data[1], data[2], data[3], type, board_id);
+ 	bzero(&request, sizeof(request));
+@@ -571,11 +575,11 @@ darwin_wlfw_exchange(uint32_t step)
+ 
+ 	/*
+ 	 * ath11k_qmi_event_load_bdf(): the regulatory database, whose fate qmi.c does not look at, then
+-	 * the board's data. ath11k would look in "board-2.bin" for an entry named after the ids above
+-	 * and fall back to "board.bin"; here it is the file this phone's Android sends.
++	 * the board's data: this phone's own files (darwin_wifi_calibration(), board/wifi.c).
+ 	 */
+-	send_file("the regulatory database", darwin_board()->wifi.regdb, ATH11K_QMI_BDF_TYPE_REGDB, board_id);
+-	board = send_file("the board's data", darwin_board()->wifi.board_data, ATH11K_QMI_BDF_TYPE_ELF, board_id);
++	darwin_wifi_board_id(board_id);
++	send_file("the regulatory database", true, board_id);
++	board = send_file("the board's data", false, board_id);
+ 	if (!board) {
+ 		goto out;
+ 	}
+diff --git a/include/board/input.h b/include/board/input.h
+index 17612e87..f0cc5cdc 100644
+--- a/include/board/input.h
++++ b/include/board/input.h
+@@ -126,6 +126,8 @@ int darwin_wifi_say(const char *format, ...) __printflike(1, 2);      /* a line
+ int darwin_wifi_tell(const char *format, ...) __printflike(1, 2);     /* ... one that is said even with wifi=1 */
+ uint32_t darwin_wifi_option(const char *name);                         /* a boot-arg's number, or what wifi=1 stands for */
+ const uint8_t *darwin_wifi_file(const char *name, uint64_t *size);     /* a file of fw/ in the small image, in place */
++void darwin_wifi_board_id(uint32_t id);                                /* which board the radio says it is on */
++const uint8_t *darwin_wifi_calibration(bool regulatory, const char **name, uint64_t *size); /* this phone's data for it */
+ bool darwin_wlfw_exchange(uint32_t step);                              /* step 15 of wifi_step=N: board/wlfw.c */
+ bool darwin_wlfw_registers(uint64_t *address, uint32_t *size, bool *mission); /* ... and what it learnt for step 16 */
+ void darwin_wlfw_stop(uint32_t step);                                  /* ... and its end, before the DSP is stopped */
+diff --git a/kernel/lx/src/lx_80211.c b/kernel/lx/src/lx_80211.c
+index fdca4359..a2d6d71b 100644
+--- a/kernel/lx/src/lx_80211.c
++++ b/kernel/lx/src/lx_80211.c
+@@ -88,7 +88,7 @@ struct lx_radio {
+ 
+ 	/* a scan */
+ 	volatile int scan;			/* 0: none, 1: running, 2: over, 3: given up by the driver */
+-	unsigned frames, others;		/* received in all, and of them neither beacon nor probe response */
++	unsigned frames, others, answers;		/* received in all, of them neither beacon nor probe response, and probe responses */
+ 	unsigned heard_count, heard_lost;
+ 	struct lx_heard heard[HEARD_MOST];
+ 	uint8_t want[32], want_length;		/* the name of the network that is wanted ... */
+@@ -1110,6 +1110,7 @@ linuxkpi_ieee80211_rx(struct ieee80211_hw *hw, struct sk_buff *skb, struct ieee8
+ 	if (status->flag & RX_FLAG_8023) {
+ 		ethernet_received(radio, skb, status->flag);
+ 	} else if (skb->len >= 36 && (skb->data[0] == 0x80 || skb->data[0] == 0x50)) {	/* a beacon, an answer to a probe */
++		radio->answers += skb->data[0] == 0x50;
+ 		heard(radio, skb->data, skb->len, status->freq, status->signal);
+ 	} else if (skb->len >= 24 && (skb->data[0] & 0x0c) == 0x00) {
+ 		radio->others++;
+@@ -1210,45 +1211,76 @@ station_down(struct lx_radio *radio)
+ }
+ 
+ /*
+- * A scan of every channel the regulatory domain allows, or of those `what` names. With a name
+- * the radio asks for that network on every channel where it may send (a probe request; and the
+- * access points that hear it answer); without one it asks for any network there, or, if it
+- * is to be `quiet`, only listens. 0 when the driver has said the scan is over.
++ * What a probe request says of us, as mac80211 writes it (ieee80211_build_preq_ies): the rates of the band and what we can
++ * do of 802.11n. The driver puts into the frame what it is given here and nothing of its own; a request without rates is
++ * one that access points do not answer, and a scan then finds only whose beacon happens to fall into its 50 ms on the
++ * channel. Returns the elements' length.
+  */
++static unsigned
++probe_elements(const struct ieee80211_supported_band *band, uint8_t *at)
++{
++	uint8_t *start = at;
++	int first = min(band->n_bitrates, 8);
++
++	*at++ = 1;					/* supported rates: eight at most, in half megabits */
++	*at++ = (uint8_t)first;
++	for (int r = 0; r < first; r++) {
++		*at++ = (uint8_t)(band->bitrates[r].bitrate / 5);
++	}
++	if (band->n_bitrates > first) {
++		*at++ = 50;				/* extended supported rates: the others */
++		*at++ = (uint8_t)(band->n_bitrates - first);
++		for (int r = first; r < band->n_bitrates; r++) {
++			*at++ = (uint8_t)(band->bitrates[r].bitrate / 5);
++		}
++	}
++	if (band->ht_cap.ht_supported) {
++		*at++ = 45;				/* HT capabilities */
++		*at++ = 26;
++		bzero(at, 26);
++		at[0] = (uint8_t)band->ht_cap.cap;
++		at[1] = (uint8_t)(band->ht_cap.cap >> 8);
++		at[2] = (uint8_t)(band->ht_cap.ampdu_factor | band->ht_cap.ampdu_density << 2);
++		memcpy(at + 3, &band->ht_cap.mcs, sizeof(band->ht_cap.mcs));
++		at += 26;
++	}
++	return ((unsigned)(at - start));
++}
++
++/* The channels of one band, as station_scan() has them: -1 when none of them is wanted, 0, or an errno. */
+ static int
+-station_scan(struct lx_radio *radio, const uint8_t *name, unsigned name_length, bool quiet, const struct darwin_sta_scan *what)
++band_scan(struct lx_radio *radio, unsigned band, const uint8_t *name, unsigned name_length, bool quiet,
++    const struct darwin_sta_scan *what)
+ {
+ 	struct ieee80211_hw *hw = &radio->hw;
++	struct ieee80211_supported_band *has = hw->wiphy->bands[band];
+ 	struct ieee80211_scan_request *request;
+ 	struct cfg80211_ssid asked;
++	uint8_t elements[2 + 8 + 2 + 32 + 2 + 26];
+ 	unsigned long long began;
+-	int channels = 0, ret;
++	int ret;
+ 
+-	for (unsigned band = 0; band < NUM_NL80211_BANDS; band++) {
+-		channels += hw->wiphy->bands[band] != NULL ? hw->wiphy->bands[band]->n_channels : 0;
++	if (has == NULL || has->n_channels == 0) {
++		return (-1);
+ 	}
+-	request = kzalloc(sizeof(*request) + channels * sizeof(request->req.channels[0]), GFP_KERNEL);
++	request = kzalloc(sizeof(*request) + has->n_channels * sizeof(request->req.channels[0]), GFP_KERNEL);
+ 	if (request == NULL) {
+ 		return (ENOMEM);
+ 	}
+ 	request->req.wiphy = hw->wiphy;
+-	for (unsigned band = 0; band < NUM_NL80211_BANDS; band++) {
+-		struct ieee80211_supported_band *has = hw->wiphy->bands[band];
++	for (int i = 0; i < has->n_channels; i++) {
++		bool wanted = what == NULL || what->frequency_count == 0;
+ 
+-		for (int i = 0; has != NULL && i < has->n_channels; i++) {
+-			bool wanted = what == NULL || what->frequency_count == 0;
+-
+-			for (unsigned k = 0; what != NULL && k < what->frequency_count && !wanted; k++) {
+-				wanted = what->frequencies[k] == has->channels[i].center_freq;
+-			}
+-			if (wanted && !(has->channels[i].flags & IEEE80211_CHAN_DISABLED)) {
+-				request->req.channels[request->req.n_channels++] = &has->channels[i];
+-			}
++		for (unsigned k = 0; what != NULL && k < what->frequency_count && !wanted; k++) {
++			wanted = what->frequencies[k] == has->channels[i].center_freq;
++		}
++		if (wanted && !(has->channels[i].flags & IEEE80211_CHAN_DISABLED)) {
++			request->req.channels[request->req.n_channels++] = &has->channels[i];
+ 		}
+ 	}
+ 	if (request->req.n_channels == 0) {
+ 		kfree(request);
+-		return (EINVAL);
++		return (-1);
+ 	}
+ 	if (!quiet) {				/* (a name of no length asks for every network) */
+ 		bzero(&asked, sizeof(asked));
+@@ -1256,18 +1288,22 @@ station_scan(struct lx_radio *radio, const uint8_t *name, unsigned name_length,
+ 		asked.ssid_len = (uint8_t)name_length;
+ 		request->req.ssids = &asked;
+ 		request->req.n_ssids = 1;
++		if (has->n_bitrates > 0 && has->n_bitrates <= 8 + 32) {
++			request->req.ie_len = probe_elements(has, elements);
++			request->req.ie = elements;
++		}
+ 	}
+ 	if (what != NULL && what->dwell_ms != 0) {
+ 		request->req.duration = what->dwell_ms;
+ 	}
+ 	radio->scan = 1;
+-	radio->frames = radio->others = radio->heard_count = radio->heard_lost = 0;
+ 	began = lx_os_nanoseconds();
+ 	mutex_lock(&hw->wiphy->mtx);
+ 	ret = radio->ops->hw_scan(hw, radio->vif, request);
+ 	mutex_unlock(&hw->wiphy->mtx);
+-	printf("lx: THE DRIVER IS ASKED TO SCAN %d channels, %s: %d\n", request->req.n_channels, quiet ? "listening only" :
+-	    name_length != 0 ? "asking for one network by name where it may send" : "asking for any network where it may send", ret);
++	printf("lx: THE DRIVER IS ASKED TO SCAN %d channels of band %u, %s: %d\n", request->req.n_channels, band, quiet ?
++	    "listening only" : name_length != 0 ? "asking for one network by name where it may send" :
++	    "asking for any network where it may send", ret);
+ 	if (ret == 0) {
+ 		lx_os_lock();
+ 		while (radio->scan == 1 && lx_os_nanoseconds() - began < 40000000000ull) {
+@@ -1276,7 +1312,6 @@ station_scan(struct lx_radio *radio, const uint8_t *name, unsigned name_length,
+ 		lx_os_unlock();
+ 		printf("lx: %llu ms later the scan is %s\n", (lx_os_nanoseconds() - began) / 1000000ull, radio->scan == 2 ? "OVER" :
+ 		    radio->scan == 3 ? "GIVEN UP by the driver" : "NOT OVER: the driver has not said so");
+-		say_heard(radio);
+ 		if (radio->scan == 1 && radio->ops->cancel_hw_scan != NULL) {
+ 			mutex_lock(&hw->wiphy->mtx);
+ 			radio->ops->cancel_hw_scan(hw, radio->vif);
+@@ -1287,6 +1322,34 @@ station_scan(struct lx_radio *radio, const uint8_t *name, unsigned name_length,
+ 	return (ret != 0 ? -ret : radio->scan == 2 ? 0 : ETIMEDOUT);
+ }
+ 
++/*
++ * A scan of every channel the regulatory domain allows, or of those `what` names. With a name
++ * the radio asks for that network on every channel where it may send (a probe request; and the
++ * access points that hear it answer); without one it asks for any network there, or, if it
++ * is to be `quiet`, only listens. One band after the other, since what a request says of us is the
++ * band's. 0 when the driver has said of each that its scan is over.
++ */
++static int
++station_scan(struct lx_radio *radio, const uint8_t *name, unsigned name_length, bool quiet, const struct darwin_sta_scan *what)
++{
++	int error = EINVAL;			/* (nothing to scan) */
++
++	radio->frames = radio->others = radio->answers = radio->heard_count = radio->heard_lost = 0;
++	for (unsigned band = 0; band < NUM_NL80211_BANDS; band++) {
++		int ret = band_scan(radio, band, name, name_length, quiet, what);
++
++		if (ret < 0) {
++			continue;
++		}
++		error = ret;
++		if (error != 0) {
++			break;
++		}
++	}
++	say_heard(radio);
++	return (error);
++}
++
+ /* An interface, a scan that only listens, and down again: what the radio hears is said. 0, or an errno. */
+ int
+ lx_station_scan(void)
+@@ -2256,8 +2319,8 @@ boundary_scan(const struct darwin_sta_scan *what)
+ 	if (said < 24) {			/* (the first few are told: whoever asks goes on asking as long as the system runs) */
+ 		said++;
+ 		lx_tell("lx: a scan for the kernel: %u channels named (0: all), %s, %u ms on each (0: the radio's own): %d; %u access "
+-		    "points heard, %u frames, in %llu ms\n", what->frequency_count, what->passive ? "listening" : "asking",
+-		    what->dwell_ms, error, radio->heard_count, radio->frames, (lx_os_nanoseconds() - began) / 1000000ull);
++		    "points heard, %u frames, %u of them answers to our asking, in %llu ms\n", what->frequency_count, what->passive ? "listening" : "asking",
++		    what->dwell_ms, error, radio->heard_count, radio->frames, radio->answers, (lx_os_nanoseconds() - began) / 1000000ull);
+ 	}
+ 	return (error);
+ }
+-- 
+2.39.5 (Apple Git-154)
+
+
+From 7ea1b30aaaba51dece5db7dfa36984f798cd4efe Mon Sep 17 00:00:00 2001
+From: shimoku <egor68591@gmail.com>
+Date: Fri, 18 Dec 2026 13:02:05 +0200
+Subject: [PATCH 12/12] image: every small shader library with METAL=1, and the
+ safety alerts' strings: the astronomy poster and safetyalertsd end no more
+
+---
+ darwin/tools/mkimage26.py | 20 +++++++++++++++++++-
+ 1 file changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/darwin/tools/mkimage26.py b/darwin/tools/mkimage26.py
+index 2b07a00e..17b31ea1 100644
+--- a/darwin/tools/mkimage26.py
++++ b/darwin/tools/mkimage26.py
+@@ -111,6 +111,8 @@ EMOJI = 'System/Library/Fonts/CoreAddition/AppleColorEmoji-160px.ttc'
+ # QuartzCore's shader resource stays beside its bundle, even with hardware graphics disabled.
+ KEPT_FILES = ('System/Library/PrivateFrameworks/AppIntentSchemas.framework/AppIntentSchemas.sqlite',
+               'System/Library/Frameworks/QuartzCore.framework/default.metallib')
++# safetyalertsd makes its settings from this bundle's strings and, without it, aborts at every start (below, "... and of")
++KEPT_BUNDLES = ('System/Library/UserNotifications/Bundles/com.apple.safetyalerts.gen.bundle/',)
+ LOCTABLE_KEEP = ('en', 'Base', 'English', 'en_US', 'en_GB')
+ # METAL=1: what the Metal driver (components/metal/src/metal_driver.m) needs that the rules above leave out. SpringBoard
+ # makes an MPSImageGaussianBlur (Siri's orb) as soon as Metal has a device, and MetalPerformanceShaders asserts
+@@ -129,7 +131,13 @@ METAL_FILES = tuple(MPS + f'{name}.framework/default.metallib' for name in ('MPS
+         'default', 'ci_stdlib', 'ci_stdlib_h', 'ci_stdlib_stitchable', 'ci_stdlib_stitchable_h', 'ci_filters',
+         'ci_filters_stitchable', 'ci_raw', 'ci_raw_stitchable', 'ci_ubershader', 'ci_uberwrapper')) + \
+     tuple(f'System/Library/PrivateFrameworks/NanoUniverse.framework/{name}.metallib' for name in (
+-        'default', 'NUNICalliopeShadersCompanion'))
++        'default', 'NUNICalliopeShadersCompanion')) + \
++    ('System/Library/Frameworks/ImageIO.framework/default.metallib',
++     'System/Library/PrivateFrameworks/VectorKit.framework/default.metallib')
++# ... and every other framework's of up to this size, 27 MB before compression: which of them a process draws with shows
++# only when it ends for want of one. (The astronomy poster, given NanoUniverse's, came as far as ClockKitUI's, 17 KB:
++# -[MTLComputePipelineDescriptorInternal setComputeFunction:] with nil, in CLKUIComputeTextureAPL.)
++METAL_SMALL = 1 << 20
+ # --metal: the Metal libraries that stay out all the same, 0.26 GB of machine learning's and the GPU tools' that
+ # nothing on the screen draws with (GESS's MLX, Espresso, MPS's graph and neural network kernels, the GPU trace
+ # replayer)
+@@ -137,6 +145,15 @@ METAL_LEFT_OUT = ('System/Library/PrivateFrameworks/GESS.framework/', 'System/Li
+                   'System/Library/Frameworks/MetalPerformanceShaders.framework/Frameworks/MPSNDArray.framework/',
+                   'System/Library/Frameworks/MetalPerformanceShaders.framework/Frameworks/MPSNeuralNetwork.framework/',
+                   'System/Library/PrivateFrameworks/GPUToolsReplay.framework/')
++
++
++def metal_small(rel, size):
++    """METAL=1: a small shader library something on the screen may draw with (not an Apple GPU's machine code, nor the
++    watch's faces, which Darwin has for the Watch application)."""
++    return rel.endswith('.metallib') and size <= METAL_SMALL and not rel.startswith(METAL_LEFT_OUT) and \
++        '_bin' not in rel.rsplit('/', 1)[1] and 'binaryarchive' not in rel and 'FaceBundle' not in rel
++
++
+ METAL = False
+ # --metal is the image for the flash, with 8.4 GB of room (SYSTEM_END) rather than a RAM disk's: there the frameworks'
+ # resources go in whole -- the machine-learning models, the .bin and .dat tables and whatever is bigger than SMALL,
+@@ -285,6 +302,7 @@ def selection(minimal):
+             elif rel.startswith('private/var/'):
+                 continue
+             if sel.wanted_file(rel, os.path.getsize(full)) or rel in kept_files or \
++                    rel.startswith(KEPT_BUNDLES) or (os.environ.get('METAL') and metal_small(rel, os.path.getsize(full))) or \
+                     (METAL and rel.endswith('.metallib') and not rel.startswith(METAL_LEFT_OUT)) or \
+                     (METAL and flash_resource(sel, rel)):
+                 chosen.append((rel, full))
+-- 
+2.39.5 (Apple Git-154)
+

@@ -23,6 +23,18 @@
   a row for every package of `arch/arm64/boot/dts`, and the images from your own IPSW, on a Mac with the Command Line Tools
   alone; `run.sh` sends them to the phone's RAM through this UEFI (its adb, then the loader's fastboot) and fetches the
   kernel's log as it runs. Nothing of Apple's goes into the repository or a ZIP. Built, and run on the POCO X5 Pro this way.
+- Wi-Fi under iOS: `tools/ios/build.sh wifi` builds Linux's ath11k into the kernel (WCN6750, WCN6855). The radio's
+  calibration is chosen by the board id it reports, from the phone's own partitions; its probe requests say the band's
+  rates and 802.11n, without which access points need not answer. Seen on the POCO X5 Pro: the radio up in 9.5 s, and iOS's
+  wifid given the one network there was, though not at every scan. No network has been joined yet.
+- The screen's light for any panel: its range, byte order and DSI controller from the phone's device tree (the factory's
+  maximum, not the mode for sunlight), dimming in software where the light is not DCS. `tools/boards.py new` reads the same,
+  the radio's supplies and SMMU stream too, and takes a compiled tree as the loader gives it, without `dtc`.
+- The kernel's own names are darwin's (`tools/ios/darwin-names.py`); authors, licences and other projects' names stay.
+- The system image takes the shader libraries CoreImage, NanoUniverse, ClockKitUI and the other small frameworks draw with,
+  and the safety alerts' strings. iconservicesagent, AegirPoster and safetyalertsd, which ended and started again for as long as
+  iOS ran, do so no more; frames while moving on the POCO X5 Pro: a median of 60 a second in one run, 24 in the
+  one before it (not the same things were on the screen).
 - Metal on the GPU, built on a Mac: `tools/ios/build.sh metal` makes the Arcturus Engine (Mesa 25.0.7's shader compiler,
   fetched once from archive.mesa3d.org and checked against its hash; Apple's `ar` where there is no `llvm-ar`, arm64e, bison 3
   from `prepare.sh`), `small` puts it into the small image and `system` keeps the MPS and RenderBox shader libraries. Seen on
