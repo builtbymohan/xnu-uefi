@@ -259,6 +259,11 @@ static struct {
 	int gpu;                        /* the Adreno generation, 0 for none */
 	char gpu_model[24], wifi[24], bt[24], touch[24], panel[48];
 	int haptic, amplifier;
+	struct {                        /* the panel's light, from its node (fw_panel_light) */
+		int dcs;                /* 1: the panel takes MIPI DCS 0x51 (qcom,mdss-dsi-bl-pmic-control-type bl_ctrl_dcs) */
+		uint32_t min, max, dsi; /* its numbers, and the first DSI controller's registers */
+		int msb_first;          /* qcom,mdss-dsi-bl-inverted-dbv */
+	} light;
 } fw_hw;
 
 static uint32_t fw_be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
@@ -430,6 +435,22 @@ fw_detect_node(const char *node, unsigned node_length, const uint8_t *strings, c
 	const char *c = compatible;
 	unsigned n = compatible_length;
 
+	if (fw_has(c, n, "qcom,dsi-ctrl-hw-v") && fw_hw.light.dsi == 0) {
+		/* the first DSI controller (ctrl0): its address is the node's unit address (dsi_ctrl, the first of reg) */
+		for (unsigned i = 0; i < node_length; i++) {
+			if (node[i] == '@') {
+				uint32_t a = 0;
+
+				for (unsigned k = i + 1; k < node_length; k++) {
+					char h = node[k];
+
+					a = a << 4 | (uint32_t)(h >= '0' && h <= '9' ? h - '0' : h >= 'a' && h <= 'f' ? h - 'a' + 10 : 0);
+				}
+				fw_hw.light.dsi = a;
+				break;
+			}
+		}
+	}
 	if (fw_has(c, n, "qcom,adreno-gpu-a") || fw_has(c, n, "qcom,adreno") || fw_has(c, n, "qcom,kgsl-3d0")) {
 		/* the generation: the digit after "adreno-gpu-a", else the model's first */
 		for (unsigned i = 0; i + 17 < n; i++) {
@@ -615,14 +636,93 @@ fw_packed(const char *pattern)
 }
 
 /*
+ * The panel in use's light, from its own node (qcom,mdss_dsi_NAME, NAME as ABL's command line gave it): how it is told a
+ * brightness and between which numbers. Android's normal range ends at the factory maximum where there is one: above it
+ * is the panel's high brightness mode, for sunlight, which only the panel's maker's software should ask for.
+ */
+static void
+fw_panel_light(void)
+{
+	uint32_t size = 0, factory = 0;
+	const uint8_t *tree = phone_tree(&size);
+	char want[80];
+	unsigned want_length;
+
+	if (tree == NULL || size < 64 || fw_hw.panel[0] == 0) {
+		return;
+	}
+	format_into(want, sizeof(want), "qcom,mdss_dsi_%s", fw_hw.panel);
+	want_length = (unsigned)str_len(want);
+
+	const uint8_t *structure = tree + fw_be32(tree + 8), *strings = tree + fw_be32(tree + 12);
+	const uint8_t *end = structure + fw_be32(tree + 36);
+	unsigned depth = 0, inside = 0;
+
+	for (const uint8_t *p = structure; p + 4 <= end;) {
+		uint32_t token = fw_be32(p);
+
+		if (token == 1) {
+			const char *node = (const char *)p + 4;
+			unsigned n = (unsigned)str_len(node);
+
+			depth++;
+			if (inside == 0 && n == want_length && memcmp(node, want, n) == 0) {
+				inside = depth;
+			}
+			p += 4 + ((n + 1 + 3) & ~3u);
+		} else if (token == 2) {
+			if (inside == depth) {
+				break;
+			}
+			depth--;
+			p += 4;
+		} else if (token == 3) {
+			uint32_t length = fw_be32(p + 4);
+			const char *name = (const char *)strings + fw_be32(p + 8), *value = (const char *)p + 12;
+
+			if (inside == depth && inside != 0) {
+				uint32_t number = length == 4 ? fw_be32(p + 12) : 0;
+
+				if (str_eq(name, "qcom,mdss-dsi-bl-pmic-control-type")) {
+					fw_hw.light.dcs = fw_has(value, length, "bl_ctrl_dcs");
+				} else if (str_eq(name, "qcom,mdss-dsi-bl-min-level")) {
+					fw_hw.light.min = number;
+				} else if (str_eq(name, "qcom,mdss-dsi-bl-max-level")) {
+					fw_hw.light.max = number;
+				} else if (str_eq(name, "qcom,mdss-dsi-factory-bl-max-level")) {
+					factory = number;
+				} else if (str_eq(name, "qcom,mdss-dsi-bl-inverted-dbv")) {
+					fw_hw.light.msb_first = 1;
+				}
+			}
+			p += 12 + ((length + 3) & ~3u);
+		} else if (token == 4) {
+			p += 4;
+		} else {
+			break;
+		}
+	}
+	if (factory > fw_hw.light.min && (fw_hw.light.max == 0 || factory < fw_hw.light.max)) {
+		fw_hw.light.max = factory;
+	}
+	if (fw_hw.light.min == 0 && fw_hw.light.max > 0) {
+		fw_hw.light.min = 1;    /* (0 is a dark panel; the kernel wants the lowest that still lights) */
+	}
+	print("hardware: the panel's light: %s, %d to %d, %s, DSI at %x\n", fw_hw.light.dcs ? "DCS" : "not DCS (a PMIC's or none)",
+	    (uint64_t)fw_hw.light.min, (uint64_t)fw_hw.light.max, fw_hw.light.msb_first ? "most significant byte first" :
+	    "least significant byte first", (uint64_t)fw_hw.light.dsi);
+}
+
+/*
  * The kernel's arguments for what the phone has and what was found for it, each only when the command line does not
  * say it already (said, even =0, it is the payload's to decide); "hw=manual" on the command line: none.
  */
 static void
 fw_args(char *out, unsigned room, const char *cmdline)
 {
-	static const char *const names[] = { "adsp=", "gpu=", "touchscreen=", NULL };
-	int has[3] = { 0, 0, 0 };
+	static const char *const names[] = { "adsp=", "gpu=", "touchscreen=", "backlight=", NULL };
+	int has[4] = { 0, 0, 0, 0 };
+	static char light[128];
 	unsigned n = 0;
 
 	out[0] = 0;
@@ -637,7 +737,7 @@ fw_args(char *out, unsigned room, const char *cmdline)
 			has[i] |= starts_with(c, names[i]);
 		}
 	}
-	const char *add[3] = { NULL, NULL, NULL };
+	const char *add[4] = { NULL, NULL, NULL, NULL };
 
 	if (!has[0] && fw_hw.battery == 1 && fw_packed("adsp.mdt")) {
 		add[0] = "adsp=1";      /* the battery, and the speaker's DSP */
@@ -648,7 +748,22 @@ fw_args(char *out, unsigned room, const char *cmdline)
 	if (!has[2] && fw_hw.touch[0] != 0) {
 		add[2] = "touchscreen=1";
 	}
-	for (unsigned i = 0; i < 3; i++) {
+	/*
+	 * The panel's light, where the board does not describe it (no backlight= of its own): a DCS panel by its own
+	 * numbers; anything else by darkening the picture itself, which works on any phone (the kernel's backend soft, which
+	 * it falls back to as well where it cannot reach the DSI controller of this SoC).
+	 */
+	if (!has[3]) {
+		if (fw_hw.light.dcs && fw_hw.light.dsi != 0 && fw_hw.light.max > fw_hw.light.min) {
+			format_into(light, sizeof(light), "backlight=2 bl_backend=dcs bl_dsi=0x%x bl_min=%d bl_max=%d bl_bytes=%d bl_le=%d",
+			    (uint64_t)fw_hw.light.dsi, (uint64_t)fw_hw.light.min, (uint64_t)fw_hw.light.max,
+			    (uint64_t)(fw_hw.light.max > 0xff ? 2 : 1), (uint64_t)(fw_hw.light.msb_first ? 0 : 1));
+		} else {
+			format_into(light, sizeof(light), "backlight=2 bl_backend=soft");
+		}
+		add[3] = light;
+	}
+	for (unsigned i = 0; i < 4; i++) {
 		for (const char *c = add[i]; c != NULL && *c && n + 2 < room; c++) {
 			out[n++] = *c;
 		}
@@ -725,6 +840,7 @@ fw_pack(uint8_t *place, uint64_t room, const char *wants, uint32_t wants_size)
 
 	fw_wants_from(wants, wants_size);
 	fw_detect();                    /* (the phone's own tree adds what it has: the payload's list is not all of it) */
+	fw_panel_light();
 	if (fw.wants == 0 || room < FW_WORK + (4ull << 20)) {
 		return 0;
 	}

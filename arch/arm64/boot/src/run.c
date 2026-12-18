@@ -188,7 +188,7 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 		}
 		if (fw_size != 0) {
 			static char line[4096];
-			char more[96];
+			char more[256];
 
 			print("firmware pack at pa %x size %x\n", fw_pa, fw_size);
 			fw_args(more, sizeof(more), pi.cmdline);
