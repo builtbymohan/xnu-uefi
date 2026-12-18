@@ -44,7 +44,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import boarddata  # noqa: E402
 import boardfile  # noqa: E402
-from devicetree import compatibles, from_dts  # noqa: E402  (what a device tree says of a board: tools/devicetree.py)
+from devicetree import compatibles, dts_of, from_dts  # noqa: E402  (what a device tree says of a board: tools/devicetree.py)
 
 ROOT = Path(__file__).resolve().parents[1]
 DEVICES = ROOT / 'arch/arm64/boot/dts'
@@ -1599,15 +1599,18 @@ def soc_name_of(path):
 
 def tree_source(dts):
     """The text of a device tree's source, FILE of --dts; a SystemExit that says what to do when it is none: a file
-    that is not there, or the compiled tree as the phone gives it (/sys/firmware/fdt), which dtc turns into source."""
+    that is not there, or a damaged one. The compiled tree as the phone gives it (/sys/firmware/fdt, or the loader's
+    `adb exec-out tree`) is turned into source here."""
     try:
         data = Path(dts).read_bytes()
     except OSError as error:
         raise SystemExit(f'--dts {dts}: {error.strerror or error}: it is the phone\'s device tree as source '
                          '(Documentation/porting.md, "What you need from the phone")')
     if data[:4] == b'\xd0\x0d\xfe\xed':
-        raise SystemExit(f'--dts {dts} is a compiled device tree, and its source is what is read: '
-                         f'dtc -I dtb -O dts {dts} > phone.dts, then --dts phone.dts')
+        try:
+            return dts_of(data)
+        except (ValueError, IndexError) as error:
+            raise SystemExit(f'--dts {dts}: a compiled device tree that is cut short or damaged: {error}')
     return data.decode(errors='replace')
 
 
@@ -1703,7 +1706,7 @@ def new_board(name, soc_name, dts=None, panel=None, description=None, moved=Fals
         section(('The Wi-Fi radio on the SoC\'s own DSP, for the feature "wifi-wcn6750": the DSP\'s reserved memory is',
                  'from the tree,', 'with the radio\'s pins where the Bluetooth node names them (arch/arm64/boot/dts/_template/board.dts has the rest).'),
                 'wifi', [('radio_model', 0), ('dsp_memory', radio['dsp_memory']), ('dsp_memory_size', radio['dsp_memory_size'])] +
-                ([('pins', radio['pins'])] if 'pins' in radio else []), commented=True)
+                [(key, radio[key]) for key in ('pins', 'supplies', 'board_data', 'regdb') if key in radio], commented=True)
     out.end()
     board_path.parent.mkdir(parents=True)
     board_path.write_text(out.text())
@@ -2037,7 +2040,7 @@ def main(arguments=None):
     parser.add_argument('--devices', action='append', default=[], type=Path, metavar='DIR',
                         help='a directory of device packages (DIR/NAME/board.dts) to take as well as arch/arm64/boot/dts/')
     commands = parser.add_subparsers(dest='command', required=True)
-    tree = 'the phone\'s Android device tree as source: dtc -I dtb -O dts fdt.dtb > phone.dts (Documentation/porting.md)'
+    tree = 'the phone\'s Android device tree, compiled (adb exec-out tree, from the loader) or as source (Documentation/porting.md)'
     which_panel = 'the panel\'s node, when the tree has several (msm_drm.dsi_display0= in Android\'s /proc/cmdline names it)'
     commands.add_parser('list', help='the boards, one a line')
     commands.add_parser('show', help='one board with its SoC\'s values').add_argument('board', metavar='BOARD')

@@ -61,6 +61,57 @@ def parse_dts(text):
     return root
 
 
+def dts_of(blob):
+    """A compiled tree (/sys/firmware/fdt, or the loader's `adb exec-out tree`) as the source parse_dts() reads, as dtc
+    writes one: a property is strings where it can be read as strings, else 32-bit cells, else bytes."""
+    if blob[:4] != b'\xd0\x0d\xfe\xed' or len(blob) < 40:
+        raise ValueError('not a compiled device tree')
+    at, names = int.from_bytes(blob[8:12], 'big'), int.from_bytes(blob[12:16], 'big')
+    out, depth = ['/dts-v1/;'], 0
+
+    def text_at(start):
+        return blob[start:blob.index(b'\0', start)].decode('latin-1')
+
+    def value_of(data):
+        parts = data[:-1].split(b'\0') if data[-1:] == b'\0' else []
+        if parts and all(part and all(0x20 <= c < 0x7f for c in part) for part in parts):
+            return ', '.join('"' + part.decode().replace('\\', '\\\\').replace('"', '\\"') + '"' for part in parts)
+        if len(data) % 4 == 0:
+            return '<' + ' '.join(hex(int.from_bytes(data[i:i + 4], 'big')) for i in range(0, len(data), 4)) + '>'
+        return '[' + data.hex(' ') + ']'
+
+    while at + 4 <= len(blob):
+        token = int.from_bytes(blob[at:at + 4], 'big')
+        at += 4
+        if token == 1:
+            name = text_at(at)
+            out.append('\t' * depth + (name or '/') + ' {')
+            at += (len(name) + 4) & ~3
+            depth += 1
+        elif token == 2:
+            depth -= 1
+            out.append('\t' * depth + '};')
+        elif token == 3:
+            length, name = int.from_bytes(blob[at:at + 4], 'big'), int.from_bytes(blob[at + 4:at + 8], 'big')
+            data = blob[at + 8:at + 8 + length]
+            out.append('\t' * depth + text_at(names + name) + (' = ' + value_of(data) if data else '') + ';')
+            at += 8 + ((length + 3) & ~3)
+        elif token != 4:
+            break
+    return '\n'.join(out) + '\n'
+
+
+def panel_in_use(tree):
+    """The panel's node the phone's boot loader named for Android (msm_drm.dsi_display0=NODE: in /chosen's bootargs),
+    or None: a tree read from a running phone has it, a source does not."""
+    for node in tree.walk():
+        if node.name == 'chosen':
+            said = re.search(r'dsi_display0=([\w,.+-]+)', ' '.join(strings(node.props.get('bootargs'))))
+            if said:
+                return said[1]
+    return None
+
+
 def cells(value):
     """The numbers of a property written as <...> (several groups are joined)."""
     return [int(c, 0) for group in re.findall(r'<([^>]*)>', value or '') for c in group.split()
@@ -326,6 +377,7 @@ def from_dts(text, panel=None):
     soc, board, notes = {}, {}, []
     tsens, panels, cpus = [], [], []
     platform, keys, rpmh, adreno, ipc, radio_pins, streams, lpass, clock = {}, {}, {}, {}, {}, {}, {}, {}, {}
+    radio_rails = []
     buses, uses = [], {}        # the PMIC arbiter's buses, and the nodes of what the board uses of a PMIC (choose_bus)
     for node in tree.walk():
         compatible = strings(node.props.get('compatible'))
@@ -370,7 +422,8 @@ def from_dts(text, panel=None):
             soc.setdefault('clocks', {})['dispcc'] = unit_address(node)
         if any(re.fullmatch(r'qcom,.*-gcc(-.*)?|qcom,gcc-.*', c) for c in compatible) and unit_address(node):
             soc.setdefault('clocks', {})['gcc'] = unit_address(node)
-        if any(re.fullmatch(r'qcom,.*-pinctrl|qcom,.*-tlmm', c) for c in compatible) and 'gpio-controller' in node.props:
+        # (not the audio block's own small controller, "qcom,lpi-pinctrl", which comes after it in some trees)
+        if any(re.fullmatch(r'qcom,(?!.*lpi).*-pinctrl|qcom,(?!.*lpi).*-tlmm', c) for c in compatible) and 'gpio-controller' in node.props:
             reg = cells(node.props.get('reg'))
             tiles = [name for name in strings(node.props.get('reg-names')) if name in ('north', 'south', 'east', 'west', 'center')]
             if tiles:
@@ -477,6 +530,17 @@ def from_dts(text, panel=None):
             region = referred(tree, node.props.get('memory-region'))
             if region is not None and only_reg(region)[0]:
                 board['wifi'] = dict(zip(('dsp_memory', 'dsp_memory_size'), only_reg(region)))
+        # the radio's own supplies, by the names of their RPMh resources (the regulator's parent: rpmh-regulator-smpb7)
+        if 'qcom,wcn6750' in compatible:
+            rails = [referred(tree, node.props.get(f'{name}-supply')) for name in ('vdd-cx-mx', 'vdd-1.8-xo', 'vdd-1.3-rfa')]
+            rails = [(strings(rail.parent.props.get('qcom,resource-name')) or [''])[0] for rail in rails
+                     if rail is not None and rail.parent is not None]
+            if len(set(rails)) == 3 and all(rails):
+                radio_rails[:] = rails
+            # its DMA's stream, where the DSP's own node has none (the radio and its DSP share it)
+            if first_stream(node):
+                streams.setdefault('wifi_stream', first_stream(node))
+            radio_rails.append(None)            # (there is a radio, whatever was found of its supplies)
         # the radio's pins, as the vendors' Wi-Fi and Bluetooth nodes name them (<&tlmm PIN FLAGS>): its enable,
         # Bluetooth's reset and Bluetooth's sw-ctrl
         for key, names in (('enable', ('wlan-en-gpio', 'qcom,wl-reset-gpio')), ('bt_reset', ('qcom,bt-reset-gpio',)),
@@ -615,6 +679,13 @@ def from_dts(text, panel=None):
         soc['lpass'] = lpass
     if len(radio_pins) == 3 and len(set(radio_pins.values())) == 3:
         board.setdefault('wifi', {})['pins'] = [radio_pins[key] for key in ('enable', 'bt_reset', 'bt_sw_ctrl')]
+    if radio_rails and 'wifi' in board:
+        board['wifi'].update(radio_model=0, board_data='bdwlan.elf', regdb='regdb.bin')
+        if len(radio_rails) > 1:
+            board['wifi']['supplies'] = radio_rails[:3]
+        notes.append('[wifi] board_data and regdb are the names most Androids have; see what /vendor/firmware (or odm) of '
+                     'this phone has (bd_*.elf, regdb_*.bin) and name those: the radio is sent its own calibration, never '
+                     'another phone\'s')
     choose_bus(buses, uses, soc, board, keys, clock, notes)
     if keys:
         board['buttons'] = keys
@@ -640,6 +711,9 @@ def from_dts(text, panel=None):
             platform['small_cores'] = small
     if platform:
         soc['platform'] = platform
+    if panels and not panel:
+        named = panel_in_use(tree)
+        panel = named if any(p.name == named for p in panels) else None
     if panels:
         chosen = [p for p in panels if p.name == panel] if panel else panels
         if panel and not chosen:
@@ -659,6 +733,10 @@ def from_dts(text, panel=None):
             start = cells(props.get('qcom,mdss-brightness-init-level'))
             light.update(type='dcs', panel_mode='video' if kind == 'dsi_video_mode' else 'command',
                          min=low[0] if low else 1, max=high[0] if high else 255)
+            # what is above the factory's maximum is the panel's high brightness mode, for sunlight
+            factory = cells(props.get('qcom,mdss-dsi-factory-bl-max-level'))
+            if factory and light['min'] < factory[0] < light['max']:
+                light['max'] = factory[0]
             if start:
                 light['restore'] = start[0]
             light['bytes'] = 2 if light['max'] > 255 else 1
