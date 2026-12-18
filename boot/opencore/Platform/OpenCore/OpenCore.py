@@ -278,7 +278,7 @@ def wizard(a, device: Device, ask) -> int:
         raise Stop(HELP.get(state, f'the phone is {state}') +
                    ('' if state == 'absent' else '\nA dump is made with the phone in Android.'))
     props = device.props()
-    name = OcProfileLib.slug(props.get('ro.product.vendor.device') or props.get('ro.product.device', ''))
+    name = OcProfileLib.codename(props)
     say(f'  {props.get("ro.product.manufacturer", "")} {props.get("ro.product.model", "")} ({name}), '
         f'Android {props.get("ro.build.version.release", "?")}')
     out = out_root / name
@@ -419,7 +419,7 @@ def here(a, device) -> int:
     if not device.has_root():
         raise Stop(NEEDS_ROOT)
     props = device.props()
-    name = OcProfileLib.slug(props.get('ro.product.vendor.device') or props.get('ro.product.device', '')) or 'phone'
+    name = OcProfileLib.codename(props) or 'phone'
     out = (a.out or HERE / 'out') / name
     step('Reading the phone (nothing is written to it)')
     Dump(device, out / 'dump', say).run(root=True, firmware=not a.no_firmware)
@@ -487,7 +487,7 @@ def recovery(a, device) -> int:
         root = OcRecoveryLib.IN_RAM
         say(f'  note: no storage to keep it on (encrypted?): it stays in RAM. Before a restart: adb pull {root}')
     props = device.props()
-    name = OcProfileLib.slug(props.get('ro.product.vendor.device') or props.get('ro.product.device', '')) or 'phone'
+    name = OcProfileLib.codename(props) or 'phone'
     out = root / name
     step('1. Reading the phone')
     Dump(device, out / 'dump', say).run(root=True, firmware=False)
@@ -862,7 +862,7 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
             return firmware(a, device)
         if a.command == 'dump':
             props = device.props() if device.state() == 'android' else {}
-            name = OcProfileLib.slug(props.get('ro.product.vendor.device') or props.get('ro.product.device', '')) or 'phone'
+            name = OcProfileLib.codename(props) or 'phone'
             out = a.out or HERE / 'out' / name / 'dump'
             step(f'Dump into {out}')
             Dump(device, out, say).run(root=a.root, firmware=not a.no_firmware)

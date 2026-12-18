@@ -55,6 +55,8 @@ def phone(chip: str = 'mt6765', port: int = 0x11200000, phy: int = 0x11CC0000) -
 
 FEMTO = {'compatible': b'qcom,usb-hsphy-snps-femto\0', 'reg-names': b'hsusb_phy_base\0',
          'qcom,param-override-seq': cells(0xe6, 0x6c, 0x8b, 0x70, 0x16, 0x74)}
+EUSB2 = {'compatible': b'qcom,usb-snps-eusb2-phy\0', 'reg': cells(0x88e3000, 0x154, 0x88e2000, 4, 0xc276000, 4),
+         'reg-names': b'eusb2_phy_base\0eud_enable_reg\0eud_detect_reg\0', 'clocks': cells(0x35, 0, 0x36, 3)}
 QUSB_V2 = {'compatible': b'qcom,qusb2phy-v2\0', 'reg-names': b'qusb_phy_base\0efuse_addr\0',
            'qcom,qusb-phy-reg-offset': cells(0x240, 0x1a0, 0x210, 0x230, 0xa8, 0x254, 0x198, 0x27c, 0x280, 0x284, 0x288, 0x28c),
            'qcom,qusb-phy-init-seq': cells(0x23, 0x210, 0x03, 0x04, 0x7c, 0x18c)}
@@ -169,9 +171,44 @@ class Usb(unittest.TestCase):
         usb = self.profile(snapdragon('sdm660', QUSB, 0xA800000), '')['usb']
         self.assertIn('until 0x88e3038 0x20 0x20', usb['steps'])
         self.assertIn('change 0x88e3004 0x80 0x0', usb['steps'])
-        eusb = {**FEMTO, 'compatible': b'qcom,usb-snps-eusb2-phy\0'}
-        self.assertIn('usb-snps-eusb2-phy', self.profile(snapdragon('kalama', eusb), '')['usb']['why'])
+        other = {**FEMTO, 'compatible': b'qcom,usb-m31-eusb2-phy\0'}
+        self.assertIn('usb-m31-eusb2-phy', self.profile(snapdragon('sun', other), '')['usb']['why'])
         self.assertIn('init-seq', self.profile(snapdragon('sdm660', {**QUSB, 'qcom,qusb-phy-init-seq': b''}), '')['usb']['why'])
+
+    def kalama(self, crystal: int = 76_800_000, chip: str = 'kalama') -> fdt.Node:
+        root = snapdragon(chip, EUSB2, gdsc=0x39004, stream=0x40)
+        soc = root.find('/soc')
+        soc.child('xo_board', create=True).props = {'compatible': b'fixed-clock\0', 'clock-frequency': cells(crystal)}
+        soc.child('clock-controller@1fc0000', create=True).props = {
+            'compatible': b'qcom,kalama-tcsrcc\0syscon\0', 'reg': cells(0x1fc0000, 0x30000), 'phandle': cells(0x36)}
+        return root
+
+    def test_the_eusb2_phy(self):
+        """8 Gen 2 (issue 1, a Xiaomi 13): the PHY's reference clock before its reset, its reset before its settings, its
+        settings while it is held, and let go last."""
+        p = self.profile(self.kalama(), '')
+        usb = p['usb']
+        self.assertEqual((usb['controller'], usb['base'], usb['stream'], usb['clocks']), ('DWC3', 0xA600000, 0x40, True))
+        steps = usb['steps']
+        order = ['until 0x139004 0x80000000 0x80000000', 'until 0x139018 0x80000000 0x0', 'change 0x1fd5118 0x1 0x1',
+                 'change 0x112000 0x1 0x1', 'change 0x112000 0x1 0x0', 'change 0x88e3050 0x2 0x2', 'change 0x88e3054 0x70 0x40',
+                 'change 0x88e305c 0xff 0xc8', 'change 0x88e3050 0x2 0x0']
+        self.assertEqual([steps.index(step) for step in order], sorted(steps.index(step) for step in order))
+        self.assertTrue(any('answers adb' in line for line in OpenCore.usb_lines(p)))
+        config = config_of(p)
+        self.assertEqual([e for e in C.check_config(config, kernel=False)[0] if 'Usb' in e], [])
+        self.assertTrue(OcUsbLib.entry(config['UEFI']['Usb']))
+
+    def test_the_eusb2_phys_clock(self):
+        steps = self.profile(self.kalama(38_400_000), '')['usb']['steps']       # (half of it: 19.2 MHz)
+        self.assertIn('change 0x88e305c 0xff 0x90', steps)
+        self.assertIn('change 0x88e3060 0xff 0x1', steps)
+        self.assertIn('not known', self.profile(self.kalama(50_000_000), '')['usb']['why'])
+        # a chip whose clocks are not known: the PHY all the same, no clock guessed
+        usb = self.profile(self.kalama(chip='pineapple'), '')['usb']
+        self.assertFalse(usb['clocks'])
+        self.assertIn('change 0x88e3050 0x2 0x0', usb['steps'])
+        self.assertFalse([s for s in usb['steps'] if ' 0x1fd' in s or ' 0x112' in s])
 
     def test_clocks_only_where_they_are_known(self):
         # a chip not in the table, and the second port of one that is: the power by the tree, no clock guessed

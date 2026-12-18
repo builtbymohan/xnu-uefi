@@ -107,8 +107,8 @@ its clock's from the phone's device tree, and writes the steps into `config.plis
 what came of it. OpenDuet drives two kinds of controllers:
 
 - MediaTek's MUSB (USB 2 phones);
-- a Snapdragon's DWC3, at USB 2 speed, with the PHYs `qusb2phy`, `qusb2phy-v2` and `usb-hsphy-snps-femto`. The newest chips (8 Gen 2
-  and on) have another PHY, eUSB2: no driver yet.
+- a Snapdragon's DWC3, at USB 2 speed, with the PHYs `qusb2phy`, `qusb2phy-v2` and `usb-hsphy-snps-femto`, and `usb-snps-eusb2-phy` of
+  the 8 Gen 2 and newer. That last one was written after the public sources and has not been seen on a phone yet.
 
 With any other, such as the USB 3 one of bigger MediaTeks, the UEFI starts all the same and does not answer adb. The
 DWC3 was seen to work on a phone, the POCO X5 Pro (Snapdragon 778G); the MUSB only on a model of it so far.
@@ -120,7 +120,7 @@ under it after some seconds: what the port says of itself. Send a photo of it.
 
 | Phone | The ZIP | Its image |
 | --- | --- | --- |
-| Snapdragon 845 and newer | yes | OpenDuet, the loader, and the kernel if the ZIP has one; adb without a kernel, up to 8 Gen 1 |
+| Snapdragon 845 and newer | yes | OpenDuet, the loader, and the kernel if the ZIP has one; adb without a kernel (8 Gen 2 and newer: not tried yet) |
 | Snapdragon up to 835 | yes | OpenDuet and the loader; the kernel needs ARMv8.2 and a GICv3 ([LK](LK.md)) |
 | MediaTek | yes | OpenDuet and the loader ([LK](LK.md#mediatek)), adb where the controller is a MUSB |
 | Exynos, Tensor | yes | OpenDuet and the loader, a draft: nobody has tried one |

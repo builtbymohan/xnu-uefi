@@ -52,6 +52,7 @@ QCOM_845 = (0xf004, (0x502c, 0x8201c, 0x6a004), 0xf00c, 0xf010, 0xf014, 0x12000,
 QCOM_CLOCKS = {
     'kona': QCOM_NEW, 'sm8250': QCOM_NEW, 'lahaina': QCOM_NEW, 'sm8350': QCOM_NEW, 'yupik': QCOM_NEW, 'sm7325': QCOM_NEW,
     'sc7280': QCOM_NEW,
+    'kalama': (0x39004, (0x39088, 0x3908c), 0x39018, 0x39024, 0x39028, 0x12000, 0x39044),
     'waipio': (0x49004, (0x49084, 0x49088), 0x49018, 0x49020, 0x49024, 0x22000, 0x49040),
     'sm8150': (0xf004, (0xf078, 0xf07c), 0xf010, 0xf014, 0xf018, 0x12000, 0xf034),
     'sm6150': (0xf004, (0xf078, 0xf07c, 0x6a004), 0xf010, 0xf014, 0xf018, 0xd000, 0xf034),
@@ -64,11 +65,14 @@ QCOM_CLOCKS = {
     'sdm660': (0xf004, (0x5018, 0xf03c, 0x6a004), 0xf008, 0xf00c, 0xf010, 0x12000, 0xf028),
     'msm8998': (0xf004, (0x5018, 0x82024, 0x6a004), 0xf008, 0xf00c, 0xf010, 0x12000, 0xf028),
 }
-QCOM_CLOCKS.update({'sm8450': QCOM_CLOCKS['waipio'], 'sm6350': QCOM_CLOCKS['lagoon'], 'sm6125': QCOM_CLOCKS['trinket'],
+QCOM_CLOCKS.update({'sm8550': QCOM_CLOCKS['kalama'], 'sm8450': QCOM_CLOCKS['waipio'], 'sm6350': QCOM_CLOCKS['lagoon'], 'sm6125': QCOM_CLOCKS['trinket'],
                     'sm6375': QCOM_CLOCKS['blair'], 'sdm636': QCOM_CLOCKS['sdm660'], 'sdm630': QCOM_CLOCKS['sdm660']})
+# the switch of the eUSB2 PHY's reference clock, in the unit its tree calls tcsrcc
+EUSB2_REFERENCE = {'kalama': 0x15118, 'sm8550': 0x15118}
 GPLL0_FIFTH = 0x109             # a source's settings: GPLL0 (600 MHz on all of them) / 5
 QSCRATCH = 0xf8800              # Qualcomm's own registers around the controller
 SNPS, QUSB, QUSB_V2 = 'qcom,usb-hsphy-snps-femto', 'qcom,qusb2phy', 'qcom,qusb2phy-v2'
+EUSB2 = 'qcom,usb-snps-eusb2-phy'
 PHY_AT = 0x800                  # the USB 2 port's registers in its PHY's block
 
 
@@ -132,6 +136,47 @@ def snps_steps(phy: int, node: fdt.Node) -> list[str]:
             *(f'write {phy + at:#x} {value:#x}' for at, value in pairs(node, 'qcom,param-override-seq')),
             change(0x5c, 1, 1), change(0x64, 0xc, 0xc), change(0x3c, 1, 1), change(0x54, 4), change(0x50, 2),
             change(0x64, 8), change(0x94, 2), 'wait 100']
+
+
+def eusb2_steps(phy: int, node: fdt.Node, crystal: int) -> list[str]:
+    """Synopsys's eUSB2 PHY (8 Gen 2 and newer), in the order Linux's phy-qcom-snps-eusb2.c has. CRYSTAL: the phone's, in Hz;
+    the PHY gets half of it. The repeater between this PHY and the socket is a part of the power chip, behind a bus of its
+    own: it stays as the bootloader left it."""
+    def change(at: int, mask: int, value: int = 0) -> str:
+        return f'change {phy + at:#x} {mask:#x} {value:#x}'
+    settings = {19_200_000: (0x00, 0x90, 0x01), 38_400_000: (0x40, 0xc8, 0x00)}.get(crystal // 2)
+    if settings is None:
+        raise UsbError(f'its eUSB2 PHY\'s clock is of {crystal // 2} Hz, and what to set for that is not known')
+    select, low, high = settings
+    return [change(0x94, 2, 2), change(0x50, 2, 2), 'wait 10', change(0x54, 9, 9), change(0x130, 4, 4), change(0x98, 0x40),
+            change(0xb8, 1, 1),
+            change(0x54, 0x70, select), change(0x5c, 0xff, low), change(0x60, 0xff, high),      # (its PLL, for that clock)
+            change(0x58, 0xfe, 2), change(0x68, 0xff, 0x21), change(0x6c, 0xdf, 0x50), change(0x70, 7),
+            change(0x64, 0x10, 0x10),
+            change(0x7c, 0x7f, 0x48), change(0x78, 0xf8, 0x18),                                 # (the line's levels)
+            *(f'write {phy + at:#x} {value:#x}' for at, value in pairs(node, 'qcom,param-override-seq')),
+            change(0x64, 0xc, 0xc), change(0x3c, 1, 1), change(0x54, 2, 2), change(0x54, 4), change(0x50, 2),
+            change(0x64, 8), 'wait 100']
+
+
+def crystal_of(root: fdt.Node) -> int:
+    """The phone's crystal, from which all its clocks come: "xo_board" in the tree. 76.8 MHz on every chip with an eUSB2 PHY."""
+    for _, node in root.walk():
+        if re.fullmatch(r'xo[-_]board(-clk)?', node.name) and node.cell('clock-frequency'):
+            return node.cell('clock-frequency')
+    return 76_800_000
+
+
+def eusb2_reference(root: fdt.Node, regs, chip: str, phy: fdt.Node) -> list[str]:
+    """The PHY's reference clock let through to it; [] where the switch's place is not known: it stays as it was left."""
+    paths, at = phandles(root), EUSB2_REFERENCE.get(chip)
+    for cell in phy.cells('clocks'):
+        unit = paths.get(cell)
+        if at and unit and any('tcsrcc' in c for c in root.find(unit).compatible()) and regs.get(unit):
+            base, size = regs[unit][0]
+            if at < size:
+                return [f'change {base + at:#x} 0x1 0x1', 'wait 10']
+    return []
 
 
 def qusb_steps(phy: int, node: fdt.Node, second: bool, differential: bool) -> list[str]:
@@ -264,11 +309,11 @@ def dwc3(root: fdt.Node, regs, path: str) -> dict:
     inner = [child for child in node.children if child.cells('usb-phy')] + [node]
     kinds, phy = [], None
     for each in named(inner[0].cells('usb-phy')):
-        kind = next((k for k in (SNPS, QUSB_V2, QUSB) if k in root.find(each).compatible()), None)
+        kind = next((k for k in (SNPS, EUSB2, QUSB_V2, QUSB) if k in root.find(each).compatible()), None)
         kinds += root.find(each).compatible()
         if kind and regs.get(each) and phy is None:
             names, phy = root.find(each).strings('reg-names'), each
-            which = next((i for i, n in enumerate(names) if n in ('hsusb_phy_base', 'qusb_phy_base')), 0)
+            which = next((i for i, n in enumerate(names) if n in ('hsusb_phy_base', 'eusb2_phy_base', 'qusb_phy_base')), 0)
             phy_base, phy_kind = regs[each][min(which, len(regs[each]) - 1)][0], kind
     if phy is None:
         raise UsbError(f'its USB 2 PHY is none known here ({", ".join(kinds) or "the tree names none"})')
@@ -281,10 +326,14 @@ def dwc3(root: fdt.Node, regs, path: str) -> dict:
     gdsc = regs[supply[0]][0][0] if supply else gcc + row[0] if gcc and row else 0
     known = bool(row and gcc and gdsc == gcc + row[0])          # (the phone's main port, not its second one)
     steps = qcom_clock_steps(gcc, row, gdsc) if known else power_steps(gdsc) if gdsc else []
+    if phy_kind == EUSB2:
+        steps += eusb2_reference(root, regs, chip, root.find(phy))
     if known:
         steps += [f'change {gcc + row[5]:#x} 0x1 0x1', 'wait 150', f'change {gcc + row[5]:#x} 0x1 0x0', 'wait 100']
     if phy_kind == SNPS:
         steps += snps_steps(phy_base, root.find(phy))
+    elif phy_kind == EUSB2:
+        steps += eusb2_steps(phy_base, root.find(phy), crystal_of(root))
     else:
         scheme = root.find(phy).string('qcom,phy-clk-scheme')
         steps += qusb_steps(phy_base, root.find(phy), phy_kind == QUSB_V2,

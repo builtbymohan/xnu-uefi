@@ -20,6 +20,24 @@ def slug(text: str) -> str:
     return re.sub(r'[^a-z0-9-]+', '-', (text or '').lower()).strip('-')
 
 
+# The codename, where Android or the bootloader says it, the surest first. Some makers build one system or one vendor
+# partition for many phones, and it says its own name there (Xiaomi's "mivendor"): that is no phone's, and is passed over.
+NAMED = ('ro.product.vendor.device', 'ro.product.odm.device', 'ro.product.device', 'ro.build.product', 'ro.boot.hwname',
+         'ro.product.product.device', 'ro.product.system.device')
+SHARED = re.compile(r'(mi(vendor|system|product|odm)|missi|mssi|qssi|gsi|generic|vendor|common|twrp)([_-]\w+)*', re.I)
+
+
+def names_of(props: dict) -> list[str]:
+    """Every name of the phone itself its properties have, the surest first."""
+    found = [props.get(key, '').strip() for key in NAMED]
+    return list(dict.fromkeys(name for name in found if name and not SHARED.fullmatch(name)))
+
+
+def codename(props: dict) -> str:
+    """The phone's codename; where there are only shared ones, the first of those; '' for none."""
+    return slug(next(iter(names_of(props) or [props[key] for key in NAMED if props.get(key)]), ''))
+
+
 def known(name: str) -> dict:
     entry = DEVICES.get(name, {})
     return entry if isinstance(entry, dict) else {}
@@ -185,7 +203,7 @@ def profile(dump: Path) -> dict:
     regs = regs_by_path(root) if root else {}
     compatible = root.compatible() if root else []
     msm = root.cell('qcom,msm-id') if root else None
-    name = slug(props.get('ro.product.vendor.device') or props.get('ro.product.device', ''))
+    name = codename(props)
     soc, soc_from = socs.identify(props, compatible, msm)
     p = {
         'codename': name,

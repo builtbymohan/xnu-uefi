@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- adb in the UEFI for phones with an eUSB2 PHY (`qcom,usb-snps-eusb2-phy`, the 8 Gen 2 and newer), after Linux's driver, and
+  the 8 Gen 2's clocks. On a newer chip the clocks stay as the bootloader left them. Not seen on a phone yet: issue 1.
+- The codename is the phone's own. A name many phones have, such as "mivendor" of Xiaomi's vendor partition, is passed over
+  for the next one the phone says. Installing checks an image by the phone's own names only, so that one made for another
+  phone with the same vendor partition is refused. An image made under such a name has to be made again.
+
 ## 0.8.0 (2026-12-18)
 
 - The UEFI has a repository of its own. The kernel, its drivers and the Arcturus Engine are hackios-xnu-kernel's, and

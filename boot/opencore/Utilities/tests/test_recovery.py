@@ -19,7 +19,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).res
 import test_lk as lk  # noqa: E402
 from Library import OcBootImageLib as bootimg  # noqa: E402
 from Library import OcConfigurationLib as C  # noqa: E402
-from Library import OcDualLib, OcDuetLib, OcInstallLib, OcLkLib, OcRecoveryLib  # noqa: E402
+from Library import OcDualLib, OcDuetLib, OcInstallLib, OcLkLib, OcProfileLib, OcRecoveryLib  # noqa: E402
 from Library.OcAdbLib import DeviceError  # noqa: E402
 from Library.OcDumpLib import Dump  # noqa: E402
 from Platform.OpenCore import OpenCore, OpenCoreBoot, OpenCoreBuild  # noqa: E402
@@ -51,6 +51,21 @@ class Recovery(unittest.TestCase):
         self.assertEqual((props['ro.boot.slot_suffix'], props['ro.boot.hardware']), ('_b', 'qcom'))
         self.assertNotIn('persist.sys.x', props)
         self.assertNotIn('ro.boot.uid', props)                # (private: OcDumpLib.PRIVATE_WORDS)
+
+    def test_a_name_many_phones_have_is_not_the_codename(self):
+        """Issue 1: a Xiaomi 13 came out as "mivendor", what Xiaomi's vendor partition says on many phones."""
+        name = OcProfileLib.codename
+        self.assertEqual(name({'ro.product.vendor.device': 'mivendor', 'ro.product.device': 'fuxi'}), 'fuxi')
+        self.assertEqual(name({'ro.product.vendor.device': 'mivendor', 'ro.product.odm.device': 'fuxi',
+                               'ro.product.device': 'twrp_common'}), 'fuxi')
+        self.assertEqual(name({'ro.product.vendor.device': 'mivendor', 'ro.product.device': 'missi',
+                               'ro.boot.hwname': 'fuxi'}), 'fuxi')
+        for own in ('redwood', 'missouri', 'miatoll', 'generic1', 'OnePlus2'):
+            self.assertEqual(name({'ro.product.vendor.device': own, 'ro.product.device': 'x'}), own.lower())
+        self.assertEqual(name({'ro.product.vendor.device': 'mivendor'}), 'mivendor')    # (nothing better is known)
+        self.assertEqual(name({}), '')
+        phone = Played({'getprop': '[ro.product.device]: [fuxi]\n', 'cat /vendor/build.prop': 'ro.product.vendor.device=mivendor\n'})
+        self.assertEqual(OcInstallLib.phone_names(phone), {'fuxi'})                     # (no other Xiaomi's image passes)
 
     def test_the_linkers_warnings_are_not_answers(self):
         """A recovery in which linkerconfig did not run: its linker warns before every program's own words."""

@@ -107,8 +107,8 @@ Recovery может сказать, что ZIP не подписан: так и 
 экране recovery. OpenDuet умеет работать с двумя видами контроллеров:
 
 - MUSB от MediaTek (телефоны с USB 2);
-- DWC3 у Snapdragon, на скорости USB 2, с PHY `qusb2phy`, `qusb2phy-v2` и `usb-hsphy-snps-femto`. У самых новых чипов (8 Gen 2 и
-  новее) PHY другой, eUSB2: для него драйвера пока нет.
+- DWC3 у Snapdragon, на скорости USB 2, с PHY `qusb2phy`, `qusb2phy-v2` и `usb-hsphy-snps-femto`, а также
+  `usb-snps-eusb2-phy` у 8 Gen 2 и новее. Последний написан по открытым исходникам, на телефоне его ещё не проверяли.
 
 С другим контроллером (например, USB 3 у старших MediaTek) UEFI запустится, но по adb отвечать не будет. DWC3 проверен на
 телефоне: POCO X5 Pro (Snapdragon 778G). MUSB пока только на модели контроллера.
@@ -120,7 +120,7 @@ Recovery может сказать, что ZIP не подписан: так и 
 
 | Телефон | ZIP | Образ |
 | --- | --- | --- |
-| Snapdragon 845 и новее | работает | OpenDuet, loader и ядро, если оно есть в ZIP; без ядра отвечает по adb, до 8 Gen 1 включительно |
+| Snapdragon 845 и новее | работает | OpenDuet, loader и ядро, если оно есть в ZIP; без ядра отвечает по adb (8 Gen 2 и новее: ещё не пробовали) |
 | Snapdragon до 835 включительно | работает | OpenDuet и loader; ядру нужны ARMv8.2 и GICv3 ([LK](LK.ru.md)) |
 | MediaTek | работает | OpenDuet и loader ([LK](LK.ru.md#mediatek)); adb, если контроллер MUSB |
 | Exynos, Tensor | работает | OpenDuet и loader, черновик: никто ещё не пробовал |

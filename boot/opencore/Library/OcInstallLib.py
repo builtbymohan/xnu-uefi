@@ -23,7 +23,7 @@ import struct
 import zlib
 from pathlib import Path
 
-from . import OcBootImageLib, OcDualLib, OcLkLib
+from . import OcBootImageLib, OcDualLib, OcLkLib, OcProfileLib
 from .OcAdbLib import Device, DeviceError
 
 TARGETS = ('recovery', 'boot')
@@ -113,8 +113,12 @@ def ready(device: Device, target: str) -> str:
 
 
 def phone_names(device: Device) -> set[str]:
-    return {device.su(f'getprop {prop}').strip().lower()
-            for prop in ('ro.product.device', 'ro.product.vendor.device', 'ro.product.board', 'ro.build.product')} - {''}
+    """What this phone is called, in lower case. No name that other phones have too (OcProfileLib.SHARED): an image of another
+    phone must not pass for this one's."""
+    props = device.props()
+    board = props.get('ro.product.board', '').strip()
+    return {name.lower() for name in OcProfileLib.names_of(props)
+            + ([board] if board and not OcProfileLib.SHARED.fullmatch(board) else [])}
 
 
 def record_of(device: Device, folder: str, block: str) -> dict:
@@ -167,7 +171,7 @@ def check_image(device: Device, image: str, products: list[str], block: str) -> 
     names = phone_names(device)
     if not names & {p.lower() for p in products}:
         raise DeviceError(f'the image was made for {", ".join(products) or "no phone it names"}, this one is '
-                          f'{", ".join(sorted(names))}: not written')
+                          f'{", ".join(sorted(names)) or "a phone with no name of its own"}: not written')
     size = int(done(device, f'wc -c < {quoted(image)}').strip())
     room = int(done(device, f'blockdev --getsize64 {quoted(block)}').strip())
     if size > room:
@@ -286,7 +290,7 @@ def dual(device: Device, pick: bytes, darwin: bytes, products: list[str], work: 
     names = phone_names(device)
     if not names & {p.lower() for p in products}:
         raise DeviceError(f'Darwin was built for {", ".join(products) or "no phone it names"}, this one is '
-                          f'{", ".join(sorted(names))}: not written')
+                          f'{", ".join(sorted(names)) or "a phone with no name of its own"}: not written')
     if partition(device, 'recovery'):
         raise DeviceError('this phone has a recovery partition of its own: install there (--target recovery)')
     if not normal_start_is_marked(device):
