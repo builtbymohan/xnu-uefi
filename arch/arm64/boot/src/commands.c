@@ -6,6 +6,9 @@ fb_command(char *cmd)
 	int busy = running_live != NULL;
 
 	host_last_cmd = READ_SYSREG(CNTVCT_EL0);
+	if (!busy && (starts_with(cmd, "oem ramdisk") || starts_with(cmd, "oem dsu") || starts_with(cmd, "download:"))) {
+		spill_back();           /* (they read and write the image where it lies) */
+	}
 
 	{
 		if (busy && (starts_with(cmd, "oem ramdisk") || starts_with(cmd, "download:") || starts_with(cmd, "oem run") ||

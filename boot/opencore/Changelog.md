@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- More RAM for iOS: as a kernel starts, the loader moves the end of the system's image into RAM outside the kernel's one
+  window (what the firmware's memory map has free, 128 MB left to the firmware; on the POCO X5 Pro 911 MB below 4 GB) and
+  names the pieces to the kernel (`rdtail=`), which reads its RAM disk through them. A kernel that does not know the word is
+  given the image whole. Without it iOS had some 2 GB on an 8 GB phone, and killed its own window server for want of
+  memory. The arithmetic is tested on a computer; not yet started on a phone.
+- `adb exec-out out`: the files the last run left for the computer (the kernel's `out_mb=N`).
+- Less heat under iOS, from the phone's own tables: the cores' speed follows the load under the thermal limit too (before,
+  the limit turned that off and every core stood at its top speed); the window server's frames are shown where they lie and
+  not copied by the processor, from memory the loader keeps below 4 GB; 60 frames a second at most while nobody touches
+  the screen, the panel's full rate under a finger (`fb_calm_hz`). Seen on the POCO X5 Pro: every frame shown without a
+  copy, no underrun, 60 a second at rest.
 - The loader reads the phone's own firmware itself, at every start: the loader's read-only file systems (super's
   logical partitions, ext4, EROFS with LZ4, FAT, exFAT) and the slot the phone runs, and what to read worked out from the phone's own device tree (the battery's kind, the GPU,
   the remote processors' images, Wi-Fi, Bluetooth, touch, haptic, amplifier, the panel in use), for any phone and not a

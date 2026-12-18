@@ -141,7 +141,7 @@ push_begin(void)
 		push.to = (uint8_t *)(win_base + RESIDENT_RD_OFFSET);
 		adb_progress("the system", 0, push.whole, 0);
 		adb_status(ADB_TAKING);
-		resident_rd_size = 0;
+		resident_rd_size = spilled = 0;
 		memcpy(push.to, h, sizeof(push.head));
 	} else {
 		push_fail("neither a kernel's payload nor an APFS image: nothing taken");

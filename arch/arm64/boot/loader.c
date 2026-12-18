@@ -66,6 +66,7 @@
 #include "src/window.c"           /* the kernel's memory: the firmware's map and the block chosen from it */
 #include "src/pac.c"              /* pointer authentication of the kernel image: keys, and the image's pointers signed */
 #include "src/picker.c"           /* what to start, chosen with the phone's keys */
+#include "src/spill.c"            /* the end of the system's image in RAM the kernel has no use for */
 #include "src/run.c"              /* the kernel loaded, given its device tree and boot arguments, and run */
 #include "src/usb.c"              /* the USB command channel: a small server of the fastboot protocol */
 #include "src/dsu_write.c"        /* the system image written through its extents, and nowhere else */

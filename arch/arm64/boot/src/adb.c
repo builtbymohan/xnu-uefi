@@ -869,7 +869,7 @@ adb_command(const char *given)
 	}
 	if (running_live != NULL && (str_eq(line, "memory") || str_eq(line, "tree") || starts_with(line, "peek ") ||
 	    str_eq(line, "fastboot") || starts_with(line, "read ") || str_eq(line, "partitions") || str_eq(line, "images") ||
-	    str_eq(line, "drop") || str_eq(line, "start") ||
+	    str_eq(line, "out") || str_eq(line, "drop") || str_eq(line, "start") ||
 	    starts_with(line, "start "))) {
 		adb_print("a system is running: log, stop, reboot and poweroff are what there is meanwhile\n");
 		return;
@@ -884,6 +884,7 @@ adb_command(const char *given)
 		    "partitions              the phone's partitions and their sizes\n"
 		    "read NAME [OFF [LEN]]   a partition as it is, read only (adb exec-out read vendor_a > vendor_a.img)\n"
 		    "images                  what adb push FILE /ram/ has brought, and the RAM there is for it\n"
+		    "out                     the files the last run left (boot-arg out_mb=N; adb exec-out out > out.raw)\n"
 		    "start [ARGUMENTS]       start it: the kernel pushed, the system pushed as its root, on all cores but one\n"
 		    "stop                    end the system that runs\n"
 		    "drop                    forget what was pushed\n"
@@ -917,6 +918,16 @@ adb_command(const char *given)
 		adb_peek(arg);
 	} else if (starts_with(line, "read ")) {
 		adb_read(arg);
+	} else if (str_eq(line, "out")) {
+		/* what the last kernel was given to hand over: /dev/darwin-out or a recording of the sound (bsd/dev/board/audio.c) */
+		if (sound_data == NULL) {
+			adb_print("the last run left nothing (boot-arg out_mb=N)\n");
+		} else if (adb_to->shell) {
+			adb_print("%d bytes, not for a terminal: adb exec-out out > out.raw\n", sound_len);
+		} else {
+			adb_flush();
+			adb_write(sound_data, sound_len);
+		}
 	} else if (str_eq(line, "partitions")) {
 		adb_partitions();
 	} else if (str_eq(line, "images")) {
@@ -931,7 +942,7 @@ adb_command(const char *given)
 			adb_print("nothing runs\n");
 		}
 	} else if (str_eq(line, "drop")) {
-		resident_rd_size = 0;
+		resident_rd_size = spilled = 0;
 		((struct payload_header *)PAYLOAD_BASE)->magic = 0;
 		adb_print("forgotten\n");
 	} else if (str_eq(line, "fastboot")) {

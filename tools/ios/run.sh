@@ -88,7 +88,7 @@ PY
 ) || die "$BOARD: no package of it here (arch/arm64/boot/dts)"
 	[ -z "$PROFILE" ] || profile=$(cd "$KERNEL_TREE" && "$PYTHON3" tools/defconfig.py "$PROFILE")
 	# (one of each name, the last given: the profile's over the board's, ARGS and what run.sh adds over both)
-	# (and Bluetooth off: its firmware is not in the small image unless build.sh small BOARD found it)
+	# (and Bluetooth off, though its firmware is in the small image: bt=2 has not been tried on a phone this way. ARGS=bt=2)
 	"$PYTHON3" - "$own $profile bt=0 ${ARGS:-} $*" <<'PY'
 import sys
 out = {}

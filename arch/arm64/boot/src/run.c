@@ -134,6 +134,7 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 			print("rdres %x: past the RAM given to the kernel (%x bytes): not started\n", pi.resident_rd, win_size);
 			return 0;
 		}
+		spilled = 0;
 		resident_rd_size = pi.resident_rd;
 	}
 	if (pi.resident != NULL) {
@@ -147,13 +148,15 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 			    (uint64_t)pi.resident_size, win_size);
 			return 0;
 		}
+		spilled = 0;
 		memcpy((void *)(phys_base + RESIDENT_RD_OFFSET), pi.resident, pi.resident_size);
 		resident_rd_size = pi.resident_size;
 		print("resident image from the payload: %x bytes\n", (uint64_t)pi.resident_size);
 	}
 	if (resident_rd_size != 0) {
 		uint64_t res_pa = phys_base + RESIDENT_RD_OFFSET;
-		uint64_t res_size = (resident_rd_size + PAGE_SIZE_MAX - 1) & ~(PAGE_SIZE_MAX - 1);
+		/* (what of it stays in the kernel's RAM: spill.c) */
+		uint64_t res_size = (resident_rd_size - spill_out(kernel, pi.kernel_size) + PAGE_SIZE_MAX - 1) & ~(PAGE_SIZE_MAX - 1);
 
 		if (kern_hi + rd_size > res_pa) {
 			print("kernel and ramdisk overlap the resident image\n");
@@ -408,6 +411,14 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 		text[k++] = (char)('0' + (LOW_DMA_SIZE >> 20) % 10);
 		text[k++] = ' ';
 		text[k] = 0;
+		for (const char *c = text; *c && n < BOOT_LINE_LENGTH - 1; c++) {
+			ba->commandLine[n++] = *c;
+		}
+	}
+	if (spilled != 0) {
+		static char text[SPILL_PIECES * 24 + 16];
+
+		spill_argument(text, sizeof(text));
 		for (const char *c = text; *c && n < BOOT_LINE_LENGTH - 1; c++) {
 			ba->commandLine[n++] = *c;
 		}
