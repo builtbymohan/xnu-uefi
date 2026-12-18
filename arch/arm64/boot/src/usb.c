@@ -19,6 +19,11 @@ static int download_to_ramdisk;     /* set by "oem ramdisk" for the one download
 static int download_ramdisk_append; /* ... "oem ramdisk append": after what is there (an image over 4 GB, in pieces) */
 static uint8_t *usb_rx_buf, *usb_tx_buf;
 static int usb_connected;
+static int adb_waits;               /* the screen says that adb waits for a computer (adb.c) */
+static void adb_still_waits(void);
+static int usb_is_adb;              /* the port speaks adb, not fastboot (adb.c) */
+static void adb_poll(int64_t n);
+static void adb_offline(void);
 
 static const uint8_t usb_dev_desc[18] = { 18, 1, 0x10, 0x02, 0, 0, 0, 64, 0xd1, 0x18, 0x0d, 0xd0, 0x00, 0x01, 1, 2, 3, 1 };
 static const uint8_t usb_ss_dev_desc[18] = { 18, 1, 0x00, 0x03, 0, 0, 0, 9, 0xd1, 0x18, 0x0d, 0xd0, 0x00, 0x01, 1, 2, 3, 1 };
@@ -47,19 +52,35 @@ static const uint8_t usb_str_prod[20] = { 20, 3, 'x', 0, 'n', 0, 'u', 0, 'l', 0,
 static const uint8_t usb_str_serial[20] = { 20, 3, 'x', 0, 'n', 0, 'u', 0, 'l', 0, 'o', 0, 'a', 0, 'd', 0, 'e', 0, 'r', 0 };
 static const uint8_t usb_str_iface[18] = { 18, 3, 'f', 0, 'a', 0, 's', 0, 't', 0, 'b', 0, 'o', 0, 'o', 0, 't', 0 };
 
+/* the same port as adb's (adb.c): the numbers Android's recoveries have, which a computer's adb and its drivers know */
+static const uint8_t adb_dev_desc[18] = { 18, 1, 0x00, 0x02, 0, 0, 0, 64, 0xd1, 0x18, 0x01, 0xd0, 0x00, 0x01, 1, 2, 3, 1 };
+static const uint8_t adb_cfg_desc[32] = {
+	9, 2, 32, 0, 1, 1, 0, 0x80, 0xfa,
+	9, 4, 0, 0, 2, 0xff, 0x42, 0x01, 4,   /* adb interface */
+	7, 5, USB_EP_IN, 2, 0x00, 0x02, 0,
+	7, 5, USB_EP_OUT, 2, 0x00, 0x02, 0,
+};
+static const uint8_t adb_str_mfr[14] = { 14, 3, 'D', 0, 'a', 0, 'r', 0, 'w', 0, 'i', 0, 'n', 0 };
+static const uint8_t adb_str_prod[10] = { 10, 3, 'U', 0, 'E', 0, 'F', 0, 'I', 0 };
+static const uint8_t adb_str_serial[22] = { 22, 3, 'U', 0, 'E', 0, 'F', 0, 'I', 0, '0', 0, '0', 0, '0', 0, '0', 0, '0', 0, '1', 0 };
+static const uint8_t adb_str_iface[8] = { 8, 3, 'a', 0, 'd', 0, 'b', 0 };
+
 static void EFIAPI
 usb_dummy_notify(void *event, void *ctx)
 {
 }
 
+/* the port on, as fastboot's or (ADB) as adb's */
 static int
-usb_start(void)
+usb_start(int adb)
 {
 	static const efi_guid usb_guid = DARWIN_USB_DEVICE_GUID;
 	static const efi_guid qcom_usb_guid = QCOM_USB_DEVICE_GUID;
 	static const efi_guid init_guid = QCOM_USB_INIT_EVENT_GUID;
 	static const void *cfg = usb_cfg_desc, *ss_cfg = usb_ss_cfg_desc;
 	static const void *strings[5] = { usb_str0, usb_str_mfr, usb_str_prod, usb_str_serial, usb_str_iface };
+	static const void *adb_cfg = adb_cfg_desc;
+	static const void *adb_strings[5] = { usb_str0, adb_str_mfr, adb_str_prod, adb_str_serial, adb_str_iface };
 	static usb_device_descriptor_set set;
 	void *event;
 
@@ -71,7 +92,7 @@ usb_start(void)
 			BS->close_event(event);
 		}
 		if (EFI_ERROR(BS->locate_protocol(&qcom_usb_guid, NULL, (void **)&USB))) {
-			print("usb: Darwin and vendor device protocols not found\n");
+			note("usb: Darwin and vendor device protocols not found\n");
 			return 0;
 		}
 	}
@@ -83,13 +104,19 @@ usb_start(void)
 	set.bos = usb_bos;
 	set.string_count = 5;
 	set.strings = strings;
+	if (adb) {                      /* (USB 2 only: nothing to say of SuperSpeed) */
+		set.device_descriptor = adb_dev_desc;
+		set.descriptors = &adb_cfg;
+		set.bos = NULL;
+		set.strings = adb_strings;
+	}
 	efi_status s = USB->start_ex(&set);
 	if (EFI_ERROR(s)) {
 		print("usb: start failed %x\n", s);
 		return 0;
 	}
-	if (EFI_ERROR(USB->allocate_transfer_buffer(USB_CHUNK, (void **)&usb_rx_buf)) ||
-	    EFI_ERROR(USB->allocate_transfer_buffer(USB_CHUNK, (void **)&usb_tx_buf))) {
+	if (usb_rx_buf == NULL && (EFI_ERROR(USB->allocate_transfer_buffer(USB_CHUNK, (void **)&usb_rx_buf)) ||
+	    EFI_ERROR(USB->allocate_transfer_buffer(USB_CHUNK, (void **)&usb_tx_buf)))) {
 		print("usb: no transfer buffers\n");
 		return 0;
 	}
@@ -118,6 +145,9 @@ usb_wait(uint8_t endpoint)
 			watch_stage(WATCH_USB_WAIT, endpoint);
 		}
 		USB->handle_event(&msg, &size, &data);
+		if (adb_waits) {
+			adb_still_waits();
+		}
 		if (msg == UsbDeviceEventDeviceStateChange) {
 			usb_connected = (data.device_state == UsbDeviceStateConnected);
 			return -1;

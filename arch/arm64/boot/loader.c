@@ -44,6 +44,16 @@
 #include "src/recovery_note.c"    /* Darwin in recovery's place: the "start recovery" note in misc cleared */
 #include "src/dsu_extents.c"      /* where the DSU image lies in userdata: Android's lp_metadata, read */
 #include "src/dsu_place.c"        /* the DSU image found on the phone, and read through its extents */
+#include "src/volume.h"           /* Android's file systems, read only: what a volume is, what is read through it */
+#include "src/lz4.c"              /* LZ4's block format, for EROFS */
+#include "src/super.c"            /* Android's dynamic partitions */
+#include "src/slot.c"             /* which slot the phone runs */
+#include "src/ext4.c"             /* ext2, ext3 and ext4 */
+#include "src/erofs.c"            /* EROFS */
+#include "src/fsfat.c"            /* FAT12, FAT16 and FAT32 */
+#include "src/exfat.c"            /* exFAT */
+#include "src/volume.c"           /* one door to all of them */
+#include "src/fwread.c"           /* the phone's own firmware, read from its partitions for the kernel's drivers */
 #include "src/ufs_service.c"      /* ufs=2, the service itself: the storage's units and partitions listed, the kernel's requests answered */
 #include "src/charger_start.c"    /* the firmware's charger protocols found, the first reading (charger.c reads) */
 #include "src/othercore_start.c"  /* the kernel on another core: started through the firmware's power interface, watched */
@@ -62,6 +72,7 @@
 #include "src/dsu.c"              /* the Darwin system image as an Android DSU image ("oem dsu") */
 #include "src/download.c"         /* where a download over USB goes, and how much of it fits */
 #include "src/commands.c"         /* the commands taken over USB */
+#include "src/adb.c"              /* the UEFI alone, with no kernel: it answers adb */
 #include "src/ramfb.c"            /* QEMU's display in the shape of the phone's screen */
 
 efi_status EFIAPI
@@ -76,8 +87,8 @@ efi_main(efi_handle image, efi_system_table *st)
 
 	BS->set_watchdog_timer(0, 0, 0, NULL);
 	console_banner();
-	print("XNULOADER v3  |  UEFI recovery\n");
-	print("CurrentEL=%x MIDR=%x MMFR0=%x CNTFRQ=%d image=%x\n", READ_SYSREG(CurrentEL) >> 2, READ_SYSREG(MIDR_EL1),
+	note("XNULOADER v3  |  UEFI recovery\n");
+	note("CurrentEL=%x MIDR=%x MMFR0=%x CNTFRQ=%d image=%x\n", READ_SYSREG(CurrentEL) >> 2, READ_SYSREG(MIDR_EL1),
 	    READ_SYSREG(ID_AA64MMFR0_EL1), READ_SYSREG(CNTFRQ_EL0), (uint64_t)(uintptr_t)&__ImageBase);
 	/* first of all: whatever goes wrong below, the next restart finds the boot partition as it was */
 	boot_once_restore();
@@ -106,10 +117,10 @@ efi_main(efi_handle image, efi_system_table *st)
 		if (on_qemu() && SCREEN.base == platform_qemu_virt.fb_base)
 			ramfb_phone_screen();
 		else if (on_qemu())
-			print("display: unknown framebuffer; keeping the firmware mode\n");
-		print("display %d x %d at %x\n", (uint64_t)SCREEN.width, (uint64_t)SCREEN.height, SCREEN.base);
+			note("display: unknown framebuffer; keeping the firmware mode\n");
+		note("display %d x %d at %x\n", (uint64_t)SCREEN.width, (uint64_t)SCREEN.height, SCREEN.base);
 	}
-	print("platform %s%s\n", PLAT->name, PLAT == &platform_given ? " (from OpenCore's boot data)" : "");
+	note("platform %s%s\n", PLAT->name, PLAT == &platform_given ? " (from OpenCore's boot data)" : "");
 
 	install_exception_hook();
 	wdt_arm();
@@ -124,7 +135,23 @@ efi_main(efi_handle image, efi_system_table *st)
 	if (!have_payload) {
 		print("no XNUP payload; entering USB recovery\n");
 	}
-	if ((!have_payload || pi.usb_mode) && usb_start()) {
+	/* OpenDuet, with no kernel in the image: the UEFI itself is what is there, and it answers adb (adb.c) */
+	if (have_payload && pi.kernel == NULL && duet_table() != NULL) {
+		adb_status(ADB_STARTING);
+		fb_can_adb = 1;
+		/* adb, fastboot when "adb shell fastboot" asks for it, and adb again on "fastboot oem adb" */
+		while (usb_start(1)) {
+			adb_loop();             /* (it comes back when fastboot is asked for) */
+			if (!usb_start(0)) {
+				break;
+			}
+			usb_command_loop();     /* (it comes back on "oem adb") */
+			BS->stall(100000);      /* (the OKAY on its way before the port goes) */
+			USB->stop();
+			usb_connected = 0;
+		}
+		adb_status(ADB_NONE);
+	} else if ((!have_payload || pi.usb_mode) && usb_start(0)) {
 		flush_log();
 		usb_command_loop();
 	}
@@ -132,9 +159,13 @@ efi_main(efi_handle image, efi_system_table *st)
 	 * on the screen. A reset would take it off before anyone has read it) */
 	if (!have_payload || pi.kernel == NULL) {
 		if (have_payload) {
-			print("\nThe UEFI and the loader run on this phone. There is no kernel in this image.\n");
-			print("To leave: hold the power key (with volume down on some phones) until the phone restarts.\n");
+			console_attribute(EFI_TEXT_ATTRIBUTE(EFI_TEXT_WHITE, EFI_TEXT_BLACK));
+			print("\nThe UEFI and the loader are running.\n");
+			console_attribute(EFI_TEXT_ATTRIBUTE(EFI_TEXT_LIGHTGRAY, EFI_TEXT_BLACK));
+			print("There is no kernel in this image.\n\n");
+			print("To leave, hold the power key\n(with volume down on some devices).\n\n");
 		}
+		console_attribute(EFI_TEXT_ATTRIBUTE(EFI_TEXT_DARKGRAY, EFI_TEXT_BLACK));
 		print("USB recovery unavailable; holding in loader\n");
 		flush_log();
 		for (;;) {

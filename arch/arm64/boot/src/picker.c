@@ -12,13 +12,13 @@
  * SoC's PMIC arbiter (version 5 only here). READS ONLY: the one thing written is the arbiter's command word that asks
  * for a read; nothing is written to a PMIC.
  */
-#include "../../../../boot/opencore/Platform/OpenDuet/Font.h"
+#include "../../../../boot/opencore/Platform/OpenDuet/Splash.h"
 
 #define KEY_POWER       1u
 #define KEY_UP          2u
 #define KEY_DOWN        4u
 
-static char picker_device[64], picker_partition[40];    /* unit_name= and darwin_part=, shown under the title */
+static char picker_partition[40];               /* darwin_part=, shown with the entries */
 static const char *picked_args = "";            /* what the choice adds to the boot arguments (run.c) */
 static int starts_with(const char *s, const char *prefix);
 
@@ -160,27 +160,15 @@ picker_fill(uint32_t x0, uint32_t y0, uint32_t w, uint32_t h, uint32_t rgb)
 	}
 }
 
-static uint32_t
-picker_text(uint32_t x, uint32_t y, uint32_t scale, const char *text, uint32_t rgb)
+/* TEXT, its capitals' top at Y; SIZE in pixels an em (Splash.h) */
+static void
+picker_text(uint32_t x, uint32_t y, uint32_t size, const char *text, uint32_t rgb)
 {
-	for (; *text; text++, x += 6 * scale) {
-		unsigned code = (unsigned char)*text;
+	struct splash s = { SCREEN.base, SCREEN.width, SCREEN.height, SCREEN.stride / 4 };
 
-		if (code >= 'a' && code <= 'z') {
-			code -= 'a' - 'A';
-		}
-		if (code < ' ' || code > 'Z') {
-			code = ' ';
-		}
-		for (unsigned row = 0; row < 7; row++) {
-			for (unsigned col = 0; col < 5; col++) {
-				if (font[code - ' '][row] & (0x10 >> col)) {
-					picker_fill(x + col * scale, y + row * scale, scale, scale, rgb);
-				}
-			}
-		}
+	for (int64_t pen = (int64_t)x * 256; *text; text++) {
+		pen = splash_letter(&s, pen, y, size, *text, rgb);
 	}
-	return x;
 }
 
 enum { PICK_DARWIN, PICK_VERBOSE, PICK_SAFE, PICK_ANDROID, PICK_OFF, PICKS };
@@ -212,23 +200,32 @@ picker_logo(uint32_t x0, uint32_t y0, uint32_t cell)
 	}
 }
 
+/* what stays as it is: the mark, the word */
+static void
+picker_head(void)
+{
+	uint32_t unit = SCREEN.width / 180 > 0 ? SCREEN.width / 180 : 1;
+	uint32_t margin = 12 * unit, top = SCREEN.height / 4;
+	uint32_t cell = unit / 2 > 0 ? unit / 2 : 1, logo = PICKER_MARK * cell;
+
+	/* (the mark on the left, the name beside it, as high as the screen allows) */
+	if (top > logo + 4 * unit) {
+		picker_logo(margin, top - logo - 4 * unit, cell);
+	}
+	struct splash s = { SCREEN.base, SCREEN.width, SCREEN.height, SCREEN.stride / 4 };
+	uint32_t word = 84 * unit;
+
+	splash_word(&s, margin + logo + 8 * unit, top - 4 * unit - (logo + splash_word_height(word)) / 2, word);
+}
+
 static void
 picker_draw(unsigned chosen, uint64_t seconds)
 {
 	/* (28 letters across, with their margins) */
 	uint32_t unit = SCREEN.width / 180 > 0 ? SCREEN.width / 180 : 1;
 	uint32_t margin = 12 * unit, row = 24 * unit, top = SCREEN.height / 4;
-	uint32_t cell = unit / 2 > 0 ? unit / 2 : 1, logo = PICKER_MARK * cell;
 	char text[40];
 
-	/* (the mark on the left, the name beside it, as high as the screen allows) */
-	if (top > logo + 4 * unit) {
-		picker_logo(margin, top - logo - 4 * unit, cell);
-	}
-	picker_text(margin + logo + 8 * unit, top - logo / 2 - 14 * unit, 3 * unit, "Darwin", PICKER_LIGHT);
-	if (picker_device[0] != '\0') {
-		picker_text(margin + logo + 8 * unit, top - logo / 2 + 12 * unit, unit, picker_device, PICKER_DIM);
-	}
 	for (unsigned i = 0; i < PICKS; i++) {
 		uint32_t y = top + i * (row + 4 * unit);
 		char label[64];
@@ -236,15 +233,15 @@ picker_draw(unsigned chosen, uint64_t seconds)
 		picker_label(i, label, sizeof(label));
 
 		picker_fill(margin, y, SCREEN.width - 2 * margin, row, i == chosen ? PICKER_LIGHT : PICKER_ROW);
-		picker_text(margin + 8 * unit, y + (row - 7 * unit) / 2, unit, label, i == chosen ? PICKER_BG : PICKER_WORDS);
+		picker_text(margin + 8 * unit, y + (row - 6 * unit) / 2, 8 * unit, label, i == chosen ? PICKER_BG : PICKER_WORDS);
 	}
 	uint32_t under = top + PICKS * (row + 4 * unit) + 10 * unit;
 
 	picker_fill(0, under, SCREEN.width, 40 * unit, PICKER_BG);
-	picker_text(margin, under, unit, "Volume: move  Power: start", PICKER_DIM);
+	picker_text(margin, under, 7 * unit, "Volume: move  Power: start", PICKER_DIM);
 	if (seconds != 0) {
 		format_into(text, sizeof(text), "%s in %d", pick_names[chosen], seconds);
-		picker_text(margin, under + 14 * unit, unit, text, PICKER_DIM);
+		picker_text(margin, under + 14 * unit, 7 * unit, text, PICKER_DIM);
 	}
 	flush_dcache(SCREEN.base, SCREEN.base + (uint64_t)SCREEN.stride * SCREEN.height);
 }
@@ -307,20 +304,14 @@ picker(const char *args)
 		return;
 	}
 	print("picker: %d seconds, keys: power, volume down%s\n", seconds, keys.has_up ? ", volume up" : "");
-	/* (the device's own name, as SMBIOS gives it, and the partition Darwin starts from) */
-	picker_device[0] = picker_partition[0] = '\0';
-	if (unit_value(args, "unit_name=", picker_device, sizeof(picker_device)) > 0) {
-		for (char *c = picker_device; *c; c++) {
-			*c = *c == '_' ? ' ' : *c;
-		}
-	} else {
-		picker_device[0] = '\0';
-	}
+	/* (the partition Darwin starts from) */
+	picker_partition[0] = '\0';
 	if (unit_value(args, "darwin_part=", picker_partition, sizeof(picker_partition)) <= 0) {
 		picker_partition[0] = '\0';
 	}
 	screen_quiet = 1;
 	picker_fill(0, 0, SCREEN.width, SCREEN.height, PICKER_BG);
+	picker_head();
 	/* (a key held on the way here -- volume up, to get to recovery -- counts only once it has been let go) */
 	last = down = keys_held();
 	from = READ_SYSREG(CNTVCT_EL0);

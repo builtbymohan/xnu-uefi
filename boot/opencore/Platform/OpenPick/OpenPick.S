@@ -9,12 +9,13 @@
  *
  * On a phone whose recovery lives in the boot partition, ABL puts androidboot.force_normal_boot=1 on the command line of
  * every start except one into recovery (volume up + power, or "reboot recovery"). So: that argument missing means
- * recovery was asked for, and Darwin starts in its place. Everything unclear starts Android: no device tree, a tree
- * with no androidboot. argument in it at all (a phone that keeps them in bootconfig), charging while powered off.
+ * recovery was asked for, and Darwin starts in its place. (Phones from before Android 10 have skip_initramfs in its stead;
+ * those with header 4 keep the arguments behind the RAM disk: Bootconfig.c.) Everything unclear starts Android: no device
+ * tree, no androidboot. argument anywhere, charging while powered off.
  * darwin.pick=darwin and darwin.pick=android say which by name (a boot image's own command line: for a try with
  * "fastboot boot", which is a normal start).
  *
- * The MMU is off here: memory is read a byte at a time, and there is no stack. x0 to x3 reach the next program as ABL
+ * The MMU is off here: memory is read a byte at a time. The stack is the end of this program's own 2 MiB. x0 to x3 reach the next program as ABL
  * gave them.
  */
 	.section .text.head, "ax"
@@ -80,8 +81,10 @@ look:
 	ldrb	w4, [x25]
 	cmp	w4, #'a'
 	b.eq	at_a
-	cmp	w4, #'h'
-	b.eq	at_h
+	cmp	w4, #'d'
+	b.eq	at_d
+	cmp	w4, #'s'
+	b.eq	at_s
 on:
 	add	x25, x25, #1
 	b	look
@@ -104,7 +107,14 @@ normal:
 	orr	x26, x26, #2
 	b	on
 
-at_h:
+at_s:
+	mov	x11, x25
+	adr	x10, s_skip
+	bl	match
+	cbnz	w12, normal
+	b	on
+
+at_d:
 	mov	x11, x25
 	adr	x10, s_pick
 	bl	match
@@ -112,15 +122,22 @@ at_h:
 	cmp	x11, x24
 	b.hs	on
 	ldrb	w4, [x11]
-	cmp	w4, #'h'
+	cmp	w4, #'d'
 	b.eq	to_darwin
 	cmp	w4, #'a'
 	b.eq	to_android
 	b	on
 
 looked:
-	tbz	x26, #0, to_android
 	tbnz	x26, #1, to_android
+	adr	x4, _head
+	add	x4, x4, #0x1f0, lsl #12
+	mov	sp, x4
+	mov	x0, x20
+	mov	x1, x24
+	and	x2, x26, #1
+	bl	recovery_asked
+	cbz	w0, to_android
 
 to_darwin:
 	ldr	x5, darwin_at
@@ -157,6 +174,8 @@ s_androidboot:
 	.asciz	"androidboot."
 s_normal:
 	.asciz	"force_normal_boot=1"
+s_skip:
+	.asciz	"skip_initramfs"
 s_charger:
 	.asciz	"mode=charger"
 s_pick:

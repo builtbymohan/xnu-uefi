@@ -1,8 +1,8 @@
 /*
- * OpenDuet: a UEFI of OpenCore's own for Snapdragon phones, in place of a per-phone Mu-Silicium.
+ * OpenDuet: a UEFI of OpenCore's own for Snapdragon and MediaTek phones, in place of a per-phone Mu-Silicium.
  *
- * A phone's ABL, or the LK of one from before it, starts it as it starts Linux (`fastboot boot`), with the device tree it gives every Linux kernel: the
- * phone's memory and its reserved regions are in that tree, on every Snapdragon, so nothing here is per phone. What it
+ * A phone's ABL, or its LK (MediaTek's, and Snapdragons' from before ABL), starts it as it starts Linux (`fastboot boot`), with the device tree it gives every Linux kernel: the
+ * phone's memory and its reserved regions are in that tree, on every one, so nothing here is per phone. What it
  * does, in order:
  *
  *   1. reads the tree: the RAM, the reserved regions, the UART (QEMU), how PSCI is called;
@@ -14,8 +14,9 @@
  *      the phone's own bootloader left lit), a timer, text out, reset through PSCI -- and nothing else;
  *   5. loads the loader (a PE32+ program: Darwin's loader.efi) and starts it, as any UEFI would.
  *
- * Where it stands is painted as stripes across the top of the screen (white, blue, green, yellow), and a fault as a
- * red screen, so that a phone with no serial port shows how far it came.
+ * The screen has two words in the middle and a thin line at the bottom (Splash.h), which fills in eight steps and goes once the
+ * loader runs: so a phone with no serial port shows how far it came. Nothing else is there unless it stops: then the line is
+ * red, as far as it came, and the step and the reason are written above it.
  */
 #include "Efi.h"
 
@@ -31,6 +32,7 @@ struct duet_config {
 	uint64_t uart_base;             /* a PL011's registers; 0: the tree's, if it has one */
 	uint32_t flags, pad;            /* DUET_IN_RAMDISK */
 	uint64_t epoch;                 /* seconds since 1970 when OpenCore packed the image; 0: no clock */
+	uint64_t layers[4];             /* MediaTek's display units that know which picture is on the screen (OVL); 0: none */
 };
 #define DUET_IN_RAMDISK 1               /* the payload is the boot image's RAM disk (an LK phone): the tree says where it is */
 extern struct duet_config duet_config;
@@ -40,11 +42,14 @@ void duet_mmu_on(uint64_t table, uint64_t tcr, uint64_t mair);
 uint64_t duet_smc(uint64_t fn, uint64_t a, uint64_t b, uint64_t c);
 uint64_t duet_hvc(uint64_t fn, uint64_t a, uint64_t b, uint64_t c);
 efi_status duet_call_image(efi_handle image, efi_system_table *st, uint64_t entry);
+int duet_probe(uint64_t address, uint32_t *value);
+void duet_call(uint64_t fn, uint64_t a, uint64_t b, uint64_t c, uint64_t out[4], int hvc);
 void duet_main(const uint8_t *dtb, uint8_t *base);
 void duet_fault(uint64_t vector, uint64_t esr, uint64_t elr, uint64_t far);
 
 #define PAGE            4096ULL
 #define MiB             (1ULL << 20)
+#define CACHE_LINE      (4ULL << ((READ_SYSREG(CTR_EL0) >> 16) & 15))   /* the smallest data cache line there is */
 #define GiB             (1ULL << 30)
 #define READ_SYSREG(r)  ({ uint64_t v; __asm__ volatile ("mrs %0, " #r : "=r"(v)); v; })
 
@@ -123,20 +128,47 @@ static int starts(const char *s, const char *prefix)
 	return bytes_same(s, prefix, cstrlen(prefix));
 }
 
-/* --- the UART (QEMU's PL011; a phone has none OpenDuet can use) ------------------------------------------------ */
+/* --- what the bootloader left on, from its device tree (Swift/Board.swift) --------------------------------------- */
+enum {
+	BOARD_SCREEN, BOARD_WIDTH, BOARD_HEIGHT, BOARD_STRIDE, BOARD_SCREEN_SIZE, BOARD_MTK_WATCHDOG, BOARD_PS_HOLD,
+	BOARD_SERIAL_8250, BOARD_SERIAL_PL011, BOARD_COUNT
+};
+#define BOARD_LEVELS    (16 * 8)
+#define TREE_MOST       (16u << 20)
+void duet_board(const uint8_t *tree, uint64_t size, uint64_t *found, uint64_t *memory);
+static uint64_t board[BOARD_COUNT];
+
+/* --- the serial port: a PL011 (QEMU's), or a 16550 that earlycon= named (MediaTek's) ------------------------------ */
 static volatile uint32_t *uart;
-static void screen_putc(char c);
+static int uart_8250;
+
+/* All that is said here is kept as well: the loader gives it to the computer (adb shell log). A phone has no serial port. */
+static struct {
+	char magic[8];                  /* "DUETLOG" */
+	uint32_t version, length;
+	int (*probe)(uint64_t address, uint32_t *value);        /* a register read that may go unanswered: 0 then */
+	char text[16384];
+} duet_log = { "DUETLOG", 1, 0, duet_probe, "" };
 
 static void putc_(char c)
 {
-	screen_putc(c);
+	if (c != '\r' && duet_log.length < sizeof(duet_log.text) - 1) {
+		duet_log.text[duet_log.length++] = c;
+	}
+
+	const uint32_t status = uart_8250 ? 0x14 / 4 : 0x18 / 4, ready = 1 << 5;       /* (8250: empty; PL011: full) */
+
 	if (uart == NULL) {
 		return;
 	}
 	if (c == '\n') {
 		putc_('\r');
 	}
-	while (uart[0x18 / 4] & (1 << 5)) {
+	for (uint32_t n = 0; ((uart[status] & ready) != 0) != uart_8250; n++) {
+		if (n == 1000000) {
+			uart = NULL;            /* (it takes nothing: no more is sent, rather than waiting for ever) */
+			return;
+		}
 	}
 	uart[0] = (uint32_t)(uint8_t)c;
 }
@@ -165,137 +197,260 @@ static void say(const char *what, uint64_t value)
 	puts_("\n");
 }
 
-/* --- the screen: stripes for where it stands --------------------------------------------------------------- */
+/* --- the screen: the words, and the line for where it stands -------------------------------------------------- */
+#include "Splash.h"
 static int screen_ready;
+static uint64_t screen_told;             /* the tree's address for it, where the display's own is another */
+static uint32_t layer_address, layer_size, layer_pitch;
+static struct splash screen;
+static unsigned steps_done;
+#define STEPS   8
 
-static void stripe(unsigned n, uint32_t rgb)
+static int screen_there(void)
+{
+	return screen_ready && screen.base != 0;
+}
+
+static uint32_t word_width(void)
+{
+	return splash_short(&screen) / 2;
+}
+
+static uint32_t word_top(void)
+{
+	return screen.height * 2 / 5 - splash_word_height(word_width()) / 2;
+}
+
+/* "UEFI" under it, in the middle */
+static uint32_t kind_width(void)
+{
+	return splash_short(&screen) / 9;
+}
+
+static uint32_t kind_top(void)
+{
+	return word_top() + splash_word_height(word_width()) + splash_short(&screen) / 18;
+}
+
+/* what is between the words and the line: the reason's, where it stops */
+static uint32_t middle_top(void)
+{
+	return kind_top() + splash_kind_height(kind_width()) + splash_short(&screen) / 12;
+}
+
+static uint32_t middle_bottom(void)
+{
+	return splash_line_top(&screen) - splash_short(&screen) / 20;
+}
+
+static uint32_t text_left(void)
+{
+	return (screen.width - word_width()) / 2;
+}
+
+/* The screen as the tree describes it, where it does: whole (simple-framebuffer), or where MediaTek's LK put it this time,
+ * its size being what OpenCore wrote and its lines a multiple of 32 pixels (MTK_FB_ALIGNMENT). */
+static void screen_from_tree(void)
+{
+	struct duet_config *c = &duet_config;
+	uint64_t at = board[BOARD_SCREEN], width = board[BOARD_WIDTH], height = board[BOARD_HEIGHT], stride = board[BOARD_STRIDE];
+
+	if (width == 0) {
+		width = c->fb_width;
+		height = c->fb_height;
+		stride = (width + 31) & ~31ULL;
+	}
+	if (at == 0 || (at & 3) || width == 0 || width > 16384 || height > 16384 || stride > 32768 ||
+	    (board[BOARD_SCREEN_SIZE] && stride * height * 4 > board[BOARD_SCREEN_SIZE])) {
+		return;
+	}
+	c->fb_base = at;
+	c->fb_width = (uint32_t)width;
+	c->fb_height = (uint32_t)height;
+	c->fb_stride = (uint32_t)stride;
+	c->fb_bpp = 32;
+}
+
+/* The tree says where LK put its picture when it told the kernel, not where the display reads it from. Where the two are not
+ * the same (seen on an MT6762 phone), all that is drawn comes out to the side and lower. The display itself knows: each of its layers that
+ * is on has the address, the line and the size of a picture. The layer the tree's address is in is the one, else one as big
+ * as the screen. Read only. */
+#define OVL_SRC_CON     0x2c            /* bit N: layer N on */
+#define OVL_SIZE(n)     (0x38u + 0x20u * (n))   /* height << 16 | width */
+#define OVL_OFFSET(n)   (0x3cu + 0x20u * (n))   /* where on the screen: y << 16 | x */
+#define OVL_PITCH(n)    (0x44u + 0x20u * (n))   /* bytes a line */
+#define OVL_ADDRESS(n)  (0xf40u + 0x20u * (n))  /* (and OVL_ADDRESS_OLD in the first 64-bit chips) */
+#define OVL_ADDRESS_OLD(n)      (0x40u + 0x20u * (n))
+#define MTK_RAM         0x40000000u     /* a MediaTek's RAM starts here */
+
+static void screen_from_layers(void)
+{
+	struct duet_config *c = &duet_config;
+	uint32_t best = 0, on, size, offset, pitch, address;
+
+	/* (only where LK said it lit the screen: a display that is off has no power, and a read of it may never come back) */
+	if (board[BOARD_SCREEN] == 0) {
+		return;
+	}
+
+	for (unsigned unit = 0; unit < 4 && c->layers[unit] && best < 3; unit++) {
+		const uint64_t base = c->layers[unit];
+
+		if (!duet_probe(base + OVL_SRC_CON, &on)) {
+			say("display: no answer from the unit at", base);
+			continue;
+		}
+		say("display: unit at", base);
+		say("  layers on", on);
+		for (unsigned n = 0; n < 4; n++) {
+			uint32_t rank = 1, w, h;
+
+			if (!(on >> n & 1) || !duet_probe(base + OVL_SIZE(n), &size) || !duet_probe(base + OVL_PITCH(n), &pitch) ||
+			    !duet_probe(base + OVL_OFFSET(n), &offset) || !duet_probe(base + OVL_ADDRESS(n), &address)) {
+				continue;
+			}
+			if (address < MTK_RAM && !duet_probe(base + OVL_ADDRESS_OLD(n), &address)) {
+				continue;
+			}
+			pitch &= 0xffff;
+			w = size & 0x1fff;
+			h = size >> 16 & 0x1fff;
+			say("  layer", n);
+			say("    its picture at", address);
+			say("    bytes a line", pitch);
+			say("    height, width", size);
+			if (address < MTK_RAM || (address & 3) || (pitch & 3) || offset != 0 || w < 320 || h < 320 || pitch < w * 4) {
+				continue;       /* (not 32 bits a pixel, or not the whole screen's) */
+			}
+			if (c->fb_width && (w != c->fb_width || h != c->fb_height)) {
+				rank = 0;       /* (a part of the screen: not what the words are laid out for) */
+			} else if (c->fb_base >= address && c->fb_base < address + (uint64_t)pitch * h) {
+				rank = 3;
+			}
+			if (rank > best) {
+				best = rank;
+				screen_told = c->fb_base;
+				layer_address = address;
+				layer_size = size;
+				layer_pitch = pitch;
+			}
+		}
+	}
+	if (best) {
+		c->fb_base = layer_address;
+		c->fb_width = layer_size & 0x1fff;
+		c->fb_height = layer_size >> 16 & 0x1fff;
+		c->fb_stride = layer_pitch / 4;
+		c->fb_bpp = 32;
+		say("display: the tree's address for the picture", screen_told);
+		say("  the display's own, taken", c->fb_base);
+	}
+}
+
+static void screen_start(void)
 {
 	struct duet_config *c = &duet_config;
 
-	if (!screen_ready || c->fb_base == 0 || c->fb_bpp != 32) {
+	/* (the MMU off: the framebuffer is plain memory to write) */
+	if (c->fb_base == 0 || c->fb_bpp != 32 || c->fb_width < 320 || c->fb_height < 320) {
 		return;
 	}
-	for (uint32_t y = n * 12; y < n * 12 + 10 && y < c->fb_height; y++) {
-		volatile uint32_t *row = (volatile uint32_t *)(uintptr_t)(c->fb_base + (uint64_t)y * c->fb_stride * 4);
-		for (uint32_t x = 0; x < c->fb_width; x++) {
-			row[x] = rgb;
-		}
+	screen = (struct splash){ c->fb_base, c->fb_width, c->fb_height, c->fb_stride };
+	screen_ready = 1;
+	splash_fill(&screen, 0, 0, screen.width, screen.height, 0);
+	splash_word(&screen, text_left(), word_top(), word_width());
+	splash_kind(&screen, (screen.width - kind_width()) / 2, kind_top(), kind_width());
+	splash_line(&screen, 0, STEPS, SPLASH_WHITE);
+}
+
+/* one more step done; the last is the loader's start, and the line goes */
+static void step(void)
+{
+	if (!screen_there() || steps_done >= STEPS) {
+		return;
+	}
+	if (++steps_done == STEPS) {
+		splash_line_off(&screen);
+	} else {
+		splash_line(&screen, steps_done, STEPS, SPLASH_WHITE);
 	}
 }
 
 /* --- the screen: text, for what stopped OpenDuet on a phone with no serial port -------------------------------- */
-#include "Font.h"
-static unsigned text_line;
+static uint32_t text_y;                 /* where the next line of it goes; 0: none yet */
 
-static void draw_char(uint64_t x0, uint64_t y0, unsigned scale, char ch, uint32_t rgb)
+/* the letters' size, in pixels an em, and a line's height */
+static uint32_t text_size(void)
 {
-	struct duet_config *c = &duet_config;
-	unsigned code = (unsigned char)ch;
+	uint32_t size = splash_short(&screen) / 36;
 
-	if (code >= 'a' && code <= 'z') {
-		code -= 'a' - 'A';
-	}
-	if (code < ' ' || code > 'Z') {
-		code = '?';
-	}
-	uint8_t lit = 0;
-	for (unsigned row = 0; row < 7; row++) {
-		lit |= font[code - ' '][row];
-	}
-	if (!lit && code != ' ') {
-		code = '?';                     /* (a mark with no glyph) */
-	}
-	for (unsigned row = 0; row < 7; row++) {
-		for (unsigned col = 0; col < 5; col++) {
-			if (!(font[code - ' '][row] & (0x10 >> col))) {
-				continue;
-			}
-			for (unsigned dy = 0; dy < scale; dy++) {
-				uint64_t y = y0 + row * scale + dy;
-				volatile uint32_t *line = (volatile uint32_t *)(uintptr_t)(c->fb_base + y * c->fb_stride * 4);
-				for (unsigned dx = 0; dx < scale && x0 + col * scale + dx < c->fb_width && y < c->fb_height; dx++) {
-					line[x0 + col * scale + dx] = rgb;
-				}
-			}
-		}
-	}
+	return size > 20 ? size : 20;
 }
 
-/* The console on the screen: what OpenDuet and the loader write (the loader's log comes through ConOut), grey, small,
- * below the stripes; at the bottom it starts again at the top, the line after the newest one cleared. A phone has no
- * serial port: without this the loader's reason for a reset is seen nowhere. */
-static unsigned con_col, con_row;
-static int con_started;
-
-static void screen_clear_row(uint64_t y0, uint64_t height)
+static uint32_t text_right(void)
 {
-	struct duet_config *c = &duet_config;
-
-	for (uint64_t y = y0; y < y0 + height && y < c->fb_height; y++) {
-		volatile uint32_t *line = (volatile uint32_t *)(uintptr_t)(c->fb_base + y * c->fb_stride * 4);
-		for (uint32_t x = 0; x < c->fb_width; x++) {
-			line[x] = 0;
-		}
-	}
+	return screen.width - splash_short(&screen) / 16;
 }
 
-static void screen_putc(char ch)
-{
-	struct duet_config *c = &duet_config;
-	const unsigned scale = 2, cell_w = 6 * scale, cell_h = 9 * scale;
-	const uint64_t top = 8 * 12 + 4;
+/* What the loader writes (ConOut) is not on the screen: its last lines are kept, and shown if it asks for a restart. A
+ * phone has no serial port: without them the reason for it is seen nowhere. */
+#define KEPT_LINES      12
+#define KEPT_COLUMNS    120
+static char kept[KEPT_LINES][KEPT_COLUMNS + 1];
+static unsigned kept_line, kept_column;
 
-	if (!screen_ready || c->fb_base == 0 || c->fb_bpp != 32 || c->fb_height < top + 2 * cell_h) {
-		return;
-	}
-	unsigned columns = c->fb_width / cell_w, rows = (unsigned)((c->fb_height - top) / cell_h);
-	if (!con_started) {
-		con_started = 1;
-		screen_clear_row(top, 2 * cell_h);
-	}
+static void keep_char(char ch)
+{
 	if (ch == '\r') {
-		con_col = 0;
 		return;
 	}
-	if (ch == '\n' || con_col >= columns) {
-		con_col = 0;
-		con_row = (con_row + 1) % rows;
-		screen_clear_row(top + (uint64_t)con_row * cell_h, cell_h);
-		screen_clear_row(top + (uint64_t)((con_row + 1) % rows) * cell_h, cell_h);
-		if (ch == '\n') {
-			return;
+	if (ch == '\n') {
+		if (kept_column != 0) {                 /* (empty lines are not worth one) */
+			kept_line = (kept_line + 1) % KEPT_LINES;
+			kept_column = 0;
+			kept[kept_line][0] = '\0';
 		}
+		return;
 	}
-	draw_char((uint64_t)con_col * cell_w, top + (uint64_t)con_row * cell_h, scale, ch, 0xc0c0c0);
-	con_col++;
+	if (kept_column < KEPT_COLUMNS) {
+		kept[kept_line][kept_column++] = ch;
+		kept[kept_line][kept_column] = '\0';
+	}
 }
 
-/* TEXT on the screen below the stripes, white, a line at a time, wrapped at the screen's edge */
-static void show_text(const char *text)
+/* TEXT between the words and the line, a line at a time, wrapped between words */
+static void show_text(const char *text, uint32_t rgb)
 {
-	struct duet_config *c = &duet_config;
-
-	if (!screen_ready || c->fb_base == 0 || c->fb_bpp != 32) {
+	if (!screen_there()) {
 		return;
 	}
-	unsigned scale = c->fb_width / 240 > 2 ? c->fb_width / 240 : 2;
-	unsigned columns = c->fb_width / (6 * scale) - 2, column = 0;
-	if (text_line == 0) {
-		screen_clear_row(8 * 12, c->fb_height - 8 * 12);     /* (the console's lines under it: the reason on black) */
+	const uint32_t size = text_size();
+	const int64_t left = (int64_t)text_left() * 256;
+	int64_t x = left;
+
+	if (text_y == 0) {
+		text_y = middle_top();
 	}
 	for (; *text; text++) {
-		if (column == columns) {
-			column = 0;
-			text_line++;
+		if (text[0] != ' ') {
+			int64_t end = x;
+
+			if (x == left || text[-1] == ' ') {
+				for (const char *c = text; *c && *c != ' '; c++) {
+					end += splash_advance(size, *c);
+				}
+			}
+			if (x != left && (end > (int64_t)text_right() * 256 || x + splash_advance(size, *text) > (int64_t)text_right() * 256)) {
+				x = left;
+				text_y += size * 3 / 2;
+			}
 		}
-		uint64_t y = 8 * 12 + 4 * scale + text_line * 10 * scale;
-		if (y + 7 * scale >= c->fb_height) {
+		if (text_y + size >= middle_bottom()) {
 			return;
 		}
-		draw_char((column + 1) * 6 * scale, y, scale, *text, 0xffffff);
-		column++;
+		x = splash_letter(&screen, x, text_y, size, *text, rgb);
 	}
-	text_line++;
+	text_y += size * 3 / 2;
 }
 
 static void show_value(const char *what, uint64_t value)
@@ -308,25 +463,38 @@ static void show_value(const char *what, uint64_t value)
 	}
 	line[n++] = ' ';
 	line[n++] = '0';
-	line[n++] = 'X';
+	line[n++] = 'x';
 	for (int i = 60; i >= 0; i -= 4) {
-		line[n++] = "0123456789ABCDEF"[(value >> i) & 15];
+		line[n++] = "0123456789abcdef"[(value >> i) & 15];
 	}
 	line[n] = '\0';
-	show_text(line);
+	show_text(line, SPLASH_GREY);
+}
+
+/* the line red, as far as it came, and the step it stopped in written; FAULT: a fault, not a check that failed */
+static void show_stopped(int fault)
+{
+	char line[] = "Stopped at step 0 of 8";
+
+	if (!screen_there()) {
+		return;
+	}
+	line[16] = (char)('0' + (steps_done < STEPS ? steps_done + 1 : STEPS));
+	splash_line(&screen, steps_done < STEPS ? steps_done + 1 : STEPS, STEPS, SPLASH_FAULT);
+	show_text(steps_done < STEPS ? line : "Stopped in the loader", SPLASH_WHITE);
+	if (fault) {
+		show_text("a fault", SPLASH_GREY);
+	}
 }
 
 static void fail(const char *why, uint64_t value)
 {
 	say(why, value);
-	for (unsigned n = 0; n < 8; n++) {
-		stripe(n, 0xff0000);
+	if (text_y == 0) {
+		show_stopped(0);
 	}
-	if (text_line == 0) {
-		show_text("OPENDUET STOPPED:");
-	}
-	show_text(why);
-	show_value("  VALUE", value);
+	show_text(why, SPLASH_GREY);
+	show_value("value", value);
 	for (;;) {
 		__asm__ volatile ("wfe");
 	}
@@ -337,11 +505,11 @@ void duet_fault(uint64_t vector, uint64_t esr, uint64_t elr, uint64_t far)
 	say("fault, vector", vector);
 	say("  ESR", esr);
 	say("  ELR", elr);
-	show_text("OPENDUET STOPPED: A FAULT");
-	show_value("VECTOR", vector);
+	show_stopped(1);
+	show_value("vector", vector);
 	show_value("ESR", esr);
 	show_value("ELR", elr);
-	fail("  FAR", far);
+	fail("FAR", far);
 }
 
 /* --- the device tree ------------------------------------------------------------------------------------------ */
@@ -373,11 +541,10 @@ struct range {
 #define MAX_RANGES      256     /* (a Snapdragon 8 Gen 2's tree has some 90 reserved regions) */
 static struct range ram[MAX_RANGES], reserved[MAX_RANGES];
 static unsigned ram_count, reserved_count;
-static int psci_hvc;
+static int psci_hvc, psci_there;
 static int hyp_watchdog;                /* the tree has Qualcomm's hypervisor watchdog (qcom,hh-watchdog, qcom,gh-watchdog) */
 static uint64_t initrd_base, initrd_end;        /* /chosen's linux,initrd-start and -end: where the bootloader put the RAM disk */
-static uint64_t usb_dwc3[4];            /* the USB controllers (snps,dwc3) the tree has on: their registers */
-static unsigned usb_dwc3_count;
+static uint64_t usb_dwc3;               /* the first USB controller (snps,dwc3) the tree has on: its registers */
 static uint64_t ufs_hc;                 /* the UFS host controller (qcom,ufshc, its first reg), not disabled */
 
 static void add_range(struct range *list, unsigned *count, uint64_t base, uint64_t size)
@@ -450,9 +617,8 @@ static void read_tree(const uint8_t *dtb)
 			if (depth >= 0 && node_pl011[depth] && duet_config.uart_base == 0) {
 				duet_config.uart_base = node_reg[depth];
 			}
-			if (depth >= 0 && node_dwc3[depth] && !node_off[depth] && node_reg[depth] &&
-			    usb_dwc3_count < sizeof(usb_dwc3) / sizeof(usb_dwc3[0])) {
-				usb_dwc3[usb_dwc3_count++] = node_reg[depth];
+			if (depth >= 0 && node_dwc3[depth] && !node_off[depth] && node_reg[depth] && usb_dwc3 == 0) {
+				usb_dwc3 = node_reg[depth];
 			}
 			if (depth >= 0 && node_ufs[depth] && !node_off[depth] && node_reg[depth] && ufs_hc == 0) {
 				ufs_hc = node_reg[depth];
@@ -520,6 +686,7 @@ static void read_tree(const uint8_t *dtb)
 				node_off[depth] |= bytes_same(value, "disabled", 9);
 			} else if (bytes_same(prop, "method", 7) && depth == 1 && starts(names[1], "psci")) {
 				psci_hvc = bytes_same(value, "hvc", 4);
+				psci_there = psci_hvc || bytes_same(value, "smc", 4);
 			}
 		} else if (token == FDT_NOP) {
 			continue;
@@ -666,7 +833,8 @@ static void map_all(void)
 	uint64_t mair = 0x00ULL | 0xffULL << 8 | 0x44ULL << 16 | 0x04ULL << 24;
 	/* what was written with the cache off is in memory; lines left from before ABL handed over are not to be
 	 * read in its place once the cache is on */
-	for (uint8_t *p = _head; p < _image_end; p += 64) {
+	const uint64_t line = CACHE_LINE;
+	for (uint8_t *p = _head; p < _image_end; p += line) {
 		__asm__ volatile ("dc ivac, %0" : : "r"(p) : "memory");
 	}
 	__asm__ volatile ("dsb sy" : : : "memory");
@@ -1129,7 +1297,14 @@ NOT_HERE(bs_install_protocol_interface, efi_handle *h, const efi_guid *g, int t,
 NOT_HERE(bs_reinstall_protocol_interface, efi_handle h, const efi_guid *g, void *o, void *n)
 NOT_HERE(bs_uninstall_protocol_interface, efi_handle h, const efi_guid *g, void *i)
 NOT_HERE(bs_register_protocol_notify, const efi_guid *g, efi_event e, void **r)
-NOT_HERE(bs_locate_device_path, const efi_guid *g, void **d, efi_handle *h)
+/* (nothing is found by a path: said as "not found", which Linux's stub takes for "no RAM disk offered") */
+static efi_status bs_locate_device_path(const efi_guid *guid, void **path, efi_handle *handle)
+{
+	(void)guid;
+	(void)path;
+	(void)handle;
+	return EFI_NOT_FOUND;
+}
 NOT_HERE(bs_load_image, int b, efi_handle p, void *d, void *s, uint64_t n, efi_handle *h)
 NOT_HERE(bs_start_image, efi_handle h, uint64_t *n, char16 **d)
 NOT_HERE(bs_exit, efi_handle h, efi_status s, uint64_t n, char16 *d)
@@ -1138,21 +1313,53 @@ NOT_HERE(bs_connect_controller, efi_handle c, efi_handle *d, void *r, int x)
 NOT_HERE(bs_disconnect_controller, efi_handle c, efi_handle d, efi_handle x)
 NOT_HERE(bs_close_protocol, efi_handle h, const efi_guid *g, efi_handle a, efi_handle c)
 NOT_HERE(bs_open_protocol_information, efi_handle h, const efi_guid *g, void **e, uint64_t *n)
-NOT_HERE(bs_protocols_per_handle, efi_handle h, efi_guid ***g, uint64_t *n)
+
+/* the tables a program finds through the system table: the device tree, the runtime services' properties, and its own */
+#define CONFIG_TABLES   16
+static efi_system_table st;
+static efi_configuration_table config_tables[CONFIG_TABLES];
+
+static int guid_is(const efi_guid *a, const efi_guid *b);
 
 static efi_status bs_install_configuration_table(const efi_guid *guid, void *table)
 {
-	(void)guid;
-	(void)table;
+	uint64_t i = 0;
+
+	if (guid == NULL) {
+		return EFI_INVALID_PARAMETER;
+	}
+	while (i < st.nr_tables && !guid_is(&config_tables[i].guid, guid)) {
+		i++;
+	}
+	if (table == NULL) {                    /* (taken out, those behind it moved up) */
+		if (i == st.nr_tables) {
+			return EFI_NOT_FOUND;
+		}
+		st.nr_tables--;
+		memmove(&config_tables[i], &config_tables[i + 1], (st.nr_tables - i) * sizeof(config_tables[0]));
+	} else if (i == CONFIG_TABLES) {
+		return EFI_OUT_OF_RESOURCES;
+	} else {
+		config_tables[i].guid = *guid;
+		config_tables[i].table = table;
+		st.nr_tables += i == st.nr_tables;
+	}
+	st.hdr.crc32 = 0;
+	bs_calculate_crc32(&st, sizeof(st), &st.hdr.crc32);
 	return EFI_SUCCESS;
 }
 
 /* as the spec has it: a key from a memory map older than the last change is refused, and the caller reads the map
  * again (Darwin's loader never calls it; another UEFI program, Linux's stub, GRUB, does) */
+static efi_status usb_off(void);
 static efi_status bs_exit_boot_services(efi_handle image, uint64_t key)
 {
 	(void)image;
-	return key == map_key ? EFI_SUCCESS : EFI_INVALID_PARAMETER;
+	if (key != map_key) {
+		return EFI_INVALID_PARAMETER;
+	}
+	usb_off();                              /* (whoever is started has the memory now: no controller writes into it) */
+	return EFI_SUCCESS;
 }
 
 /* --- the storage: the UFS controller ABL leaves running, its logical units as Block I/O --------------------------- */
@@ -1224,9 +1431,10 @@ static void ufs_wr(uint32_t reg, uint32_t value)
 
 static void cache_flush(const void *at, uint64_t bytes)
 {
-	uint64_t a = (uint64_t)(uintptr_t)at & ~63ULL, end = (uint64_t)(uintptr_t)at + bytes;
+	const uint64_t line = CACHE_LINE;
+	uint64_t a = (uint64_t)(uintptr_t)at & ~(line - 1), end = (uint64_t)(uintptr_t)at + bytes;
 
-	for (; a < end; a += 64) {
+	for (; a < end; a += line) {
 		__asm__ volatile ("dc civac, %0" :: "r"(a) : "memory");
 	}
 	__asm__ volatile ("dsb sy" ::: "memory");
@@ -1523,6 +1731,11 @@ static void ufs_start(void)
 		return;
 	}
 	ufs = (volatile uint32_t *)(uintptr_t)ufs_hc;
+	uint32_t answered;
+	if (!duet_probe(ufs_hc + UFS_HCE, &answered)) {
+		say("UFS controller does not answer: no storage", ufs_hc);
+		return;
+	}
 	uint32_t hce = ufs_rd(UFS_HCE), hcs = ufs_rd(UFS_HCS), rsr = ufs_rd(UFS_UTRLRSR), db = ufs_rd(UFS_UTRLDBR);
 	say("UFS controller", ufs_hc);
 	if (hce != 1 || (hcs & 0xb) != 0xb || db != 0) {
@@ -1603,50 +1816,11 @@ static void ufs_start(void)
 	say("  partitions", ufs_part_count);
 }
 
-static efi_status bs_locate_handle(int type, const efi_guid *guid, void *key, uint64_t *size, efi_handle *buffer)
-{
-	(void)type;
-	(void)guid;
-	(void)key;
-	(void)buffer;
-	if (size) {
-		*size = 0;
-	}
-	return EFI_NOT_FOUND;
-}
-
 static const efi_guid block_io_guid = EFI_BLOCK_IO_GUID, device_path_guid = EFI_DEVICE_PATH_GUID;
 static const efi_guid partition_info_guid = EFI_PARTITION_INFO_GUID;
-static int guid_is(const efi_guid *a, const efi_guid *b);
-
-static efi_status bs_locate_handle_buffer(int type, const efi_guid *guid, void *key, uint64_t *count,
-    efi_handle **buffer)
-{
-	(void)key;
-	int units = guid_is(guid, &block_io_guid) || guid_is(guid, &device_path_guid);
-	int parts = units || guid_is(guid, &partition_info_guid);
-	unsigned n = (units ? ufs_unit_count : 0) + (parts ? ufs_part_count : 0), k = 0;
-	if (count && buffer && type == 2 /* ByProtocol */ && n) {
-		if (bs_allocate_pool(EfiBootServicesData, n * sizeof(efi_handle), (void **)buffer) != EFI_SUCCESS) {
-			return EFI_OUT_OF_RESOURCES;
-		}
-		for (unsigned i = 0; units && i < ufs_unit_count; i++) {
-			(*buffer)[k++] = &ufs_units[i];
-		}
-		for (unsigned i = 0; parts && i < ufs_part_count; i++) {
-			(*buffer)[k++] = &ufs_parts[i];
-		}
-		*count = n;
-		return EFI_SUCCESS;
-	}
-	if (count) {
-		*count = 0;
-	}
-	if (buffer) {
-		*buffer = NULL;
-	}
-	return EFI_NOT_FOUND;
-}
+static const efi_guid gop_guid = EFI_GOP_GUID, loaded_image_guid = EFI_LOADED_IMAGE_GUID, rng_guid = EFI_RNG_GUID;
+static const efi_guid usb_device_guid = DARWIN_USB_DEVICE_GUID;
+static efi_status bs_handle_protocol(efi_handle handle, const efi_guid *guid, void **iface);
 
 /* the protocols there are: the screen, and the loaded program's own */
 static efi_gop gop;
@@ -1654,22 +1828,228 @@ static efi_gop_mode gop_mode;
 static efi_gop_mode_info gop_info;
 static efi_loaded_image loaded_image;
 static uint8_t image_handle;            /* the loader's handle: its address */
-static const efi_guid gop_guid = EFI_GOP_GUID, loaded_image_guid = EFI_LOADED_IMAGE_GUID;
 
 static int guid_is(const efi_guid *a, const efi_guid *b)
 {
 	return a && bytes_same(a, b, sizeof(*a));
 }
 
+/* --- random numbers: the processor's (ARMv8.5's RNDR), or the firmware's (SMCCC TRNG), as Linux looks for them ------- */
+#define PSCI_FEATURES   0x8400000a
+#define SMCCC_VERSION   0x80000000
+#define TRNG_VERSION    0x84000050
+#define TRNG_RND64      0xc4000053
+
+static enum { RANDOM_NONE, RANDOM_CPU, RANDOM_FIRMWARE } random_from;
+
+static void random_find(void)
+{
+	uint64_t r[4];
+
+	if (READ_SYSREG(ID_AA64ISAR0_EL1) >> 60) {
+		random_from = RANDOM_CPU;
+		return;
+	}
+	/* (asked of a firmware that says it knows such calls, only) */
+	if (!psci_there) {
+		return;
+	}
+	duet_call(PSCI_FEATURES, SMCCC_VERSION, 0, 0, r, psci_hvc);
+	if ((int32_t)r[0] < 0) {
+		return;
+	}
+	duet_call(SMCCC_VERSION, 0, 0, 0, r, psci_hvc);
+	if ((int32_t)r[0] < 0x10001) {
+		return;
+	}
+	duet_call(TRNG_VERSION, 0, 0, 0, r, psci_hvc);
+	if ((int32_t)r[0] >= 0x10000) {
+		random_from = RANDOM_FIRMWARE;
+	}
+}
+
+static int random_64(uint64_t *value)
+{
+	for (int tries = 0; tries < 100; tries++) {
+		uint64_t r[4], failed;
+
+		if (random_from == RANDOM_CPU) {
+			__asm__ volatile ("mrs %0, s3_3_c2_c4_0\n cset %1, eq" : "=r"(r[3]), "=r"(failed) : : "cc");
+		} else {
+			duet_call(TRNG_RND64, 64, 0, 0, r, psci_hvc);
+			failed = (int32_t)r[0] < 0;
+		}
+		if (!failed) {
+			*value = r[3];
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static const efi_guid rng_raw_guid = EFI_RNG_RAW_GUID;
+
+static efi_status rng_get_info(efi_rng *self, uint64_t *size, efi_guid *list)
+{
+	(void)self;
+	if (size == NULL) {
+		return EFI_INVALID_PARAMETER;
+	}
+	if (*size < sizeof(efi_guid)) {
+		*size = sizeof(efi_guid);
+		return EFI_BUFFER_TOO_SMALL;
+	}
+	if (list == NULL) {
+		return EFI_INVALID_PARAMETER;
+	}
+	*size = sizeof(efi_guid);
+	*list = rng_raw_guid;
+	return EFI_SUCCESS;
+}
+
+static efi_status rng_get(efi_rng *self, const efi_guid *algorithm, uint64_t size, uint8_t *out)
+{
+	(void)self;
+	if (size == 0 || out == NULL) {
+		return EFI_INVALID_PARAMETER;
+	}
+	if (algorithm && !guid_is(algorithm, &rng_raw_guid)) {
+		return EFI_UNSUPPORTED;
+	}
+	while (size) {
+		uint64_t value, n = size < 8 ? size : 8;
+
+		if (!random_64(&value)) {
+			return EFI_DEVICE_ERROR;
+		}
+		memcpy(out, &value, n);
+		out += n;
+		size -= n;
+	}
+	return EFI_SUCCESS;
+}
+
+static efi_rng rng = { rng_get_info, rng_get };
+
+/* --- handles: the loaded program, the screen, the random numbers, each unit of the storage and each partition ------- */
+/* --- a phone's USB port as a device, for the loader's adb ----------------------------------------------------------- */
+#define DWC3_GSNPSID    0xc120
+#define DWC3_GEVNTADRLO 0xc400
+#define DWC3_GEVNTADRHI 0xc404
+#define DWC3_GEVNTSIZ   0xc408
+#define DWC3_GCTL       0xc110
+#define DWC3_DCTL       0xc704
+#define DWC3_DSTS       0xc70c
+#include "Usb.h"
+
+static unsigned handles_all(void)
+{
+	return 4 + ufs_unit_count + ufs_part_count;
+}
+
+static efi_handle handle_at(unsigned i)
+{
+	if (i < 4) {
+		return i == 0 ? (efi_handle)&image_handle : i == 1 ? (efi_handle)&gop : i == 2 ? (efi_handle)&rng : (efi_handle)&usb_device;
+	}
+	i -= 4;
+	return i < ufs_unit_count ? (efi_handle)&ufs_units[i] : (efi_handle)&ufs_parts[i - ufs_unit_count];
+}
+
+/* those that have GUID (TYPE ByProtocol), or every one (AllHandles), into LIST where there is one; how many */
+static uint64_t handles_with(int type, const efi_guid *guid, efi_handle *list)
+{
+	uint64_t n = 0;
+	void *iface;
+
+	for (unsigned i = 0; i < handles_all(); i++) {
+		efi_handle h = handle_at(i);
+		if (type == 0 ? (h == &gop && gop.mode == NULL) || (h == &rng && random_from == RANDOM_NONE) || (h == &usb_device && usb_port == NULL) :
+		    type != 2 || bs_handle_protocol(h, guid, &iface) != EFI_SUCCESS) {
+			continue;
+		}
+		if (list) {
+			list[n] = h;
+		}
+		n++;
+	}
+	return n;
+}
+
+static efi_status bs_locate_handle(int type, const efi_guid *guid, void *key, uint64_t *size, efi_handle *buffer)
+{
+	(void)key;
+	uint64_t need = handles_with(type, guid, NULL) * sizeof(efi_handle);
+
+	if (size == NULL) {
+		return EFI_INVALID_PARAMETER;
+	}
+	if (need == 0) {
+		return EFI_NOT_FOUND;
+	}
+	if (*size < need) {
+		*size = need;
+		return EFI_BUFFER_TOO_SMALL;
+	}
+	if (buffer == NULL) {
+		return EFI_INVALID_PARAMETER;
+	}
+	*size = need;
+	handles_with(type, guid, buffer);
+	return EFI_SUCCESS;
+}
+
+static efi_status bs_locate_handle_buffer(int type, const efi_guid *guid, void *key, uint64_t *count,
+    efi_handle **buffer)
+{
+	(void)key;
+	if (count == NULL || buffer == NULL) {
+		return EFI_INVALID_PARAMETER;
+	}
+	*count = 0;
+	*buffer = NULL;
+	uint64_t n = handles_with(type, guid, NULL);
+	if (n == 0) {
+		return EFI_NOT_FOUND;
+	}
+	if (bs_allocate_pool(EfiBootServicesData, n * sizeof(efi_handle), (void **)buffer) != EFI_SUCCESS) {
+		return EFI_OUT_OF_RESOURCES;
+	}
+	*count = handles_with(type, guid, *buffer);
+	return EFI_SUCCESS;
+}
+
+static efi_status bs_protocols_per_handle(efi_handle handle, efi_guid ***list, uint64_t *count)
+{
+	static const efi_guid *const every[] = { &loaded_image_guid, &gop_guid, &rng_guid, &block_io_guid, &device_path_guid,
+		&partition_info_guid, &usb_device_guid };
+	void *iface;
+
+	if (list == NULL || count == NULL) {
+		return EFI_INVALID_PARAMETER;
+	}
+	*count = 0;
+	if (bs_allocate_pool(EfiBootServicesData, sizeof(every), (void **)list) != EFI_SUCCESS) {
+		return EFI_OUT_OF_RESOURCES;
+	}
+	for (unsigned i = 0; i < sizeof(every) / sizeof(every[0]); i++) {
+		if (bs_handle_protocol(handle, every[i], &iface) == EFI_SUCCESS) {
+			(*list)[(*count)++] = (efi_guid *)every[i];
+		}
+	}
+	return *count ? EFI_SUCCESS : EFI_INVALID_PARAMETER;
+}
+
 static efi_status bs_locate_protocol(const efi_guid *guid, void *registration, void **iface)
 {
 	(void)registration;
-	if (iface == NULL) {
+	if (guid == NULL || iface == NULL) {
 		return EFI_INVALID_PARAMETER;
 	}
-	if (guid_is(guid, &gop_guid) && gop.mode != NULL) {
-		*iface = &gop;
-		return EFI_SUCCESS;
+	for (unsigned i = 0; i < handles_all(); i++) {
+		if (bs_handle_protocol(handle_at(i), guid, iface) == EFI_SUCCESS) {
+			return EFI_SUCCESS;
+		}
 	}
 	*iface = NULL;
 	return EFI_NOT_FOUND;
@@ -1682,6 +2062,18 @@ static efi_status bs_handle_protocol(efi_handle handle, const efi_guid *guid, vo
 	}
 	if (handle == &image_handle && guid_is(guid, &loaded_image_guid)) {
 		*iface = &loaded_image;
+		return EFI_SUCCESS;
+	}
+	if (handle == &gop && gop.mode != NULL && guid_is(guid, &gop_guid)) {
+		*iface = &gop;
+		return EFI_SUCCESS;
+	}
+	if (handle == &rng && random_from != RANDOM_NONE && guid_is(guid, &rng_guid)) {
+		*iface = &rng;
+		return EFI_SUCCESS;
+	}
+	if (handle == &usb_device && usb_port != NULL && guid_is(guid, &usb_device_guid)) {
+		*iface = &usb_device;
 		return EFI_SUCCESS;
 	}
 	for (unsigned i = 0; i < ufs_unit_count; i++) {
@@ -1814,6 +2206,7 @@ static efi_status con_output_string(efi_simple_text_output *self, const char16 *
 	(void)self;
 	while (s && *s) {
 		putc_(*s < 128 ? (char)*s : '?');
+		keep_char(*s < 128 ? (char)*s : '?');
 		s++;
 	}
 	return EFI_SUCCESS;
@@ -1896,6 +2289,14 @@ static efi_status conin_read_key_stroke(efi_simple_text_input *self, efi_input_k
 	return EFI_NOT_READY;
 }
 
+/* MediaTek's watchdog and reset unit, its registers as Linux's mtk_wdt has them */
+#define MTK_WDT_MODE            0x00
+#define MTK_WDT_MODE_KEY        0x22000000u
+#define MTK_WDT_ON              (1u << 0)
+#define MTK_WDT_IRQ             (1u << 3)
+#define MTK_WDT_SWRST           0x14
+#define MTK_WDT_SWRST_KEY       0x1209u
+
 /* --- the runtime services: reset, through PSCI --------------------------------------------------------------- */
 static void rt_reset_system(int type, efi_status status, uint64_t size, const void *data)
 {
@@ -1904,10 +2305,13 @@ static void rt_reset_system(int type, efi_status status, uint64_t size, const vo
 
 	puts_(type == 2 ? "OpenDuet: power off asked\n" : "OpenDuet: reset asked\n");
 	/* (reset data "now": asked by somebody who is looking, so nothing is kept on the screen to be read) */
-	if (uart == NULL && screen_ready && !(size == 4 && data != NULL && ((const char *)data)[0] == 'n' && ((const char *)data)[1] == 'o' && ((const char *)data)[2] == 'w')) {
+	if (uart == NULL && screen_there() && !(size == 4 && data != NULL && ((const char *)data)[0] == 'n' && ((const char *)data)[1] == 'o' && ((const char *)data)[2] == 'w')) {
 		/* (no serial port: the screen, the loader's last lines on it, kept a minute to be read before it goes) */
-		for (unsigned n = 0; n < 8; n++) {
-			stripe(n, 0xff00ff);
+		show_text("The loader asked for a restart", SPLASH_WHITE);
+		for (unsigned n = 1; n <= KEPT_LINES; n++) {
+			if (kept[(kept_line + n) % KEPT_LINES][0] != '\0') {
+				show_text(kept[(kept_line + n) % KEPT_LINES], SPLASH_GREY);
+			}
 		}
 		uint64_t freq = READ_SYSREG(CNTFRQ_EL0), from = READ_SYSREG(CNTVCT_EL0);
 		while (READ_SYSREG(CNTVCT_EL0) - from < 60 * freq) {
@@ -1918,8 +2322,23 @@ static void rt_reset_system(int type, efi_status status, uint64_t size, const vo
 	} else {
 		duet_smc(fn, 0, 0, 0);
 	}
-	/* (the firmware came back: a phone from before PSCI) */
+	/* The firmware came back: a phone from before PSCI. Then as Linux did it there: the register that keeps the power on
+	 * let go (a Snapdragon's, msm-poweroff; the PMIC restarts the phone, or not, as it was told), or the reset unit asked
+	 * (a MediaTek's, mtk_wdt). */
+	if (board[BOARD_PS_HOLD]) {
+		*(volatile uint32_t *)(uintptr_t)board[BOARD_PS_HOLD] = 0;
+		bs_stall(1000000);
+	}
+	if (board[BOARD_MTK_WATCHDOG] && type != 2) {
+		volatile uint32_t *r = (volatile uint32_t *)(uintptr_t)board[BOARD_MTK_WATCHDOG];
+		r[MTK_WDT_MODE / 4] = (r[MTK_WDT_MODE / 4] & ~MTK_WDT_IRQ) | MTK_WDT_MODE_KEY;
+		for (int i = 0; i < 200; i++) {
+			r[MTK_WDT_SWRST / 4] = MTK_WDT_SWRST_KEY;
+			bs_stall(5000);
+		}
+	}
 	puts_("OpenDuet: the firmware does not do it: hold the power key\n");
+	show_text("Hold the power key", SPLASH_WHITE);
 	for (;;) {
 		__asm__ volatile ("wfe");
 	}
@@ -2131,15 +2550,16 @@ static void variables_from(const char *cmdline, uint32_t size)
 /* --- the tables ----------------------------------------------------------------------------------------------- */
 static efi_boot_services bs;
 static efi_runtime_services rt;
-static efi_system_table st;
 static efi_simple_text_output con_out;
 static efi_simple_text_input con_in;
-static efi_configuration_table config_tables[1];
+/* (none of the runtime services is there once the memory is the system's: it is told so, and does not call them) */
+static efi_rt_properties rt_properties = { 1, sizeof(efi_rt_properties), 0 };
 static const char16 vendor[] = u"OpenDuet (Darwin OpenCore)";
 
 static void tables_build(const uint8_t *dtb)
 {
-	static const efi_guid dtb_guid = EFI_DTB_TABLE_GUID;
+	static const efi_guid dtb_guid = EFI_DTB_TABLE_GUID, rt_properties_guid = EFI_RT_PROPERTIES_GUID;
+	static const efi_guid log_guid = DUET_LOG_TABLE_GUID;
 
 	bs.hdr.signature = 0x56524553544f4f42ULL;       /* "BOOTSERV" */
 	bs.hdr.revision = (2 << 16) | 70;
@@ -2241,9 +2661,6 @@ static void tables_build(const uint8_t *dtb)
 		gop.mode = &gop_mode;
 	}
 
-	config_tables[0].guid = dtb_guid;
-	config_tables[0].table = (void *)(uintptr_t)dtb;
-
 	st.hdr.signature = 0x5453595320494249ULL;       /* "IBI SYST" */
 	st.hdr.revision = (2 << 16) | 70;
 	st.hdr.header_size = sizeof(st);
@@ -2257,9 +2674,10 @@ static void tables_build(const uint8_t *dtb)
 	st.std_err = &con_out;
 	st.rt = &rt;
 	st.bs = &bs;
-	st.nr_tables = 1;
 	st.tables = config_tables;
-	bs_calculate_crc32(&st, sizeof(st), &st.hdr.crc32);
+	bs_install_configuration_table(&dtb_guid, (void *)(uintptr_t)dtb);
+	bs_install_configuration_table(&rt_properties_guid, &rt_properties);
+	bs_install_configuration_table(&log_guid, &duet_log);
 }
 
 /* --- the payload, and the program in it ------------------------------------------------------------------------ */
@@ -2371,7 +2789,8 @@ static uint64_t load_pe(const uint8_t *file, uint32_t size)
 		off += length;
 	}
 	/* what was written as data is to be fetched as instructions */
-	for (uint64_t p = at; p < at + image_size; p += 64) {
+	const uint64_t line = CACHE_LINE;
+	for (uint64_t p = at; p < at + image_size; p += line) {
 		__asm__ volatile ("dc cvau, %0" : : "r"(p) : "memory");
 	}
 	__asm__ volatile ("dsb ish\n ic iallu\n dsb ish\n isb" : : : "memory");
@@ -2389,21 +2808,40 @@ static uint64_t load_pe(const uint8_t *file, uint32_t size)
  * here and soon the kernel's: an event on the cable (the host letting go, a bus reset) was written there by the
  * controller and the kernel found a freed zone element changed ("element modified after free"). Halted (DCTL's
  * run/stop off, until DSTS says halted) and its event buffer taken from it; the stock UEFI does the same when its USB
- * driver starts. A controller that does not say it is a DWC3 is left alone. */
-#define DWC3_GSNPSID    0xc120
-#define DWC3_GEVNTADRLO 0xc400
-#define DWC3_GEVNTADRHI 0xc404
-#define DWC3_GEVNTSIZ   0xc408
-#define DWC3_GCTL       0xc110
-#define DWC3_DCTL       0xc704
-#define DWC3_DSTS       0xc70c
+ * driver starts. A controller that does not say it is a DWC3 is left alone.
+ *
+ * The first one in the tree only, the phone's main port: ABL starts no other. A second one
+ * may have no clock then, and a read of its registers never comes back. */
+
+/* whether the controller has no power or no clock, as far as its driver's steps say where that is seen (the registers they
+ * wait for, whose bit 31 says it): its own registers must not be read then */
+static int usb_off_already(const uint8_t *entry, uint32_t size)
+{
+	const struct usb_step *s = (const struct usb_step *)(entry + sizeof(struct usb_recipe));
+	uint32_t now;
+
+	if (!usb_recipe_good(entry, size)) {
+		return 0;
+	}
+	for (uint32_t i = 0; i < ((const struct usb_recipe *)entry)->count; i++, s++) {
+		if (s->what == 4 && s->mask == 1u << 31 && (!duet_probe(s->address, &now) || (now & s->mask) != s->value)) {
+			return 1;
+		}
+	}
+	return 0;
+}
 
 static void usb_stop(uint64_t base)
 {
 	volatile uint32_t *r = (volatile uint32_t *)(uintptr_t)base;
-	uint32_t id = r[DWC3_GSNPSID / 4], kind = id >> 16;
 
-	say("USB controller", base);
+	say("USB controller", base);            /* (before the first read: should that hang, the log says where) */
+	uint32_t id;
+	if (!duet_probe(base + DWC3_GSNPSID, &id)) {
+		say("  does not answer: left alone", 0);
+		return;
+	}
+	uint32_t kind = id >> 16;
 	say("  its id", id);
 	if (kind != 0x5533 && kind != 0x3331 && kind != 0x3332) {
 		say("  not a DWC3: left alone", 0);
@@ -2430,22 +2868,40 @@ void duet_main(const uint8_t *dtb, uint8_t *base)
 	uint64_t payload_size = 0;
 
 	started_count = READ_SYSREG(CNTVCT_EL0);
-	screen_ready = c->fb_base != 0;          /* (the MMU off: the framebuffer is plain memory to write) */
-	stripe(0, 0xffffff);
+	if (be32(dtb) == 0xd00dfeed && be32(dtb + 4) <= TREE_MOST) {
+		static uint64_t levels[BOARD_LEVELS];
+
+		duet_board(dtb, be32(dtb + 4), board, levels);
+		screen_from_tree();
+	}
+	screen_from_layers();
+	screen_start();
+	step();                                 /* 1: it runs, and the screen is where it was said to be */
 	if (be32(dtb) != 0xd00dfeed) {
 		fail("no device tree in x0", (uint64_t)(uintptr_t)dtb);
 	}
 	read_tree(dtb);
-	uart = (volatile uint32_t *)(uintptr_t)c->uart_base;
+	step();                                 /* 2: the tree read */
+	uart_8250 = c->uart_base == 0 && board[BOARD_SERIAL_8250] != 0;
+	uart = (volatile uint32_t *)(uintptr_t)(uart_8250 ? board[BOARD_SERIAL_8250] :
+	    c->uart_base ? c->uart_base : board[BOARD_SERIAL_PL011]);
 	/* Qualcomm's hypervisor (Haven, now Gunyah) keeps a watchdog for the system ABL starts, one Linux feeds
 	 * (drivers/virt/haven/hh_virt_wdt.c). Nothing here or in the loader feeds it, and it reset the phone some seconds
 	 * after the loader's screen: stopped, as the stock UEFI leaves it. Its control's bit 1 is reserved and set. */
 	if (hyp_watchdog) {
 		say("hypervisor watchdog stopped", duet_smc(0x86000005, 2, 0, 0));
 	}
-	for (unsigned i = 0; i < usb_dwc3_count; i++) {
-		usb_stop(usb_dwc3[i]);
+	/* (MediaTek's LK starts the watchdog for Linux to feed, some 30 s: stopped, as mtk_wdt stops it) */
+	if (board[BOARD_MTK_WATCHDOG]) {
+		volatile uint32_t *r = (volatile uint32_t *)(uintptr_t)board[BOARD_MTK_WATCHDOG];
+		uint32_t mode = r[MTK_WDT_MODE / 4];
+
+		say("MediaTek's watchdog, its mode", mode);
+		r[MTK_WDT_MODE / 4] = (mode & ~MTK_WDT_ON) | MTK_WDT_MODE_KEY;
+		__asm__ volatile ("dsb sy" ::: "memory");
+		say("  stopped, its mode", r[MTK_WDT_MODE / 4]);
 	}
+	step();                                 /* 3: what ABL left running stopped */
 
 	say("started at", (uint64_t)(uintptr_t)base);
 	say("device tree at", (uint64_t)(uintptr_t)dtb);
@@ -2479,6 +2935,16 @@ void duet_main(const uint8_t *dtb, uint8_t *base)
 		}
 		say("payload in the RAM disk at", initrd_base);
 	}
+	if (usb_dwc3) {
+		uint32_t usb_size = 0;
+		const uint8_t *usb = payload ? payload_entry(payload, "usb-driver", &usb_size) : NULL;
+
+		if (usb_off_already(usb, usb_size)) {
+			say("USB controller: nobody left it on", usb_dwc3);
+		} else {
+			usb_stop(usb_dwc3);
+		}
+	}
 	for (unsigned i = 0; i < ram_count; i++) {
 		usable[usable_count].base = (ram[i].base + PAGE - 1) & ~(PAGE - 1);
 		usable[usable_count++].end = ram[i].end & ~(PAGE - 1);
@@ -2491,13 +2957,20 @@ void duet_main(const uint8_t *dtb, uint8_t *base)
 		}
 		subtract(reserved[i].base, reserved[i].end);
 	}
+	/* (the screen, where the tree does not reserve it: nobody's memory) */
+	if (c->fb_base) {
+		subtract(c->fb_base, c->fb_base + (uint64_t)c->fb_stride * c->fb_height * (c->fb_bpp / 8));
+	}
+	if (screen_told) {
+		subtract(screen_told, screen_told + (uint64_t)c->fb_stride * c->fb_height * 4);
+	}
 	if ((c->flags & DUET_IN_RAMDISK) && !is_usable(initrd_base, initrd_base + payload_size)) {
 		fail("the RAM disk is in memory the tree reserves", initrd_base);
 	}
 	say("RAM ranges", ram_count);
 	say("reserved regions", reserved_count);
 	map_all();
-	stripe(1, 0x2060ff);
+	step();                                 /* 4: the MMU on */
 	say("MMU on, page tables", tables_used);
 
 	map_build(dtb, base, image_bytes);
@@ -2519,15 +2992,21 @@ void duet_main(const uint8_t *dtb, uint8_t *base)
 		payload = (const uint8_t *)(uintptr_t)c->payload_base;
 		say("payload at", c->payload_base);
 	}
-	stripe(2, 0x20c040);
+	step();                                 /* 5: the payload in its place */
+	random_find();
+	say("random numbers (0 none, 1 the processor's, 2 the firmware's)", random_from);
 	tables_build(dtb);
 	ufs_start();
+	step();                                 /* 6: the UEFI's tables, the storage */
 	if (payload) {
 		uint32_t cmdline_size = 0;
 		const uint8_t *cmdline = payload_entry(payload, "cmdline", &cmdline_size);
 		if (cmdline) {
 			variables_from((const char *)cmdline, cmdline_size);
 		}
+		uint32_t usb_size = 0;
+		const uint8_t *usb = payload_entry(payload, "usb-driver", &usb_size);
+		usb_find(usb, usb_size);
 	}
 
 	uint32_t loader_size = 0;
@@ -2553,13 +3032,14 @@ void duet_main(const uint8_t *dtb, uint8_t *base)
 			loaded_image.load_options_size = (n + 1) * sizeof(char16);
 		}
 	}
+	step();                                 /* 7: the loader loaded */
 	say("loader.efi at", (uint64_t)(uintptr_t)loaded_image.image_base);
 	/* (the loader runs on these; the kernel's atomic instructions are ARMv8.1's, and its interrupts a GICv3's) */
 	if (((READ_SYSREG(ID_AA64ISAR0_EL1) >> 20) & 15) == 0) {
 		say("this processor has no atomic instructions (ARMv8.0): the kernel needs an ARMv8.2 one. MIDR",
 		    READ_SYSREG(MIDR_EL1));
 	}
-	stripe(3, 0xf0d020);
+	step();                                 /* 8: and started */
 	efi_status status = duet_call_image(&image_handle, &st, entry);
 	fail("the loader returned", status);
 }

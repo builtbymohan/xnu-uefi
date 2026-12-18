@@ -65,6 +65,7 @@ as when it was one file.
 | `src/pac.c` | Pointer authentication of the kernel image: keys, and the image's pointers signed. |
 | `src/run.c` | The kernel loaded, given its device tree and boot arguments, and run. |
 | `src/usb.c` | The USB command channel: a small server of the fastboot protocol. |
+| `src/adb.c` | The UEFI alone, with no kernel in the image: it answers adb on the same port (a few commands of its own; nothing is written to the storage). |
 | `src/dsu_write.c` | The system image written through its extents, and nowhere else. |
 | `src/dsu.c` | The Darwin system image as an Android DSU image ("oem dsu"). |
 | `src/download.c` | Where a download over USB goes, and how much of it fits. |

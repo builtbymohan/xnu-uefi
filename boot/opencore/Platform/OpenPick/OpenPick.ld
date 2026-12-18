@@ -3,6 +3,6 @@ ENTRY(_head)
 SECTIONS
 {
 	. = 0;
-	.text : { KEEP(*(.text.head)) *(.text .text.*) }
-	/DISCARD/ : { *(.comment) *(.note*) }
+	.text : { KEEP(*(.text.head)) *(.text .text.* .rodata .rodata.*) }
+	/DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) }
 }

@@ -14,6 +14,9 @@
 - `tools/`, `workbench/`, `arch/arm64/boot/dts/`, `bench`, `build.config.*` of this repository and the documentation written
   for it: MIT (`LICENSES/preferred/MIT`).
 
+- `boot/opencore/Platform/OpenDuet/Banner.h`, `Font.h`: the letters of the UEFI's screen, made by `tools/mk-splashfont.py`
+  from Lato Regular (tyPoland Lukasz Dziedzic), SIL Open Font License 1.1 (`LICENSES/other/OFL-1.1`).
+
 ## Files inside the kernel overlay that keep their own licence
 
 - `fs/libdeflate/` (the tree's `bsd/miscfs/apfs/libdeflate/`), `apfs_deflate.c`: libdeflate, MIT (Eric Biggers; Google LLC)
@@ -27,6 +30,10 @@ The optional Wi-Fi build script (`kernel/lx/build.sh`) fetches Linux's ath11k
 (BSD-3-Clause-Clear, with an ISC header) and FreeBSD's LinuxKPI headers (BSD-2-Clause).
 Those fetched sources are not in this repository. The current Renoir configuration does not link
 an external Wi-Fi object.
+
+OpenDuet (`boot/opencore/Platform/OpenDuet/`) follows Linux in the same way for what it does with a phone's hardware: the
+MediaTek watchdog (`mtk_wdt`) and screen record (MediaTek's `mtkfb`), the power-hold register (`msm-poweroff`), the
+`simple-framebuffer` binding, the random numbers of the firmware (`smccc_trng`). Written anew, none of it copied.
 
 The Bluetooth controller's firmware is sent as Linux's Qualcomm Bluetooth driver (btqca.c) sends it (the files' TLV and ELF
 forms, the segments of the vendor command 0xfc00, which answers a download mode leaves out): `board/bt_qca.h` is written

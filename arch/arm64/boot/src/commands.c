@@ -1,4 +1,5 @@
 /* Part of the loader (included by loader.c, not compiled alone): the commands taken over USB. */
+static int fb_can_adb, fb_to_adb;  /* the port may go back to adb (OpenDuet, no kernel in the image); asked for ("oem adb") */
 static void
 fb_command(char *cmd)
 {
@@ -11,6 +12,14 @@ fb_command(char *cmd)
 		    starts_with(cmd, "oem selftest") || starts_with(cmd, "oem hang") || starts_with(cmd, "oem recording") ||
 		    starts_with(cmd, "oem sound") || starts_with(cmd, "oem clearscreen") || starts_with(cmd, "oem memmap"))) {
 			fb_reply("FAIL", "a kernel is running (oem stop ends it)");
+		} else if (str_eq(cmd, "oem adb") && !busy) {
+			/* the port as adb's again, as it was before "adb shell fastboot" (only where it came from there) */
+			if (fb_can_adb) {
+				fb_reply("OKAY", "");
+				fb_to_adb = 1;
+			} else {
+				fb_reply("FAIL", "no adb in this image: it has a kernel of its own");
+			}
 		} else if (starts_with(cmd, "oem stop")) {
 			/* the kernel looks at this once a second and comes back as it does when its time is up */
 			if (busy) {
@@ -63,7 +72,6 @@ fb_command(char *cmd)
 			unsigned k = 0;
 			const char *c = cmd + 9;
 			uint64_t off, len;
-			efi_block_io *bio;
 
 			while (*c != 0 && *c != ' ' && k + 1 < sizeof(name)) {
 				name[k++] = *c++;
@@ -76,13 +84,8 @@ fb_command(char *cmd)
 				fb_reply("FAIL", "oem read NAME OFFSET LENGTH, the two in hex");
 				return;
 			}
-			bio = partition_named(name);
-			/* (inside the partition without adding the two: an offset near 2^64 would make the sum small) */
 			/* (into the block buffer: out_buf holds the last run's kernel log, which "oem log" puts after the loader's) */
-			if (bio == NULL || len == 0 || len > 2 * 1024 * 1024 || off % bio->media->block_size ||
-			    len % bio->media->block_size || off > (bio->media->last_block + 1) * bio->media->block_size ||
-			    len > (bio->media->last_block + 1) * bio->media->block_size - off ||
-			    EFI_ERROR(bio->read_blocks(bio, bio->media->media_id, off / bio->media->block_size, len, block_buffer))) {
+			if (partition_read(name, off, len, block_buffer, NULL) != NULL) {
 				fb_reply("FAIL", "no such partition, or out of it");
 				return;
 			}
@@ -420,7 +423,7 @@ usb_poll_command(void)
 		return;         /* this run was not started over USB */
 	}
 	watch_stage(WATCH_USB_RX, 0);
-	if (!usb_rx_queued && usb_connected && !EFI_ERROR(USB->send(USB_EP_OUT, 511, usb_rx_buf))) {
+	if (!usb_rx_queued && usb_connected && !EFI_ERROR(USB->send(USB_EP_OUT, usb_is_adb ? 512 : 511, usb_rx_buf))) {
 		usb_rx_queued = 1;
 	}
 	watch_stage(WATCH_USB_EVENT, 0);
@@ -428,6 +431,9 @@ usb_poll_command(void)
 	if (msg == UsbDeviceEventDeviceStateChange) {
 		usb_connected = (data.device_state == UsbDeviceStateConnected);
 		usb_rx_queued = 0;
+		if (usb_is_adb) {
+			adb_offline();
+		}
 		return;
 	}
 	if (msg != UsbDeviceEventTransferNotification || data.transfer.endpoint_index != USB_EP_OUT) {
@@ -435,6 +441,10 @@ usb_poll_command(void)
 	}
 	usb_rx_queued = 0;
 	if (data.transfer.status != UsbDeviceTransferStatusCompleteOK || data.transfer.bytes_completed == 0) {
+		return;
+	}
+	if (usb_is_adb) {
+		adb_poll((int64_t)data.transfer.bytes_completed);
 		return;
 	}
 	n = data.transfer.bytes_completed < sizeof(cmd) - 1 ? data.transfer.bytes_completed : sizeof(cmd) - 1;
@@ -449,7 +459,8 @@ static void
 usb_command_loop(void)
 {
 	screen_quiet = 1;
-	for (;;) {
+	fb_to_adb = 0;
+	while (!fb_to_adb) {
 		char cmd[128];
 		int64_t n;
 

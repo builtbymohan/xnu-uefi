@@ -14,6 +14,8 @@ struct payload_info {
 	const uint8_t *resident;        /* a root image for the resident address carried in the payload itself, copied there by
 	                                 * the loader: what a UEFI with no USB for it (Darwin OpenCore's OpenDuet) cannot stage */
 	uint32_t resident_size;
+	const char *firmware;           /* the phone's firmware to read for the kernel, a pattern a line (fwread.c) */
+	uint32_t firmware_size;
 	const uint8_t *identity;        /* which iPhone Darwin is told it runs on (identity_given.c), when the payload says */
 	uint32_t identity_size;
 	const uint8_t *logo;            /* the boot logo (Darwin OpenCore's Kernel > BootLogo): "HKLOGO2", width, height, pixels */
@@ -237,6 +239,9 @@ parse_payload(struct payload_info *pi, int verbose)
 		} else if (str_eq(name, "board")) {
 			pi->board = p + sizeof(*e);              /* the phone this image is for, when it says: board_given.c */
 			pi->board_size = e->size;
+		} else if (str_eq(name, "firmware")) {
+			pi->firmware = (const char *)(p + sizeof(*e));  /* which of the phone's firmware to read for it: fwread.c */
+			pi->firmware_size = e->size;
 		} else if (str_eq(name, "usb")) {
 			pi->usb_mode = 1;                         /* stay in the loader and take commands over USB */
 		}

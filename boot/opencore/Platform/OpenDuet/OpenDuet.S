@@ -103,12 +103,35 @@ at_el1:
 vectors:
 	.irp	n, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
 	.balign	0x80
+	mrs	x2, elr_el1
+	adr	x3, duet_probe_read     /* (a register that did not answer: duet_probe says so) */
+	cmp	x2, x3
+	b.eq	probe_failed
 	mov	x0, #\n
 	mrs	x1, esr_el1
-	mrs	x2, elr_el1
 	mrs	x3, far_el1
 	b	duet_fault
 	.endr
+
+/* A read of a device's register that may not be there, w0 = whether it answered, its value at x1. A bus that refuses it
+ * raises an abort on the load: the vectors above send that one here, as Linux's exception table does. (One with no clock may
+ * give no answer at all; nothing helps then.) */
+	.text
+	.global duet_probe
+duet_probe:
+duet_probe_read:
+	ldr	w2, [x0]
+	dsb	sy
+	isb
+	str	w2, [x1]
+	mov	w0, #1
+	ret
+probe_failed:
+	adr	x2, 1f
+	msr	elr_el1, x2
+	eret
+1:	mov	w0, #0
+	ret
 
 /* the loader's entry, called as UEFI calls a program: x0 the image's handle, x1 the system table */
 	.text
@@ -151,4 +174,21 @@ duet_smc:
 	.global duet_hvc
 duet_hvc:
 	hvc	#0
+	ret
+
+/* a call to the firmware that answers with more than one number: x0 its function, x1 to x3 its arguments, x4 where the four
+ * numbers go, w5 whether by HVC */
+	.global duet_call
+duet_call:
+	stp	x29, x30, [sp, #-32]!
+	mov	x29, sp
+	str	x4, [sp, #16]
+	cbnz	w5, 1f
+	smc	#0
+	b	2f
+1:	hvc	#0
+2:	ldr	x4, [sp, #16]
+	stp	x0, x1, [x4]
+	stp	x2, x3, [x4, #16]
+	ldp	x29, x30, [sp], #32
 	ret

@@ -168,8 +168,38 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 			rd1_size = res_size;
 		}
 	}
-	/* everything up to topOfKernelData is the kernel's static region: it must cover both images */
-	uint64_t dt_pa = rd1_size != 0 ? rd1_pa + rd1_size : rd_pa + rd_size;
+	/*
+	 * The phone's own firmware for the kernel's drivers, read from its partitions now (fwread.c): what the payload's
+	 * "firmware" entry asks for, after the images, inside the static region as they are.
+	 */
+	uint64_t fw_pa = rd1_size != 0 ? rd1_pa + rd1_size : rd_pa + rd_size, fw_size = 0;
+
+	int fw_off = 0;
+
+	for (const char *c = pi.cmdline; *c; c++) {
+		fw_off |= starts_with(c, "fw=0") && (c == pi.cmdline || c[-1] == ' ');
+	}
+	/* (each start, unless the command line says fw=0: what the payload names, and what the phone's tree says it has) */
+	if (!fw_off) {
+		uint64_t end = phys_base + win_size, keep = 0x4000000ULL + 0x10000 + 2 * PAGE_SIZE_MAX;
+
+		if (end > fw_pa + keep) {
+			fw_size = fw_pack((uint8_t *)fw_pa, end - fw_pa - keep, pi.firmware, pi.firmware_size);
+		}
+		if (fw_size != 0) {
+			static char line[4096];
+			char more[96];
+
+			print("firmware pack at pa %x size %x\n", fw_pa, fw_size);
+			fw_args(more, sizeof(more), pi.cmdline);
+			if (more[0] != 0) {
+				format_into(line, sizeof(line), "%s %s", pi.cmdline, more);
+				pi.cmdline = line;
+			}
+		}
+	}
+	/* everything up to topOfKernelData is the kernel's static region: it must cover both images, and the firmware */
+	uint64_t dt_pa = fw_pa + fw_size;
 	uint64_t dt_max = 0x10000;
 	uint64_t ba_pa = dt_pa + dt_max;
 	uint64_t top = ba_pa + PAGE_SIZE_MAX;
@@ -384,9 +414,10 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 	}
 	/* the boot logo on the screen: where the kernel's bar goes under it (osfmk/console/video_console.c) */
 	if (bar_y != 0) {
-		char text[32];
+		char text[48];
 
-		format_into(text, sizeof(text), "darwin_bar_y=%d ", (uint64_t)bar_y);
+		/* (and under the name hakios-xnu-kernel's kernels read it by: such a kernel runs under this loader as well) */
+		format_into(text, sizeof(text), "darwin_bar_y=%d hakios_bar_y=%d ", (uint64_t)bar_y, (uint64_t)bar_y);
 		for (const char *c = text; *c && n < BOOT_LINE_LENGTH - 1; c++) {
 			ba->commandLine[n++] = *c;
 		}
@@ -599,6 +630,11 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 	if (rd_size != 0 && rd1_size != 0) {
 		uint64_t second[2] = { rd_pa, rd_size };
 		dt_prop(&w, "RAMDisk1", second, sizeof(second));
+	}
+	if (fw_size != 0) {
+		/* the firmware read from the phone's partitions (fwread.c), for drivers/board/image.c */
+		uint64_t pack[2] = { fw_pa, fw_size };
+		dt_prop(&w, "FirmwarePack", pack, sizeof(pack));
 	}
 	dt_end(&w);
 	if (more_cores && plat->timeout_scale != 0) {

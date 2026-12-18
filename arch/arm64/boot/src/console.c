@@ -7,8 +7,10 @@ static int screen_quiet;
 
 enum {
 	EFI_TEXT_LIGHTGRAY = 7,
+	EFI_TEXT_DARKGRAY = 8,
 	EFI_TEXT_LIGHTCYAN = 11,
 	EFI_TEXT_YELLOW = 14,
+	EFI_TEXT_WHITE = 15,
 	EFI_TEXT_BLACK = 0,
 };
 
@@ -27,17 +29,25 @@ console_attribute(uint64_t attribute)
 static void
 console_banner(void)
 {
+	static const char duet[] = "OpenDuet";
+	unsigned same = 0;
+
 	if (ST->con_out != NULL && ST->con_out->clear_screen != NULL) {
 		ST->con_out->clear_screen(ST->con_out);
 	}
-	console_attribute(EFI_TEXT_ATTRIBUTE(EFI_TEXT_LIGHTCYAN, EFI_TEXT_BLACK));
-	print("+--------------------------------------------------+\n");
-	console_attribute(EFI_TEXT_ATTRIBUTE(EFI_TEXT_YELLOW, EFI_TEXT_BLACK));
-	print("|  Darwin                                          |\n");
-	console_attribute(EFI_TEXT_ATTRIBUTE(EFI_TEXT_LIGHTCYAN, EFI_TEXT_BLACK));
-	print("+--------------------------------------------------+\n");
+	/* (OpenDuet has the word on the screen already, drawn: boot/opencore/Platform/OpenDuet/Splash.h) */
+	while (ST->vendor != NULL && duet[same] != '\0' && ST->vendor[same] == (char16)duet[same]) {
+		same++;
+	}
+	if (duet[same] != '\0') {
+		console_attribute(EFI_TEXT_ATTRIBUTE(EFI_TEXT_LIGHTCYAN, EFI_TEXT_BLACK));
+		print("+--------------------------------------------------+\n");
+		console_attribute(EFI_TEXT_ATTRIBUTE(EFI_TEXT_YELLOW, EFI_TEXT_BLACK));
+		print("|  HackiOS                                         |\n");
+		console_attribute(EFI_TEXT_ATTRIBUTE(EFI_TEXT_LIGHTCYAN, EFI_TEXT_BLACK));
+		print("+--------------------------------------------------+\n\n");
+	}
 	console_attribute(EFI_TEXT_ATTRIBUTE(EFI_TEXT_LIGHTGRAY, EFI_TEXT_BLACK));
-	print("  Open XNU boot environment\n\n");
 }
 
 static void
@@ -74,6 +84,20 @@ print(const char *fmt, ...)
 	__builtin_va_start(ap, fmt);
 	format_with(console_put, NULL, fmt, ap);
 	__builtin_va_end(ap);
+}
+
+/* into the log only (fastboot's "oem log"): what is no use to who looks at the screen */
+static void
+note(const char *fmt, ...)
+{
+	__builtin_va_list ap;
+	int quiet = screen_quiet;
+
+	screen_quiet = 1;
+	__builtin_va_start(ap, fmt);
+	format_with(console_put, NULL, fmt, ap);
+	__builtin_va_end(ap);
+	screen_quiet = quiet;
 }
 
 #define READ_SYSREG(name) ({ uint64_t _v; __asm__ volatile ("mrs %0, " #name : "=r" (_v)); _v; })

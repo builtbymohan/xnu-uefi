@@ -7,7 +7,7 @@
 	description = "POCO X5 Pro 5G";
 	soc = "sm7325";
 
-	features = "cpufreq-epss", "ddr-rpmh", "battery-uefi", "buttons-pmic", "adsp", "touch-goodix", "speaker-aw88261", "haptic-aw86927", "torch-pm8350c", "camera-sm7325", "wifi-wcn6750", "mic-wcd938x", "gpu-a660", "display-scan";
+	features = "cpufreq-epss", "ddr-rpmh", "battery-uefi", "buttons-pmic", "adsp", "touch-goodix", "speaker-aw88261", "haptic-aw86927", "torch-pm8350c", "camera-sm7325", "wifi-wcn6750", "mic-wcd938x", "modem-sm7325", "bluetooth-wcn6750", "gpu-a660", "display-scan";
 
 	// A video-mode AMOLED panel whose brightness is MIPI DCS 0x51.
 	backlight {
@@ -192,18 +192,27 @@
 		};
 	};
 
-	// The loader (loader/) under this phone's UEFI. It tells boards apart by the framebuffer the UEFI reports.
-	// Frames shown by address, not copied (MiniIOMobileFramebuffer.cpp): the firmware's framebuffer reservation at
-	// 0xE1000000 (Android's cont_splash_region) counts for three frames; the buffers past the first are the kernel's own.
+	// The WCN6750's Bluetooth on the first QUP's serial engine 7 (qupv3_se7_4uart, GPIO 28 to 31), BT_EN on GPIO 85,
+	// SW_CTRL on 86: the wiring drivers/board/bt_wcn6750.c is written for. Its firmware is the phone's msbtfw11.mbn
+	// and msnv11.bin (firmware/redwood/bluetooth/).
+	bt-wcn6750 {
+		serial-engine = <0x0099c000>;   // qupv3_se7_4uart, qcom,qup_uart@99c000
+		wrapper = <0x009c0000>;         // qupv3_0's wrapper (qcom,wrapper-core)
+	};
+
+	// The status bar as Darwin lays it out, and room for frames shown by address: the firmware's framebuffer
+	// reservation (Android's reserved-memory cont_splash_region: 0xe1000000, 35 MB, outside the loader's window for
+	// XNU) holds three frames of 1080 x 2400, flipped by the scan-out pipe of soc.dtsi instead of copied.
 	screen {
-		statusbar-leading-shift = <0>;  // the front camera is in the middle: nothing moves
+		statusbar-leading-shift = <0>;
 		flip-region = <0x2300000>;
 	};
 
+	// The loader (loader/) under this phone's UEFI. It tells boards apart by the framebuffer the UEFI reports.
 	loader {
 		fb-base = <0xE1000000>;         // the loader prints it at start: "display W x H at ..."
 		log-other-cpu;
-		uefi-charger;                   // the UEFI's Qualcomm charger protocols give the battery's state                # keep notes in the log partition while a kernel starts on another core
+		uefi-charger;                   // the UEFI's Qualcomm charger protocols give the battery's state
 	};
 
 	// Its UEFI, as arch/arm64/boot/mkboot.py packs it for `fastboot boot`: the Mu-Silicium port for the POCO X5 Pro
@@ -214,10 +223,21 @@
 		header-version = <1>;
 	};
 
-	// How darwin/tools/boot26.py starts this phone (--board redwood).
+	// How the phone is started from RAM (./bench, tools/ios/run.sh): Darwin 27's profile for it.
+	// fb_hz=120 and metal_gmem_binning=1: the panel at its 120 Hz and the GPU drawing in its tile memory, as the Arcturus
+	// profile has them (60 to 80 frames a second measured on this phone); thermal=2 with its trip and clear points;
+	// poster_collections=1: the collections poster with the stock wallpaper, which PosterBoard draws for certain.
+	// wifi=1: the radio on, its firmware from the loader's pack, this unit's address (the loader's mac-address-wifi0);
+	// a network is joined from Settings. sensors=0: the sensors' domain on the audio DSP asks for files of /vendor
+	// (sns_reg_config, its libraries) the kernel does not serve yet, and the DSP gave up minutes after; the battery,
+	// which the same DSP measures, went with it.
 	boot {
 		fastboot-product = "redwood";
-		cpus = <8>;
-		bootargs = "launchd_unsecure_cache=1", "cpufreq=1", "touchscreen=1", "buttons=1", "backlight=1", "thermal=1";
+		cpus = <8>;                     // expose all four Cortex-A78 and four Cortex-A55 cores
+		bootargs = "bootcpu=7", "cpufreq=1", "ddr=2", "touchscreen=1", "buttons=1", "battery=1",
+		           "gpu=1", "metal=1", "metal_procs=iconservicesagent,SpringBoard,backboardd", "backlight=2",
+		           "fb_hz=120", "metal_gmem_binning=1", "poster_collections=1", "thermal=2", "th_trip=800", "th_clear=740",
+		           "wifi=1", "adsp=1", "sensors=0", "bt=2", "speaker_probe=0", "sound=0", "cam=0",
+		           "cam_stream_test=0", "launchd_unsecure_cache=1", "loader_return_after=0";
 	};
 };

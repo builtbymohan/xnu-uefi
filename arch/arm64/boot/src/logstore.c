@@ -103,13 +103,18 @@ static int hc_log_skips;                /* logs not written this run (said twice
 static void hc_print_state(const char *when);
 static void hc_take_back(const char *when);
 
+static int storage_left_alone;          /* a run started over adb: nothing goes into the phone's storage (adb.c) */
+
 static void
 write_logs(const char *klog, uint64_t klog_len)
 {
-	efi_block_io *bio = find_log_partition();
+	efi_block_io *bio = storage_left_alone ? NULL : find_log_partition();
 
 
 	compose_logs(klog, klog_len);
+	if (storage_left_alone) {
+		return;
+	}
 	if (bio == NULL) {
 		/* No log partition (QEMU): echo the returned kernel log on the console instead. */
 		if (klog != NULL) {

@@ -2,12 +2,14 @@
 # Darwin OpenCore from a custom recovery (TWRP, OrangeFox): the recovery runs this out of the flashed ZIP as
 #   update-binary API FD ZIP
 # It unpacks the kit into RAM, and the kit's own Python runs "opencore recovery" on the phone: the phone is read, its EFI
-# folder and its UEFI are made, and both are put on its storage. No partition is written, and Android's are mounted read
-# only. For the recovery's sh, whichever it is (mksh, busybox, toybox): nothing but POSIX here.
+# folder and its UEFI are made, and both are put on its storage. Android's partitions are mounted read only, and none is
+# written -- but by the ZIP made with --install: it keeps a copy of the recovery, puts the UEFI in its place and restarts
+# the phone into it. For the recovery's sh, whichever it is (mksh, busybox, toybox): nothing but POSIX here.
 fd=$2
 zip=$3
 work=/tmp/opencore-twrp
 needs="@NEEDS_MIB@"                   # MiB, written in by tools/opencore-kit.py
+install="@INSTALL@"                     # --install, or nothing: the same
 
 show() { printf 'ui_print %s\nui_print\n' "$1" >> "/proc/self/fd/$fd"; }
 progress() { printf 'set_progress %s\n' "$1" >> "/proc/self/fd/$fd"; }
@@ -18,10 +20,22 @@ clean() {
 	# (one that did not come off is left as it is: nothing is ever removed through a mount)
 	grep -q " $work/android/" /proc/mounts || rm -rf "$work"
 }
+# the log where a computer can fetch it, too: /tmp is gone with the next start
+keep_log() {
+	cat "$work/opencore.log" > /tmp/opencore-error.log 2> /dev/null
+	printf '\n! %s\n' "$1" >> /tmp/opencore-error.log
+	for card in /sdcard /external_sd; do
+		[ -d "$card" ] && cp /tmp/opencore-error.log "$card/opencore-error.log" 2> /dev/null || continue
+		show "The log: $card/opencore-error.log"
+		return
+	done
+	show "The log: /tmp/opencore-error.log"
+}
 stop() {
 	show " "
 	show "! $1"
-	show "! Nothing was written to a partition."
+	keep_log "$1"
+	[ -n "$install" ] || show "! Nothing was written to a partition."
 	clean
 	exit 1
 }
@@ -29,6 +43,7 @@ stop() {
 show "============================"
 show " Darwin OpenCore for phones"
 show "============================"
+[ -z "$install" ] || show "The UEFI will take the place of this recovery."
 progress 0.05
 clean
 mkdir -p "$work/android" "$work/tmp" || stop "/tmp cannot be written"
@@ -38,7 +53,7 @@ case $free in
 *) [ $((free / 1024)) -ge "$needs" ] || stop "$needs MiB of free RAM is needed in /tmp, $((free / 1024)) MiB is there" ;;
 esac
 show "Unpacking..."
-unzip -o "$zip" 'Darwin-OpenCore/*' -d "$work" > "$work/unzip.log" 2>&1 || stop "the ZIP did not unpack: $(tail -n 1 "$work/unzip.log")"
+unzip -o "$zip" -d "$work" > "$work/unzip.log" 2>&1 || stop "the ZIP did not unpack: $(tail -n 1 "$work/unzip.log")"
 kit=$work/Darwin-OpenCore
 python=$kit/python/bin/python3.12
 chmod 755 "$python"
@@ -50,7 +65,7 @@ TMPDIR=$work/tmp
 HOME=$work/tmp
 OPENCORE_ANDROID=$work/android
 export PYTHONHOME PYTHONPATH PYTHONUTF8 PATH TMPDIR HOME OPENCORE_ANDROID
-unset LD_LIBRARY_PATH LD_PRELOAD
+# (LD_LIBRARY_PATH stays as the recovery set it: its own programs may need it, and the kit's are static)
 "$python" -c 'import json, zlib' 2> "$work/python.log" ||
 	stop "this phone does not run 64-bit programs (a 32-bit kernel?): $(tail -n 1 "$work/python.log")"
 progress 0.2
@@ -72,23 +87,37 @@ done
 # (the exit status comes through a file: a pipe has only its last command's)
 echo 1 > "$work/status"
 {
-	"$python" -u -m Platform.OpenCore recovery "$zip" 2>&1
+	# shellcheck disable=SC2086  # (one option, or none)
+	"$python" -u -m Platform.OpenCore recovery "$zip" $install 2>&1
 	echo $? > "$work/status"
 } | while IFS= read -r line; do
 	printf '%s\n' "$line" >> "$work/opencore.log"
 	case $line in
 	RESULT*) printf '%s\n' "${line#RESULT }" > "$work/result" ;;
-	'== 1/3'*) progress 0.3 && show "$line" ;;
-	'== 2/3'*) progress 0.5 && show "$line" ;;
-	'== 3/3'*) progress 0.8 && show "$line" ;;
+	'== 1.'*) progress 0.3 && show "$line" ;;
+	'== 2.'*) progress 0.5 && show "$line" ;;
+	'== 3.'*) progress 0.7 && show "$line" ;;
+	'== 4.'*) progress 0.8 && show "$line" ;;
 	*) show "$line" ;;
 	esac
 done
 if [ "$(cat "$work/status")" != 0 ]; then
-	cp "$work/opencore.log" /tmp/opencore-error.log 2> /dev/null
-	stop "it did not finish; the log: /tmp/opencore-error.log"
+	stop "it did not finish: the reason is above"
 fi
 [ -s "$work/result" ] && cp "$work/opencore.log" "$(dirname "$(cat "$work/result")")/recovery.log" 2> /dev/null
 progress 1.0
+[ -z "$install" ] || cp "$kit/prebuilt/reboot-recovery" /tmp/opencore-reboot
 clean
+[ -n "$install" ] || exit 0
+
+show " "
+show "The phone restarts into the UEFI in 10 seconds."
+sleep 10
+# (what is mounted made read only first, since nothing is unmounted by anyone behind this)
+sync
+echo u 2> /dev/null > /proc/sysrq-trigger
+sleep 2
+chmod 755 /tmp/opencore-reboot
+/tmp/opencore-reboot
+show "! It did not restart. Switch the phone off, then hold volume up + power."
 exit 0
