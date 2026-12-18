@@ -8,8 +8,6 @@ A UEFI for Android phones. The phone's own bootloader starts it like any boot im
 You do not port it to a phone. Flash one ZIP in TWRP and it looks at the phone it is on: the screen, the memory, the USB
 controller, how the boot image is put together. From that it builds the UEFI right there, with no computer.
 
-По-русски: [ниже](#по-русски).
-
 ## Download
 
 Take it from [Releases](https://github.com/oosexgang/xnu-uefi/releases).
