@@ -1,10 +1,9 @@
 # Adapting a phone
 
 For whoever has a Snapdragon phone Darwin has no port for, and the release kit (`Darwin-OpenCore.zip`). The kit has
-OpenCore, its tools and the loader, and the kernel **built**. What the kernel changes in Apple's xnu (its patches and
-overlay, `kernel/patches/` and `kernel/overlay/` and the places `kernel/lib.sh` lists) is published with it, under the
-APSL-2.0 as `NOTICE.md` says; none of that is needed for what is below. (The repository's split is
-`tools/opencore-public.py`.)
+OpenCore, its tools and the loader, and the kernel **built**. The kernel's source, with
+what it changes in Apple's xnu (APSL-2.0), is in [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel);
+none of that is needed for what is below.
 
 Nothing here writes to the phone's storage: it is started from RAM, and holding power for 15 s brings Android back.
 The one write is the loader's own log, kept in the phone's `logdump` partition if it has one.
@@ -18,11 +17,11 @@ The one write is the loader's own log, kept in the phone's `logdump` partition i
 | Turn the kernel's drivers on and off, one at a time | `./opencore settings EFI --enable NAME` (the same as `Kernel > Add` in `config.plist`) |
 | Correct the description by hand | `device/VENDOR/NAME/product.json` (screen size, boot arguments, which iPhone it is told it is), and a package under `arch/arm64/boot/dts/NAME/` (`board.dts`, `soc.dtsi`) made with `tools/boards.py new NAME --soc SOC --dts phone.dts`; `./opencore build` takes a package that is there before it drafts one |
 | Say what is wrong | the logs below |
-| Adapt the GPU engine to another Adreno | `graphics/arcturus/` is published (MIT): `make test` in it runs on a computer, its `README.md` says which chips have run on a phone (only the Adreno 642L) and what the A7xx still lacks; a new chip is a row in `graphics/arcturus/include/arcturus-engine/chip_table.hpp` and, if its registers differ, the emitters `chip.hpp` lists. A chip is accepted only once it has drawn on a phone of that chip, so say which one you tried on |
+| Adapt the GPU engine to another Adreno | in the kernel's repository: `graphics/arcturus/README.md` of [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel) |
 
 | Cannot | Why |
 | --- | --- |
-| A driver for a part the kernel has none for | The changes to xnu are published, but the kernel's build scripts and the user space are not, so a kernel is not rebuilt from the public tree alone. Say which part and its bus in a report (below): the driver is written here, and your phone gets it in the next kit. |
+| A driver for a part the kernel has none for | Drivers are the kernel's, which is not built from this repository but from [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel). Say which part and its bus in a report (below): the driver is written here, and your phone gets it in the next kit. |
 | Change the kernel | Same. |
 
 ## 1. Does the phone fit

@@ -112,7 +112,7 @@ the phone has. The same rules run in `opencore firmware`, which prints them:
 
 The payload's `firmware` entry (a pattern a line; `run.sh` makes it from the board's package) adds names to what the
 tree asks for. What matches goes into the kernel's memory as one pack, which `/chosen/memory-map` names `FirmwarePack`.
-The kernel's drivers find their files there when no RAM disk has them (`drivers/board/image.c`), and the touch driver
+The kernel's drivers find their files there when no RAM disk has them (`image.c` of its board drivers), and the touch driver
 takes the phone's own FocalTech firmware from there instead of one built into the kernel. For what was found, the
 loader adds `adsp=1` (the battery), `gpu=1` (an Adreno 6xx with the microcode the driver knows) and `touchscreen=1`,
 each only when the command line does not say it already. `hw=manual` on the command line adds none; `fw=0` reads nothing.

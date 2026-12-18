@@ -5,7 +5,7 @@ Thank you. Three kinds of work are wanted, and each has a place to start.
 | You have | Start here |
 | --- | --- |
 | a phone | `boot/opencore/Docs/AddingYourPhone.md` (Russian: `AddingYourPhone.ru.md`), then `boot/opencore/Docs/Adapting.md` |
-| a C++ compiler and an Adreno phone | `graphics/arcturus/README.md`; `make chips` in that directory lists every Adreno and what each one waits for |
+| a kernel driver or a GPU | not here: [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel) |
 | a phone we cannot boot yet (Samsung, Pixel) | `boot/opencore/Docs/Testing.md`: read the phone and send the report |
 
 ## Before you open a pull request
@@ -13,7 +13,7 @@ Thank you. Three kinds of work are wanted, and each has a place to start.
 ```sh
 python3 tools/boards.py check            # every phone's package is consistent
 bash tools/check-publishable.sh          # nothing that must not be published
-make -C graphics/arcturus test           # 331 tests, no phone needed (only if you touched the engine)
+(cd boot/opencore && python3 -m unittest discover -s Utilities/tests)   # no phone needed
 ```
 
 GitHub runs the same on every pull request.
@@ -30,7 +30,6 @@ Apple's software and a pull request is not the place to start.
 - A chip or a phone is "working" only after it ran on that hardware. A log of a failed boot is welcome and is not a failure.
 - Do not weaken the guards of the validator (`AllowFlashWrite` and the write checks): OpenCore never writes a phone's
   storage, and a change that makes it do so will not be merged.
-- The kernel's changes are published under APSL-2.0 and the Arcturus Engine under MIT; by sending a change you agree it
-  goes under the licence of the directory it lands in.
+- By sending a change you agree it goes under the licence of the directory it lands in (`NOTICE.md`).
 
 Talk to the developers: https://t.me/+IyKi1Hx3vdRlMTRi

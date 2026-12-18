@@ -12,7 +12,7 @@ holding power for 15 s brings Android back.
 | LLVM (OpenDuet, the RAM disk) | `brew install llvm lld python@3.12` | `sudo apt install clang lld llvm python3` | `winget install LLVM.LLVM` |
 | for QEMU | `brew install qemu bash coreutils` | `sudo apt install qemu-system-arm` | |
 
-A Darwin kernel checkout, with its kernel and loader built (`kernel/build.sh`, `arch/arm64/boot/build.sh`), gives
+A Darwin kernel checkout, with its kernel and loader built, gives
 the EFI its kernel, loader and RAM disk (a kernel with the console-scale change draws the screen twice as large); it is found in the home folder, or given with `--darwin DIR`.
 
 ```bash

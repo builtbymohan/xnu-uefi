@@ -23,14 +23,3 @@ jobs:
           python3 -m Platform.OpenCore devices
           python3 Utilities/ocvalidate/ocvalidate.py Docs/Sample.plist
           python3 -m unittest discover -s Utilities/tests
-  engine:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: engine tests
-        run: nice make -C graphics/arcturus -j2 test
-      - name: Swift package
-        working-directory: graphics/arcturus
-        run: swift test -j 2
-      - name: chips
-        run: make -C graphics/arcturus chips
