@@ -34,17 +34,6 @@ It runs from memory. Hold the power key for about 15 seconds and Android is back
 Only when that works, think about the `-install` ZIP, and read [what it writes and how to undo it](boot/opencore/Docs/TWRP.md#in-the-recoverys-place)
 before you flash it.
 
-## What works
-
-| | |
-| --- | --- |
-| Phones the UEFI has come up on | POCO X5 Pro (Snapdragon 778G) and a phone with MediaTek's MT6762 |
-| adb in the UEFI | works on the POCO X5 Pro. The driver for MediaTek's USB is written, but no phone has confirmed it yet |
-| iOS 27.2 from memory, through this UEFI | POCO X5 Pro: the home screen, touch, the GPU. Wi-Fi sees networks, nobody has joined one yet |
-| Processors iOS can run on | Snapdragon 845 and newer. The UEFI itself starts on older ones and on MediaTek |
-
-There is no iOS in the ZIPs and there will not be: you make the image from your own IPSW, see [iOS.md](boot/opencore/Docs/iOS.md).
-
 ## adb, with no Android
 
 Plug the cable in while the UEFI is on the screen:
@@ -84,22 +73,6 @@ The kernel, the drivers and the GPU engine are in [hackios-xnu-kernel](https://g
 
 Want to add a phone? [AddingYourPhone.md](boot/opencore/Docs/AddingYourPhone.md), then [CONTRIBUTING.md](CONTRIBUTING.md).
 Want to talk? https://t.me/+IyKi1Hx3vdRlMTRi
-
-## По-русски
-
-UEFI для Android-телефонов. Его запускает родной загрузчик телефона, как обычный boot-образ, а он уже запускает
-[HackiOS](https://github.com/oosexgang/hackios-xnu-kernel).
-
-Портировать ничего не надо: прошиваете ZIP в TWRP, он сам смотрит, что за телефон, и собирает UEFI прямо на нём.
-
-1. Скачайте `Darwin-OpenCore-TWRP.zip` из [релизов](https://github.com/oosexgang/xnu-uefi/releases) и прошейте в TWRP. Разделы он не трогает.
-2. Скопируйте на компьютер `UEFI-ИМЯ.img` из папки `Darwin-OpenCore/ИМЯ/` рядом с ZIP.
-3. Перезагрузите телефон в fastboot и выполните `fastboot boot UEFI-ИМЯ.img`.
-
-Всё работает из памяти: подержите питание около 15 секунд, и вернётся Android. Второй ZIP, с `-install` в названии, ставит UEFI на место
-рекавери. Сначала проверьте первый и прочитайте [TWRP.ru.md](boot/opencore/Docs/TWRP.ru.md).
-
-Не запустилось? Откройте issue, приложите `REPORT.md` и фото экрана. Папку `dump/` не выкладывайте, там серийные номера телефона.
 
 ## Licence
 
