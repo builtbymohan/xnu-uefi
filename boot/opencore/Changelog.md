@@ -6,7 +6,9 @@
   window (what the firmware's memory map has free, 128 MB left to the firmware; on the POCO X5 Pro 911 MB below 4 GB) and
   names the pieces to the kernel (`rdtail=`), which reads its RAM disk through them. A kernel that does not know the word is
   given the image whole. Without it iOS had some 2 GB on an 8 GB phone, and killed its own window server for want of
-  memory. The arithmetic is tested on a computer; not yet started on a phone.
+  memory. Started on the POCO X5 Pro: in its first six minutes 36 idle background services ended for want of memory, all of
+  them while the wallpapers were drawn; the two runs before it had 81 in 14 minutes and 221 in under 6, the window server in
+  the second (what iOS ends for being idle long is not counted).
 - `adb exec-out out`: the files the last run left for the computer (the kernel's `out_mb=N`).
 - Less heat under iOS, from the phone's own tables: the cores' speed follows the load under the thermal limit too (before,
   the limit turned that off and every core stood at its top speed); the window server's frames are shown where they lie and

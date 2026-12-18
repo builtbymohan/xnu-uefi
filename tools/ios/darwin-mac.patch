@@ -1,7 +1,7 @@
 From fe12648d6758461915c91b1b57d9da6e77b0edaf Mon Sep 17 00:00:00 2001
 From: build <build@localhost>
 Date: Thu, 17 Dec 2026 23:52:57 +0200
-Subject: [PATCH 01/15] mac: build with Command Line Tools and an SDK directory
+Subject: [PATCH 01/16] mac: build with Command Line Tools and an SDK directory
 
 ---
  kernel/build.sh            | 6 +++---
@@ -84,7 +84,7 @@ index 4e8086d7..732e77bd 100755
 From 018b71e29994290abb48451870d484c6b5851e44 Mon Sep 17 00:00:00 2001
 From: build <build@localhost>
 Date: Fri, 18 Dec 2026 00:11:30 +0200
-Subject: [PATCH 02/15] mac: unpack and decrypt without ipsw, a RAM image
+Subject: [PATCH 02/16] mac: unpack and decrypt without ipsw, a RAM image
  without the big apps
 
 ---
@@ -244,7 +244,7 @@ index 732e77bd..3e8d85a5 100755
 From 66666b0e51be94da707468b4fae191a58d8c92e6 Mon Sep 17 00:00:00 2001
 From: build <build@localhost>
 Date: Fri, 18 Dec 2026 00:15:40 +0200
-Subject: [PATCH 03/15] mac: a RAM image under 4 GiB
+Subject: [PATCH 03/16] mac: a RAM image under 4 GiB
 
 ---
  darwin/tools/mkimage26.py | 4 +++-
@@ -272,7 +272,7 @@ index 5c035cd9..c7e2c18a 100644
 From dbdc7bce5d2d83df5a6ac8d5a454a176f8fd04ad Mon Sep 17 00:00:00 2001
 From: shimoku <egor68591@gmail.com>
 Date: Fri, 18 Dec 2026 01:19:48 +0200
-Subject: [PATCH 04/15] board: the phone's own firmware from the loader's pack,
+Subject: [PATCH 04/16] board: the phone's own firmware from the loader's pack,
  the touch firmware too
 
 ---
@@ -438,7 +438,7 @@ index e16bfa36..4e738206 100644
 From 331049a6d00076b140e6f0e74a62793355a2138b Mon Sep 17 00:00:00 2001
 From: shimoku <egor68591@gmail.com>
 Date: Fri, 18 Dec 2026 01:53:38 +0200
-Subject: [PATCH 05/15] board: an .mdt with its hashes packed behind the
+Subject: [PATCH 05/16] board: an .mdt with its hashes packed behind the
  headers, as Linux takes it
 
 ---
@@ -470,7 +470,7 @@ index 739d1a4e..f6511dc4 100644
 From 6a3f9ea330e5c1e90fcb992c16e345054aaa96db Mon Sep 17 00:00:00 2001
 From: shimoku <egor68591@gmail.com>
 Date: Fri, 18 Dec 2026 02:20:01 +0200
-Subject: [PATCH 06/15] arcturus: built on a Mac: Apple's ar, arm64e, a float's
+Subject: [PATCH 06/16] arcturus: built on a Mac: Apple's ar, arm64e, a float's
  sign constexpr for Apple's clang
 
 ---
@@ -564,7 +564,7 @@ index 9b5cc580..2e6fb11c 100755
 From ff6fe566c09dae1abd06569a73ca63abbe75febe Mon Sep 17 00:00:00 2001
 From: shimoku <egor68591@gmail.com>
 Date: Fri, 18 Dec 2026 02:20:01 +0200
-Subject: [PATCH 07/15] adsp: battmgr says why a round got no answer
+Subject: [PATCH 07/16] adsp: battmgr says why a round got no answer
 
 ---
  drivers/board/adsp.c | 31 ++++++++++++++++++++++++++++++-
@@ -642,7 +642,7 @@ index f456603e..4c09de56 100644
 From c20743ab1c0813082e4262289a4cb2b1c4040b5e Mon Sep 17 00:00:00 2001
 From: shimoku <egor68591@gmail.com>
 Date: Fri, 18 Dec 2026 12:01:39 +0200
-Subject: [PATCH 08/15] board: Wi-Fi takes the unit's address from the loader;
+Subject: [PATCH 08/16] board: Wi-Fi takes the unit's address from the loader;
  a DSP that gave up no longer shows a charger; its crash said aloud
 
 ---
@@ -796,7 +796,7 @@ index 66895df9..17612e87 100644
 From c157f2880d50c32e41926c6220de54e15c7473ec Mon Sep 17 00:00:00 2001
 From: shimoku <egor68591@gmail.com>
 Date: Fri, 18 Dec 2026 12:29:56 +0200
-Subject: [PATCH 09/15] lx: llvm-nm and llvm-size through xcrun on a Mac;
+Subject: [PATCH 09/16] lx: llvm-nm and llvm-size through xcrun on a Mac;
  backlight: an incomplete DCS profile darkens the picture instead
 
 ---
@@ -869,7 +869,7 @@ index eb7cc152..853e7b69 100755
 From d65e84864387cfdd7eba6e132d6b74644c2f7b01 Mon Sep 17 00:00:00 2001
 From: shimoku <egor68591@gmail.com>
 Date: Fri, 18 Dec 2026 12:34:59 +0200
-Subject: [PATCH 10/15] image: CoreImage's and NanoUniverse's shaders with
+Subject: [PATCH 10/16] image: CoreImage's and NanoUniverse's shaders with
  METAL=1, without which the icons' and the astronomy poster's processes end
  and start for ever
 
@@ -908,7 +908,7 @@ index c7e2c18a..2b07a00e 100644
 From ae48a6aa6e62ec8921b5762e5002ab20f44fd52c Mon Sep 17 00:00:00 2001
 From: shimoku <egor68591@gmail.com>
 Date: Fri, 18 Dec 2026 13:02:05 +0200
-Subject: [PATCH 11/15] wifi: the radio's calibration by the board id it
+Subject: [PATCH 11/16] wifi: the radio's calibration by the board id it
  reports, from the phone's own partitions; the probe requests say our rates
  and 802.11n
 
@@ -1340,7 +1340,7 @@ index fdca4359..a2d6d71b 100644
 From 7ea1b30aaaba51dece5db7dfa36984f798cd4efe Mon Sep 17 00:00:00 2001
 From: shimoku <egor68591@gmail.com>
 Date: Fri, 18 Dec 2026 13:02:05 +0200
-Subject: [PATCH 12/15] image: every small shader library with METAL=1, and the
+Subject: [PATCH 12/16] image: every small shader library with METAL=1, and the
  safety alerts' strings: the astronomy poster and safetyalertsd end no more
 
 ---
@@ -1406,7 +1406,7 @@ index 2b07a00e..17b31ea1 100644
 From 53f5832a7db252a64fe5d1e9720470cba608e987 Mon Sep 17 00:00:00 2001
 From: shimoku <egor68591@gmail.com>
 Date: Fri, 18 Dec 2026 13:55:49 +0200
-Subject: [PATCH 13/15] cpufreq, thermal: the cores' speed by their load under
+Subject: [PATCH 13/16] cpufreq, thermal: the cores' speed by their load under
  the thermal limit too; the top rows for a finger, less for frames that come
  by themselves; a process the watchdog ends says where it hung
 
@@ -2001,7 +2001,7 @@ index 706a7b6f..3891d0f3 100644
 From 3128d79cb8aae243bf08485800d360d4fbb515fa Mon Sep 17 00:00:00 2001
 From: shimoku <egor68591@gmail.com>
 Date: Fri, 18 Dec 2026 13:55:49 +0200
-Subject: [PATCH 14/15] display: the window server's frames from the loader's
+Subject: [PATCH 14/16] display: the window server's frames from the loader's
  memory below 4 GB, shown where they lie; 60 a second at most while nobody
  touches; disk 0's end outside the kernel's RAM (rdtail=)
 
@@ -2852,7 +2852,7 @@ index a1113252..5ea9824c 100644
 From afd78d5d574fbf739b15b37061a010a5011bfc12 Mon Sep 17 00:00:00 2001
 From: shimoku <egor68591@gmail.com>
 Date: Fri, 18 Dec 2026 13:55:49 +0200
-Subject: [PATCH 15/15] userland: addresses opened by rwtouch, a walk through
+Subject: [PATCH 15/16] userland: addresses opened by rwtouch, a walk through
  Settings' pages
 
 ---
@@ -2982,6 +2982,238 @@ index 4622d8df..bac405c8 100644
   *   clock                        how long short sleeps really take (a check of the kernel's timers)
   * Positions are fractions of the screen: 0 0 is the top left corner, 1 1 the bottom right.
   * Example, "swipe up from the bottom edge two minutes after boot":
+-- 
+2.39.5 (Apple Git-154)
+
+
+From 93a2728d8e0563fe73a6c7a541335bdafc16b812 Mon Sep 17 00:00:00 2001
+From: shimoku <egor68591@gmail.com>
+Date: Fri, 18 Dec 2026 14:37:47 +0200
+Subject: [PATCH 16/16] memory: disk 0's end mapped below the kernel, not in
+ the devices' 1 GB; 16 GB of addresses for zones, not 24, the rest the
+ drivers'; how much of the buffers' addresses is taken, each minute
+
+---
+ arch/arm64/kernel/loader_return.c |  9 ++++++++
+ kernel/patches/0004-mach.patch    | 17 +++++++++++++++
+ kernel/patches/0005-vm.patch      | 31 +++++++++++++++++++++++++++
+ kernel/patches/0007-vfs.patch     | 35 ++++++++++++++++++++-----------
+ 4 files changed, 80 insertions(+), 12 deletions(-)
+
+diff --git a/arch/arm64/kernel/loader_return.c b/arch/arm64/kernel/loader_return.c
+index 08dd1fea..985d9cf2 100644
+--- a/arch/arm64/kernel/loader_return.c
++++ b/arch/arm64/kernel/loader_return.c
+@@ -916,6 +916,15 @@ memory_report(void)
+ 	printf("%s", line);
+ 	memory_volatile_surfaces("");
+ 	darwin_adreno_minute();                /* (and how warm the GPU is, if it is in use) */
++	{
++		/* (the addresses drivers' buffers come from: with them gone no memory helps, vm_kern.c) */
++		extern void darwin_tl(const char *format, ...) __printflike(1, 2);
++		extern void darwin_kmem_use(uint32_t *private_mb, uint32_t *shared_mb, uint32_t *of_mb);
++		uint32_t own = 0, shared = 0, of = 0;
++
++		darwin_kmem_use(&own, &shared, &of);
++		darwin_tl("memory: addresses for buffers: %u and %u of %u MB each\n", own, shared, of);
++	}
+ }
+ 
+ /*
+diff --git a/kernel/patches/0004-mach.patch b/kernel/patches/0004-mach.patch
+index e6695089..466c3d6a 100644
+--- a/kernel/patches/0004-mach.patch
++++ b/kernel/patches/0004-mach.patch
+@@ -606,3 +606,20 @@ diff --git a/osfmk/kern/work_interval.h b/osfmk/kern/work_interval.h
+  extern kern_return_t
+  kern_work_interval_set_workload_id(mach_port_name_t port_name,
+      struct kern_work_interval_workload_id_args *workload_id_args);
++diff --git a/osfmk/kern/zalloc.c b/osfmk/kern/zalloc.c
++--- a/osfmk/kern/zalloc.c
+++++ b/osfmk/kern/zalloc.c
++@@ -172,7 +172,12 @@ ZONE_DEFINE_TYPE(percpu_u64_zone, "percpu.64", uint64_t,
++ #define ZONE_MAP_VA_SIZE        (128ULL << 30)
++ #else
++ #define ZONE_MAP_MAX            (8ULL << 30)
++-#define ZONE_MAP_VA_SIZE        (24ULL << 30)
+++/*
+++ * darwin: 16 GB, not 24 (twice ZONE_MAP_MAX still). The addresses left over are the drivers' (kmem_data_*, kmem_ptr_*): they
+++ * had 1.8 GB each, and with one 300 MB smaller the GPU's and the buffers' ran out with 1 GB of memory free: no page of a file
+++ * could be read in any more, and every process ended by SIGBUS (redwood).
+++ */
+++#define ZONE_MAP_VA_SIZE        (16ULL << 30)
++ #endif
++ 
++ __enum_closed_decl(zm_len_t, uint16_t, {
+diff --git a/kernel/patches/0005-vm.patch b/kernel/patches/0005-vm.patch
+index 6a95b945..b887bd09 100644
+--- a/kernel/patches/0005-vm.patch
++++ b/kernel/patches/0005-vm.patch
+@@ -140,6 +140,37 @@ diff --git a/osfmk/vm/vm_dyld_pager.c b/osfmk/vm/vm_dyld_pager.c
+  	case DYLD_CHAINED_PTR_64:
+  		fixupPage64(userVA, contents, link_info, segInfo, pageIndex, false);
+  		break;
++diff --git a/osfmk/vm/vm_kern.c b/osfmk/vm/vm_kern.c
++--- a/osfmk/vm/vm_kern.c
+++++ b/osfmk/vm/vm_kern.c
++@@ -4005,3 +4005,27 @@ SYSCTL_TEST_REGISTER(kmem_basic, kmem_basic_test);
++ 
++ 
++ #endif /* MACH_ASSERT */
+++
+++/*
+++ * darwin: how much of the addresses drivers' buffers come from is taken, in MB, for the "memory:" line of the kernel's log
+++ * (arch/arm64/kernel/loader_return.c): they can run out with memory free, and then nothing says why.
+++ */
+++void darwin_kmem_use(uint32_t *private_mb, uint32_t *shared_mb, uint32_t *of_mb);
+++void
+++darwin_kmem_use(uint32_t *private_mb, uint32_t *shared_mb, uint32_t *of_mb)
+++{
+++	uint64_t used[2] = { 0, 0 };
+++
+++	vm_map_ilk_lock(kernel_map);
+++	for (vm_map_entry_t e = vm_map_first_entry(kernel_map); e != vm_map_to_entry(kernel_map); e = e->vme_next) {
+++		if (kmem_range_id_contains(KMEM_RANGE_ID_DATA_PRIVATE, e->vme_start, e->vme_end - e->vme_start)) {
+++			used[0] += e->vme_end - e->vme_start;
+++		} else if (kmem_range_id_contains(KMEM_RANGE_ID_DATA_SHARED, e->vme_start, e->vme_end - e->vme_start)) {
+++			used[1] += e->vme_end - e->vme_start;
+++		}
+++	}
+++	vm_map_ilk_unlock(kernel_map);
+++	*private_mb = (uint32_t)(used[0] >> 20);
+++	*shared_mb = (uint32_t)(used[1] >> 20);
+++	*of_mb = (uint32_t)(kmem_range_id_size(KMEM_RANGE_ID_DATA_PRIVATE) >> 20);
+++}
+ diff --git a/osfmk/vm/vm_resident.c b/osfmk/vm/vm_resident.c
+ --- a/osfmk/vm/vm_resident.c
+ +++ b/osfmk/vm/vm_resident.c
+diff --git a/kernel/patches/0007-vfs.patch b/kernel/patches/0007-vfs.patch
+index 5ea9824c..5ebeca6b 100644
+--- a/kernel/patches/0007-vfs.patch
++++ b/kernel/patches/0007-vfs.patch
+@@ -20,7 +20,7 @@ diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+  	int                     mdFlags;        /* flags */
+  	int                     mdSecsize;      /* sector size */
+  	int                     mdBDev;         /* Block device number */
+-@@ -168,6 +171,75 @@ struct mdev {
++@@ -168,6 +171,86 @@ struct mdev {
+  	void *          mdcdevb;
+  } mdev[NB_MAX_MDEVICES];
+  
+@@ -36,7 +36,14 @@ diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+ +} mdTail[MD_TAIL_PIECES];
+ +static unsigned mdTailPieces;
+ +
+-+extern vm_offset_t io_map(vm_map_offset_t phys_addr, vm_size_t size, unsigned int flags, vm_prot_t prot, bool unmappable);
+++/*
+++ * Where: below the kernel, in the addresses from VM_MIN_KERNEL_ADDRESS on that kernel_map holds one entry over and nothing
+++ * uses (64 GB of them). Not in kernel_map's own ranges: what devices are mapped in is 1 GB, and what is taken from there the
+++ * drivers' buffers lack.
+++ */
+++#define MD_TAIL_VA      (VM_MIN_KERNEL_ADDRESS + (4ULL << 30))
+++#define MD_TAIL_MOST    (32ULL << 30)
+++extern vm_offset_t pmap_map(vm_map_address_t virt, vm_offset_t start, vm_offset_t end, vm_prot_t prot, unsigned int flags);
+ +
+ +static uint64_t
+ +md_tail_map(uint64_t from)
+@@ -44,6 +51,7 @@ diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+ +	static char text[256];
+ +	const char *c = text;
+ +	char *end;
+++	uint64_t all = 0;
+ +
+ +	if (!PE_parse_boot_argn("rdtail", text, sizeof(text))) {
+ +		return 0;
+@@ -56,12 +64,15 @@ diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+ +		}
+ +		c = end + 1;
+ +		size = strtouq(c, &end, 16);
+-+		if (end == c || pa == 0 || size == 0 || ((pa | size) & PAGE_MASK) != 0) {
+++		if (end == c || pa == 0 || size == 0 || ((pa | size) & PAGE_MASK) != 0 ||
+++		    size > MD_TAIL_MOST - all) {
+ +			break;
+ +		}
+ +		mdTail[mdTailPieces].from = from;
+ +		mdTail[mdTailPieces].size = size;
+-+		mdTail[mdTailPieces].at = io_map(pa, size, VM_WIMG_COPYBACK, VM_PROT_READ | VM_PROT_WRITE, false);
+++		mdTail[mdTailPieces].at = MD_TAIL_VA + all;
+++		pmap_map(mdTail[mdTailPieces].at, pa, pa + size, VM_PROT_READ | VM_PROT_WRITE, VM_WIMG_COPYBACK);
+++		all += size;
+ +		mdTailPieces++;
+ +		from += size;
+ +		if (*end != ',') {
+@@ -96,7 +107,7 @@ diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+  /* mdFlags */
+  #define mdInited        0x01    /* This device defined */
+  #define mdRO            0x02    /* This device is read-only */
+-@@ -179,6 +251,7 @@ int mdevCMajor = -1;
++@@ -179,6 +262,7 @@ int mdevCMajor = -1;
+  static int      mdevioctl(dev_t dev, u_long cmd, caddr_t data, int flag, struct proc *p, int is_char);
+  dev_t           mdevadd(int devid, uint64_t base, unsigned int size, int phys);
+  dev_t           mdevlookup(int devid);
+@@ -104,7 +115,7 @@ diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+  void            mdevremoveall(void);
+  int             mdevgetrange(int devid, uint64_t *base, uint64_t *size);
+  
+-@@ -242,10 +315,24 @@ mdevrw(dev_t dev, struct uio *uio, __unused int ioflag)
++@@ -242,10 +326,24 @@ mdevrw(dev_t dev, struct uio *uio, __unused int ioflag)
+  		}
+  	}
+  
+@@ -130,7 +141,7 @@ diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+  	}
+  
+  	status = uiomove64(mdata, count, uio);     /* Move the data */
+-@@ -303,8 +390,13 @@ mdevstrategy(struct buf *bp)
++@@ -303,8 +401,13 @@ mdevstrategy(struct buf *bp)
+  
+  	if (buf_flags(bp) & B_READ) {                                   /* Is this a read? */
+  		if (!(mdev[devid].mdFlags & mdPhys)) {                   /* Physical mapped disk? */
+@@ -146,7 +157,7 @@ diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+  		} else {
+  			left = buf_count(bp);                                           /* Init the amount left to copy */
+  			while (left) {                                                           /* Go until it is all copied */
+-@@ -326,8 +418,13 @@ mdevstrategy(struct buf *bp)
++@@ -326,8 +429,13 @@ mdevstrategy(struct buf *bp)
+  		}
+  	} else {                                                                                        /* This is a write */
+  		if (!(mdev[devid].mdFlags & mdPhys)) {                   /* Physical mapped disk? */
+@@ -162,7 +173,7 @@ diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+  		} else {
+  			left = buf_count(bp);                                           /* Init the amount left to copy */
+  			while (left) {                                                           /* Go until it is all copied */
+-@@ -450,8 +547,8 @@ mdevioctl(dev_t dev, u_long cmd, caddr_t data, __unused int flag,
++@@ -450,8 +558,8 @@ mdevioctl(dev_t dev, u_long cmd, caddr_t data, __unused int flag,
+  		}
+  		memdev_info->mi_mdev = TRUE;
+  		memdev_info->mi_phys = (mdev[devid].mdFlags & mdPhys) ? TRUE : FALSE;
+@@ -173,7 +184,7 @@ diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+  		break;
+  
+  	default:
+-@@ -537,7 +634,7 @@ mdevinit(__unused int the_cnt)
++@@ -537,7 +645,7 @@ mdevinit(__unused int the_cnt)
+  			}
+  		}
+  
+@@ -182,7 +193,7 @@ diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+  	}
+  
+  #endif /* CONFIG_MEMDEV_INSECURE */
+-@@ -700,6 +797,14 @@ mdevadd(int devid, uint64_t base, unsigned int size, int phys)
++@@ -700,6 +808,14 @@ mdevadd(int devid, uint64_t base, unsigned int size, int phys)
+  	mdev[devid].mdSecsize = DEV_BSIZE;                                      /* Set starting block size */
+  	if (phys) {
+  		mdev[devid].mdFlags |= mdPhys;                          /* Show that we are in physical memory */
+@@ -197,7 +208,7 @@ diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
+  	}
+  	mdev[devid].mdFlags |= mdInited;                                        /* Show we are all set up */
+  	printf("Added memory device md%x/rmd%x (%08X/%08X) at %016llX for %016llX\n",
+-@@ -720,6 +825,26 @@ mdevlookup(int devid)
++@@ -720,6 +836,26 @@ mdevlookup(int devid)
+  	return mdev[devid].mdBDev;                                                      /* Return the device number */
+  }
+  
 -- 
 2.39.5 (Apple Git-154)
 
