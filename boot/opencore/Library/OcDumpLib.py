@@ -28,7 +28,7 @@ import tarfile
 from pathlib import Path
 
 from . import __version__
-from . import OcAvbLib as avb, OcBootImageLib as bootimg, OcDeviceTreeLib as fdt, OcLkLib as lk, OcSocLib as socs
+from . import OcAvbLib as avb, OcBootImageLib as bootimg, OcDeviceTreeLib as fdt, OcLkLib as lk, OcSocLib as socs, OcUsbLib
 from .OcAdbLib import Device, DeviceError
 
 PRIVATE_KEYS = re.compile(r'serial|imei|meid|iccid|imsi|wifimac|wifi\.mac|btmac|bt\.mac|macaddr|bdaddr|cpuid|uuid|'
@@ -119,12 +119,23 @@ class Dump:
             # is two or three screens high)
             modes = self.device.shell('cat /sys/class/drm/card*-DSI-*/modes /sys/class/graphics/fb0/modes 2>/dev/null')
             match = re.search(r'(?<!\d)(\d{3,4})x(\d{3,4})(?!\d)', modes)
-            if match:
-                found['width'], found['height'] = int(match.group(1)), int(match.group(2))
+            # (a framebuffer with no list of modes, MediaTek's: asked of the kernel on the phone itself, or what the recovery
+            # wrote of it: "framebuffer: 0 (1080 x 2340)")
+            size = (int(match.group(1)), int(match.group(2))) if match else self.device.screen_size()
+            match = None if size else re.search(r'framebuffer: \d+ \((\d{3,4}) x (\d{3,4})\)',
+                                                self.device.shell('cat /tmp/recovery.log 2>/dev/null'))
+            if size or match:
+                found['width'], found['height'] = size or (int(match.group(1)), int(match.group(2)))
         match = re.search(r'Physical density: (\d+)', density)
         if match:
             found['density'] = int(match.group(1))
         self.write('display.json', json.dumps(found, indent=1))
+
+    def usb(self, root: bool):
+        """Which USB controller adb runs on now: what OpenDuet's driver is put together from (OcUsbLib)."""
+        text = (self.device.su if root else self.device.shell)(OcUsbLib.READ)
+        found = OcUsbLib.seen(text)
+        self.write('usb.json', json.dumps(found, indent=1))
 
     def partitions(self, root: bool) -> dict[str, dict]:
         sizes = {}
@@ -298,6 +309,7 @@ class Dump:
         props = self.properties()
         self.proc(root)
         self.display()
+        self.usb(root)
         partitions = self.partitions(root)
         self.device_tree(root)
         if root:

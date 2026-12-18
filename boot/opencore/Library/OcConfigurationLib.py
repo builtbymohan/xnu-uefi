@@ -27,6 +27,7 @@ from pathlib import Path
 from . import OcDarwinLib
 from . import OcLkLib as lk
 from . import OcSocLib as socs
+from . import OcUsbLib
 
 CONFIG = 'OC/config.plist'
 OLD_CONFIG = 'DARWIN/config.plist'                   # (a folder made by OpenCore 0.1)
@@ -98,7 +99,10 @@ SCHEMA = {
     },
     'UEFI': {'Driver': (str, DUET), 'DeviceTree': (str, BOOT_DTB), 'DeviceTreeFrom': (str, ''),
              'PayloadBase': (int, PAYLOAD_BASE),
-             'Output': {'Width': (int, 0), 'Height': (int, 0), 'Stride': (int, 0)}},
+             # (Layers: where MediaTek's display says which picture is on the screen; Usb: OcUsbLib)
+             'Output': {'Width': (int, 0), 'Height': (int, 0), 'Stride': (int, 0), 'Layers?': [(int, 0)]},
+             'Usb?': {'Controller': (str, ''), 'Base': (int, 0), 'Steps': [(str, '')],
+                      'Iommu?': (int, 0), 'Stream?': (int, 0)}},
 }
 
 
@@ -372,8 +376,8 @@ def check_config(config: dict, kernel: bool = True) -> tuple[list[str], list[str
     if fastboot.get('Bootloader', lk.ABL) not in lk.BOOTLOADERS:
         errors.append(f'Booter > Fastboot > Bootloader: {" or ".join(lk.BOOTLOADERS)}')
     elif is_lk(config):
-        if fastboot['HeaderVersion'] > 2:
-            errors.append(f'Booter > Fastboot > HeaderVersion: {fastboot["HeaderVersion"]}; LK takes 0 to 2')
+        if fastboot['HeaderVersion'] > 2 and config['PlatformInfo']['Phone'].get('Vendor') != 'mediatek':
+            errors.append(f'Booter > Fastboot > HeaderVersion: {fastboot["HeaderVersion"]}; LK takes 0 to 2 (MediaTek\'s newer: to 4)')
         if avb['Footer']:
             warnings.append('Booter > Fastboot > Avb > Footer: LK does not read it')
     else:
@@ -399,6 +403,13 @@ def check_config(config: dict, kernel: bool = True) -> tuple[list[str], list[str
         errors.append('UEFI > Output > Stride: fewer pixels a line than Width')
     if any(not 0 <= output[k] <= 16384 for k in ('Width', 'Height', 'Stride')):
         errors.append('UEFI > Output: Width, Height and Stride are pixels, 0 to 16384')
+    layers = output.get('Layers', [])
+    if len(layers) > 4 or any(not 0x1000 <= at < 1 << 40 or at % 0x1000 for at in layers):
+        errors.append('UEFI > Output > Layers: the registers of up to 4 of the display\'s units, each on a 4 KiB page')
+    try:
+        OcUsbLib.entry(config['UEFI'].get('Usb', {}))
+    except OcUsbLib.UsbError as error:
+        errors.append(f'UEFI > Usb > {error}')
     fb_base = config['Booter']['Loader']['FramebufferBase']
     if fb_base < 0 or fb_base % 4096:
         errors.append(f'Booter > Loader > FramebufferBase: {fb_base:#x}; a framebuffer starts on a 4 KiB page')

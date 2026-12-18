@@ -23,7 +23,7 @@ import struct
 import zlib
 from pathlib import Path
 
-from . import OcDualLib
+from . import OcBootImageLib, OcDualLib, OcLkLib
 from .OcAdbLib import Device, DeviceError
 
 TARGETS = ('recovery', 'boot')
@@ -71,19 +71,29 @@ def unlocked(device: Device) -> bool:
     state = re.search(r'androidboot\.verifiedbootstate\s*=\s*"?(\w+)', said)
     if state:
         return state.group(1) == 'orange'
-    return device.su('getprop ro.boot.flash.locked').strip() == '0'
+    locked = device.su('getprop ro.boot.flash.locked').strip()
+    # (older bootloaders say nothing at all; a custom recovery that runs is then the answer)
+    return locked == '0' or not locked and device.runs_unsigned
 
 
 def partition(device: Device, target: str) -> str | None:
     """TARGET's block device, the slot in use where there are two; None when the phone has no such partition."""
     if target not in TARGETS:
         raise DeviceError(f'only {" or ".join(TARGETS)} can be written')
-    names = device.su(f'ls {BY_NAME}').split()
     slot = device.su('getprop ro.boot.slot_suffix').strip()
-    for name in (target + slot, target):
-        if name in names:
-            return f'{BY_NAME}/{name}'
-    return None
+    return by_name(device, (target + slot, target))
+
+
+def by_name(device: Device, wanted: tuple[str, ...]) -> str | None:
+    """The block device of the first of WANTED the phone has. (Recoveries of phones from before Android 10 or so have their
+    partitions' names elsewhere than in BY_NAME.)"""
+    listed = device.su(f'ls -d {BY_NAME}/* 2>/dev/null').split() or \
+        device.su('ls -d /dev/block/bootdevice/by-name/* /dev/block/platform/*/by-name/* '
+                  '/dev/block/platform/*/*/by-name/* 2>/dev/null').split()
+    paths = {path.rsplit('/', 1)[-1]: path for path in reversed(listed)}
+    # (an older Samsung's are in capitals)
+    paths = {name.lower(): path for name, path in paths.items()} | paths
+    return next((paths[name] for name in wanted if name in paths), None)
 
 
 def targets(device: Device) -> list[str]:
@@ -251,7 +261,22 @@ def normal_start_is_marked(device: Device) -> bool:
 
 
 def has_dual(device: Device, block: str) -> bool:
-    return device.su_bytes(f'head -c {4096 + 0x44} {quoted(block)} | tail -c 4') == OcDualLib.MARK
+    # (the kernel's first bytes: a page in, 4096 with header 3 and 4; packed with gzip it is opened)
+    start = device.su_bytes(f'head -c 65536 {quoted(block)}')
+    if start[:8] != b'ANDROID!':
+        return False
+    page = 4096 if OcBootImageLib.version_in(start) >= 3 else struct.unpack_from('<I', start, 36)[0]
+    kernel = OcLkLib.mtk_unwrap(start[page:])
+    if kernel[:2] == b'\x1f\x8b':
+        try:
+            kernel = zlib.decompressobj(31).decompress(kernel, 4096)
+        except zlib.error:
+            return False
+    elif kernel[:4] == OcBootImageLib.LZ4_MAGIC:
+        # (OpenPick in an lz4 that is not made smaller stands there as it is, behind the block's length)
+        at = kernel.find(OcDualLib.MARK, 0, 1 << 16)
+        return at >= 0x40 and kernel[at - 8:at - 4] == b'ARMd'
+    return kernel[0x40:0x44] == OcDualLib.MARK
 
 
 def dual(device: Device, pick: bytes, darwin: bytes, products: list[str], work: Path, copied: bool = False,

@@ -97,7 +97,7 @@ config.plist
   Misc            Boot, Debug, Security, Tools
   NVRAM           Add > 7C436110-AB2A-4BBB-A880-FE41995C9F82 > boot-args
   PlatformInfo    Generic, Phone
-  UEFI            Driver, DeviceTree, DeviceTreeFrom, PayloadBase, Output
+  UEFI            Driver, DeviceTree, DeviceTreeFrom, PayloadBase, Output, Usb
   #Generated      written by opencore build, never read for a boot: the version and date (Version, Made), each
                   file's SHA-256 (Files: validate warns of a file changed since), the config it made (Config) and
                   the device package's files as it made them (MadeFiles), from which the next build tells your
@@ -176,8 +176,8 @@ How the phone gets to the loader: which phone, which boot image, which loader.
    **Type**: `plist integer`\
    **Failsafe**: `1`\
    **Description**: the Android boot image header `fastboot boot` is given: `0` to `4`. The phone's own when it is 0,
-   1 or 2; else 1, which ABLs of every generation take from `fastboot boot` (the device trees appended to the kernel).
-   3 and 4 are made too, for an ABL that takes nothing older; their trees come from the phone's `vendor_boot`.
+   1 or 2 (a MediaTek's whichever it is); else 1, which ABLs of every generation take from `fastboot boot` (the device trees appended to the kernel).
+   3 and 4 are made too, for a MediaTek and an ABL that takes nothing older; their trees come from the phone's `vendor_boot`.
 
 3. **`OsVersion`**\
    **Type**: `plist integer`\
@@ -614,8 +614,8 @@ Mu-Silicium and no port per phone:
    memory map, pages and pool, the screen (GOP), a timer, text, reset through PSCI.
 3. It loads `loader.efi` from the payload and starts it. The loader starts the kernel.
 
-On the phone's screen, before the loader's own: a white stripe (OpenDuet started), blue (MMU on), green (payload in
-place), yellow (loader started). A red screen: it stopped there. `opencore qemu EFI --duet` runs the same boot in
+On the phone's screen: the word HackiOS, UEFI under it, and a thin line at the bottom that fills until the loader starts.
+All of them red: it stopped there. `opencore qemu EFI --duet` runs the same boot in
 QEMU, its log on the serial port.
 
 ### 10.2 Properties
@@ -647,7 +647,17 @@ QEMU, its log on the serial port.
    **Type**: `plist dict`\
    **Description**: the screen the phone's bootloader left lit, at `Booter > Loader > FramebufferBase`: `Width`,
    `Height` (`plist integer`, pixels, as Android reports them) and `Stride` (pixels a line; `0`: `Width`). OpenDuet
-   gives it to the loader as GOP, 32 bits a pixel. No size: no screen (a warning).
+   gives it to the loader as GOP, 32 bits a pixel. No size: no screen (a warning).\
+   `Layers` (an array of `plist integer`, MediaTek only, may be missing): the registers of up to 4 of the display's units
+   that lay pictures over each other. OpenDuet reads there which picture is shown and takes its address before any other.
+
+6. **`Usb`**\
+   **Type**: `plist dict`, may be missing\
+   **Description**: the driver with which the UEFI answers adb, put together by `opencore build` from the phone's own device
+   tree. `Controller`: `MUSB` (MediaTek's) or `DWC3` (Qualcomm's). `Base`: its registers. `Iommu`, `Stream` (a DWC3's, may be
+   missing): the registers of the IOMMU its DMA goes through, and its number there. `Steps`: an array of lines that switch its
+   power, its clocks and its PHY on, each `write ADDRESS VALUE`, `change ADDRESS MASK VALUE`, `until ADDRESS MASK VALUE` (32-bit
+   registers; the last waits for the bits, and without them the port is not started) or `wait MICROSECONDS`, at most 128. Used for an image without a kernel. Missing: the UEFI does not answer adb.
 
 ## 11. Troubleshooting
 
@@ -659,7 +669,7 @@ QEMU, its log on the serial port.
 | only the kernel's text, no boot menu | `opencore boot EFI --secs 60`, then `opencore log out/NAME`: the whole log |
 | `does not name the board` | `tools/device.py add EFI/OC/DeviceTree` in Darwin, build the kernel and loader again |
 | `made by OpenCore 0.1` | `opencore build out/NAME/dump` |
-| a red screen after `fastboot boot` | OpenDuet stopped: the reason is written under the stripes; `opencore qemu EFI --duet` |
+| a red line after `fastboot boot` | OpenDuet stopped: the reason is on the screen; `opencore qemu EFI --duet` |
 | ABL refuses the image | `opencore dump --root`, then build again: the stock boot image's device trees |
 | back to Android | hold power 15 s |
 

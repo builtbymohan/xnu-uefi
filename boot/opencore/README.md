@@ -17,7 +17,7 @@ phone and nothing of Apple's is in this repository.
 | Where | What to do |
 | --- | --- |
 | On the phone (rooted) | the Darwin app: **Install and start Darwin**. It reads the phone, builds its EFI folder and UEFI, makes a copy of `boot` first, and restarts into Darwin. Android stays beside it (volume up + power is Darwin). |
-| In TWRP | flash `Darwin-OpenCore-TWRP.zip`: it reads the phone and makes its UEFI on the phone itself, to start with `fastboot boot`. No partition is written. [TWRP](Docs/TWRP.md) ([по-русски](Docs/TWRP.ru.md)); not tried on a phone yet. |
+| In TWRP | flash `Darwin-OpenCore-TWRP.zip`: it reads the phone and makes its UEFI on the phone itself, to start with `fastboot boot`. No partition is written. `Darwin-OpenCore-TWRP-install.zip` also puts it in the recovery's place. [TWRP](Docs/TWRP.md) ([по-русски](Docs/TWRP.ru.md)). |
 | On a computer | open `Darwin.command` (macOS, Linux) or `Darwin.bat` (Windows). It waits for the phone, makes its EFI folder and boots it from RAM: nothing is written to the phone. |
 
 ```bash
@@ -36,7 +36,7 @@ release kit (`tools/opencore-kit.py`) has the kernel, loader and UEFI built: Pyt
 | --- | --- |
 | Qualcomm Snapdragon | **boots** on the phones with a port (`./opencore devices`); any other with an unlocked bootloader is read and described (`EFI/OC/DeviceTree`) the same way, and what it still lacks is listed. A new one: `./opencore init-device NAME --soc sm8550`, [Install](Docs/Install.md#a-phone-darwin-has-never-seen-for-example-a-xiaomi-13). |
 | Snapdragon 820/821 and older (LK) | **OpenDuet and the loader only**, and not tried on a phone yet: the bootloader is supported, but the kernel needs ARMv8.2 and a GICv3. [LK](Docs/LK.md) ([по-русски](Docs/LK.ru.md)). |
-| MediaTek | **dumped and drafted**: the phone and its chip are read and a board package is drafted. The Darwin kernel has no MediaTek platform yet (`opencore info DUMP` says what is missing). |
+| MediaTek | **OpenDuet and the loader only** ([LK](Docs/LK.md), [по-русски](Docs/LK.ru.md)), seen to start on an MT6762; it answers adb where the USB controller is a MUSB (not tried on a phone yet): the phone and its chip are read and a board package is drafted. The Darwin kernel has no MediaTek platform yet (`opencore info DUMP` says what is missing). |
 | Samsung Exynos, Google Tensor | **dumped and reported**: the phone and its chip are read and checked, and `REPORT.md` says what Darwin lacks. Not booted: the kernel has neither platform, and Samsung has no `fastboot boot`. For testers: [Testing](Docs/Testing.md) ([по-русски](Docs/Testing.ru.md)). A Pixel before the 6 and a Samsung with a Snapdragon are Snapdragon phones and go the Snapdragon way. |
 
 What is shown is what has been seen on a phone, and each port records it in [Devices.json](Include/Devices.json).
@@ -47,6 +47,8 @@ What is shown is what has been seen on a phone, and each port records it in [Dev
 - [Adapting a phone](Docs/Adapting.md) ([по-русски](Docs/Adapting.ru.md)): your own Snapdragon phone with the release kit,
   the kernel built and its sources not shared; what to send back
 - [From TWRP](Docs/TWRP.md) ([по-русски](Docs/TWRP.ru.md)): one ZIP that makes the UEFI on the phone
+- [Darwin 27 on the phone](Docs/iOS.md) ([по-русски](Docs/iOS.ru.md)): the kernel and iOS 27.2's images built from your own
+  IPSW, started from RAM through this UEFI
 - [Phones with LK](Docs/LK.md) ([по-русски](Docs/LK.ru.md)): from before ABL, and how far they get
 - [Install](Docs/Install.md): from a phone in fastboot to its shell; a phone Darwin has never seen; which iPhone
 - [Configuration](Docs/Configuration.md): every key of `config.plist`, with its type and failsafe

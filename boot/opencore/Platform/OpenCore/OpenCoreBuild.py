@@ -23,7 +23,7 @@ import subprocess
 from pathlib import Path
 
 from Library import __version__
-from Library import OcBoardLib, OcDuetLib, OcLkLib, OcProfileLib, OcRamDiskLib, OcSmbiosLib
+from Library import OcBoardLib, OcDuetLib, OcLkLib, OcProfileLib, OcRamDiskLib, OcSmbiosLib, OcSocLib
 from Library import OcBootImageLib as OcBootImage
 from Library import OcConfigurationLib as C
 from Library.OcDarwinLib import find, first, parts, python312
@@ -79,8 +79,11 @@ def header_version(p: dict) -> int:
     """The boot image header for fastboot boot: the phone's own when it is 0 to 2; else 1, with the trees appended to the
     kernel -- what ABLs of every generation take from fastboot boot (a POCO X5 Pro's, whose own boot image is newer,
     boots it). 3 and 4 are made too, for an ABL that will take nothing older (Booter > Fastboot > HeaderVersion).
+    MediaTek's newer LKs: the phone's own, whichever (3 and 4: the trees are vendor_boot's, as the phone has them).
     LK: 0 when not known, since an older one reads a version as the size of a device tree table (OcLkLib)."""
     found = p['boot'].get('header_version')
+    if found in (3, 4) and p.get('vendor') == OcSocLib.MEDIATEK:
+        return found
     return found if found in (0, 1, 2) else 0 if p['boot'].get('bootloader') == OcLkLib.LK else 1
 
 
@@ -137,10 +140,21 @@ def make_config(p: dict, args: list[str], dtb_from: str, firmware: list[dict], r
         },
         'UEFI': {'Driver': C.DUET, 'DeviceTree': C.BOOT_DTB, 'DeviceTreeFrom': dtb_from, 'PayloadBase': C.PAYLOAD_BASE,
                  'Output': {'Width': p['display'].get('width', 0), 'Height': p['display'].get('height', 0),
-                            'Stride': p['display'].get('width', 0)}},
+                            'Stride': p['display'].get('stride') or p['display'].get('width', 0),
+                            **({'Layers': p['display']['layers']} if p['display'].get('layers') else {})},
+                 **usb_of(p)},
         '#Generated': {'Version': __version__, 'Made': datetime.datetime.now().isoformat(timespec='seconds'),
                        'Files': {}},
     }
+
+
+def usb_of(p: dict) -> dict:
+    """UEFI > Usb: the driver put together for the phone's own controller, where OpenDuet can run it."""
+    usb = p.get('usb') or {}
+    if not usb.get('controller'):
+        return {}
+    behind = {'Iommu': usb['iommu'], 'Stream': usb['stream']} if usb.get('iommu') else {}
+    return {'Usb': {'Controller': usb['controller'], 'Base': usb['base'], **behind, 'Steps': usb['steps']}}
 
 
 def made_config_of(made: dict) -> dict:

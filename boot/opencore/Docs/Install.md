@@ -103,7 +103,7 @@ fastboot boot out/NAME/boot.img
 The image carries the time it was packed, and the phone's clock starts from it: pack it again before a boot days
 later.
 
-On the screen: OpenDuet's stripes at the top (white, blue, green, yellow), the loader's frame, the kernel's log, then
+On the screen: HackiOS, UEFI under it and a thin line that fills, the loader's lines, the kernel's log, then
 OpenCore's boot menu, counting down 5 s to entry 1, the `OC:` log (the board, the date), the startup commands with a
 thin bar at the bottom, and the shell's `#`.
 
@@ -168,7 +168,7 @@ tools/qemu-kernel.sh --resident flashboot.apfs --ramdisk root26-darwin.apfs --id
 | `The bootloader is locked` | unlock it with the maker's tool |
 | only the kernel's text, no boot menu | `./opencore boot EFI --secs 60`, wait for Android, `./opencore log out/NAME`: the whole log |
 | `made by OpenCore 0.1` | `./opencore build out/NAME/dump`: the folder is made again in the new layout |
-| a red screen | OpenDuet stopped: the reason is written under the stripes. `./opencore qemu out/NAME/EFI --duet` |
+| a red line | OpenDuet stopped: the reason is on the screen. `./opencore qemu out/NAME/EFI --duet` |
 | ABL refuses the image | `./opencore dump --root`, then build again: the stock boot image's device trees |
 | `boot.img missing cmdline or OS version` (a Pixel) | `./opencore dump --root`, or the stock `boot.img` copied to `out/NAME/dump/boot/boot.img`; then build again: its AVB footer is carried over. `./opencore info boot.img` shows what the stock image and yours carry |
 | back to Android | hold power 15 s |

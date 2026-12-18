@@ -8,7 +8,8 @@
   opencore here [-o DIR]            on the phone itself, with root (the Darwin app): read it, build its EFI folder and
                                     pack out/NAME/Darwin-NAME.img
   opencore recovery [ZIP]           in TWRP (the flashable ZIP runs it): as here, and the UEFI alone (OpenDuet and the
-                                    loader) where the kernel is missing or cannot run
+                                    loader) where the kernel is missing or cannot run. --install: put it into the
+                                    partition the recovery is started from, a copy made first
   opencore space [IMAGE|--remove]   on the phone itself: room for Darwin's system image as an Android DSU, with
                                     nothing partitioned; alone, says what there is
   opencore settings EFI             the drivers and boot arguments (--enable, --disable, --set-boot-args, --json)
@@ -24,6 +25,9 @@
   opencore parts                    on the phone itself: its partitions; behind userdata they can be shared out
                                     (--delete NAME, --make NAME --size MIB, --restore FILE; --i-have-a-copy)
   opencore restore                  on the phone itself: the copies back
+  opencore firmware [DUMP]          the phone's own firmware for Darwin's drivers (touch, GPU, Wi-Fi, Bluetooth, DSP),
+                                    read straight from its partitions through this UEFI (no Android, no root), or from
+                                    a dump; into out/NAME/firmware (fw/ for the small image, touch/ for the kernel)
   opencore info DUMP                what the dump says: chip, memory, screen, boot, and what is missing
   opencore info EFI                 the EFI folder in a few lines: the phone, the boot, the payload's parts
   opencore info boot.img            what an image holds: header, OpenDuet's config, payload, device trees, AVB footer
@@ -58,6 +62,7 @@ import argparse
 import errno
 import json
 import shutil
+import re
 import sys
 import time
 from pathlib import Path
@@ -323,9 +328,90 @@ def offer_board(efi: Path, a, name: str, ask, asked: bool = False) -> bool:
 COMMANDS = ('all', 'auto', 'doctor', 'devices', 'dump', 'info', 'build', 'configure', 'setup', 'init-device',
             'validate', 'pack', 'boot', 'run', 'log', 'root', 'shell', 'exec', 'qemu', 'here', 'space',
             'settings', 'replace', 'apple', 'install', 'backup', 'restore', 'once', 'dual', 'darwin', 'smbios', 'parts', 'state',
-            'recovery', 'uefi')
+            'recovery', 'uefi', 'firmware')
 # what is run on the phone itself, read and written with its own root
 ON_PHONE = ('here', 'recovery', 'space', 'install', 'backup', 'restore', 'once', 'dual', 'darwin', 'parts', 'state')
+
+
+def firmware(a, device) -> int:
+    """The phone's own firmware for Darwin's drivers: read straight from its partitions through this UEFI's loader, or
+    from a dump (DUMP/firmware), chosen by the phone's board and device tree. Read only."""
+    from Library import OcFirmwareLib as F
+    tree, board_name = None, a.board
+    if a.path:
+        folder = a.path / 'firmware' if (a.path / 'firmware').is_dir() else a.path
+        step(f'The firmware in {folder}')
+        source = F.Folder(folder)
+        dtb = a.path / 'dtb' / 'android.dtb'
+        if dtb.is_file():
+            tree = OcDeviceTreeLib.parse_dtb(dtb.read_bytes())
+        if board_name is None and (a.path / 'profile.json').is_file():
+            board_name = json.loads((a.path / 'profile.json').read_text()).get('codename')
+    else:
+        listed = device.run('adb', ['devices', '-l'])[1] if device.has('adb') else ''
+        sizes = F.adb_partitions(device) if 'product:UEFI' in listed else {}
+        if sizes:
+            # (this UEFI on adb, with "read": the device tree and the partitions both through adb, the port left as it is)
+            step('The phone is in this UEFI: its device tree and its partitions, through adb')
+            try:
+                tree = OcDeviceTreeLib.parse_dtb(device.raw(['exec-out', 'tree'], 60))
+            except Exception:
+                tree = None
+            if board_name is None:
+                # (the loader's "platform NAME" line, the board it took itself for)
+                said = re.findall(r'^platform ([a-z][a-z0-9_-]*) *$', device.run('adb', ['shell', 'log'], 60)[1], re.M)
+                board_name = said[0] if said else None
+            source = F.Phone(F.AdbDisk(device, sizes), say=say)
+        elif 'product:UEFI' in listed:
+            # (this UEFI on adb: its copy of the phone's device tree first, then its port is the loader's fastboot)
+            step('The phone is in this UEFI: its device tree, then its fastboot')
+            blob = device.raw(['exec-out', 'tree'], 60)
+            try:
+                tree = OcDeviceTreeLib.parse_dtb(blob)
+            except Exception:                       # (an older UEFI without "tree": the board's features are enough)
+                tree = None
+            device.run('adb', ['shell', 'fastboot'])
+            for _ in range(15):
+                time.sleep(2)
+                if device.state() == 'loader':
+                    break
+        if not sizes:
+            state = device.state()
+            if state != 'loader':
+                raise Stop('The firmware is read through this UEFI (OpenDuet and the loader): start the phone into it, or '
+                           'give a dump ("opencore dump", then "opencore firmware out/NAME/dump"). ' + HELP.get(state, ''))
+            board_name = board_name or device.getvar('board')
+            step(f'The partitions of {board_name or "the phone"}, read through the loader')
+            source = F.Phone(F.LoaderDisk(device), say=say)
+    board = {}
+    darwin = OcDarwinLib.find(a.darwin)
+    if board_name and darwin is not None:
+        sys.path.insert(0, str(darwin / 'tools'))
+        try:
+            import boards
+            board = boards.usable(board_name, 'opencore')[1].get(board_name, {})
+        except (ImportError, SystemExit) as error:
+            say(f'  {board_name}: no package read ({error}); the device tree alone says what to take')
+    say(f'  the phone has: {F.describe(F.hardware(tree))}' if tree is not None else
+        '  no device tree: the board\'s package alone says what to take')
+    wanted = F.wants(board, tree, a.modem)
+    if a.list:
+        # the payload's "firmware" entry (tools/ios/run.sh): the loader reads these itself, each start
+        Path(a.list).write_text(''.join(p + '\n' for p in F.patterns(wanted)))
+        say(f'  {len(F.patterns(wanted))} patterns into {a.list}: the loader reads what they match from the partitions')
+        return 0
+    files = source.files()
+    say(f'  {sum(len(v) for v in files.values())} files in the firmware folders')
+    taken, missing = F.choose(files, wanted)
+    out = a.out or HERE / 'out' / (board_name or 'phone') / 'firmware'
+    step(f'What Darwin\'s drivers take, into {out}')
+    report = F.write(taken, out, say)
+    for want in missing:
+        say(f'  {want.part:7} nothing found for {want.why} ({", ".join(want.patterns[:3])}...)')
+    (out / 'firmware.json').write_text(json.dumps({'board': board_name, 'files': report,
+                                                   'missing': [w.why for w in missing]}, indent=1))
+    say('These files are the maker\'s: keep them to yourself (never in a kit, a ZIP or a repository).')
+    return 0
 
 
 def here(a, device) -> int:
@@ -355,6 +441,17 @@ def here(a, device) -> int:
     return 0
 
 
+def usb_lines(p: dict) -> list[str]:
+    """What came of the phone's USB controller: the driver put together for it, or why there is none."""
+    usb = p.get('usb') or {'why': 'the device tree could not be read'}
+    if usb.get('why'):
+        return [f'USB: no driver: {usb["why"]}.', '  The UEFI starts, but does not answer adb']
+    return [f'USB: {usb["controller"]} at {usb["base"]:#x}' + (f', {usb["state"]} now' if usb.get('state') else ''),
+            f'  Its driver was put together from the phone ({len(usb["steps"])} steps): the UEFI answers adb',
+            *([] if usb.get('clocks') else [f'  (which clock bits are the port\'s on {usb["chip"]} is not known here: they stay as '
+                                            'the bootloader left them)'])]
+
+
 def free_ram(dump: Path):
     """FREE(address) of pack_uefi: by the phone's own tree, as its bootloader filled it in."""
     try:
@@ -379,10 +476,12 @@ def no_kernel(p: dict, efi: Path) -> list[str]:
 
 def recovery(a, device) -> int:
     """opencore recovery [ZIP]: from a custom recovery (Platform/OpenRecovery), to files on the phone's storage. No
-    partition is written."""
+    partition is written but, with --install, the one this recovery is started from: the UEFI takes its place."""
     if not device.has_root():
         raise Stop('the recovery gave no root shell')
     root = a.out or OcRecoveryLib.storage(a.path)
+    if root is None and a.install:
+        raise Stop('there is no storage to keep the copy of the recovery on (encrypted?): nothing was written')
     if root is None:
         # (not TMPDIR, which update-binary clears behind this)
         root = OcRecoveryLib.IN_RAM
@@ -390,28 +489,63 @@ def recovery(a, device) -> int:
     props = device.props()
     name = OcProfileLib.slug(props.get('ro.product.vendor.device') or props.get('ro.product.device', '')) or 'phone'
     out = root / name
-    step('1/3 Reading the phone')
+    step('1. Reading the phone')
     Dump(device, out / 'dump', say).run(root=True, firmware=False)
     p = OcProfileLib.profile(out / 'dump')
     say(f'  {p["maker"]} {p["marketname"] or p["model"]} ({p["codename"]}), {p["soc_name"] or p["soc"] or "chip not known"}')
-    step('2/3 Building its EFI folder')
+    place = cannot = None
+    if a.install:
+        try:
+            place = OcRecoveryLib.place_of(device, props, say)
+            say(f'  {place.found}')
+        except DeviceError as error:
+            cannot = error                       # (the image is made all the same: it can be started from a computer)
+    step('2. Building its EFI folder')
     darwin = find(a.darwin)
     efi = build(out / 'dump', out, a.darwin, a.kernel, a.loader, a.dtb, None, None, a.arg, say)
     why = no_kernel(p, efi)
     for old in out.glob('*.img'):
         old.unlink()                             # (an earlier flash's: one image is there, this one's)
     if why:
-        step('3/3 Making the UEFI (OpenDuet and the loader, no kernel)')
+        step('3. Making the UEFI (OpenDuet and the loader, no kernel)')
         for each in why:
             say(f'  {each}')
-        image = OpenCoreBoot.pack_uefi(efi, out / f'UEFI-{name}.img', darwin, free_ram(out / 'dump'))
+        for each in usb_lines(p):
+            say(f'  {each}')
+        # (dualboot=1, in recovery's place: the loader clears misc's "start recovery" where it can reach it)
+        base, payload = OpenCoreBoot.uefi_alone(efi, darwin, free_ram(out / 'dump'), 'dualboot=1' if a.install else '')
+        image = OpenCoreBoot.image_of(efi, payload, out / f'UEFI-{name}.img', base)
     else:
-        step('3/3 Making the image (OpenDuet, the loader, the kernel)')
-        image = OpenCoreBoot.pack(efi, out / f'Darwin-{name}.img')
+        step('3. Making the image (OpenDuet, the loader, the kernel)')
+        base, payload = None, OpenCoreBoot.payload_of(efi, ['dualboot=1'] if a.install else None)
+        image = OpenCoreBoot.image_of(efi, payload, out / f'Darwin-{name}.img')
     if not p['display'].get('framebuffer'):
         say('  note: the screen\'s address is not in the phone\'s tree: the image starts with a dark screen')
     if p['maker'].lower() == 'samsung':
         say('  note: a Samsung has no fastboot: it can only be started from a partition, at your own risk')
+    if cannot:
+        OcRecoveryLib.hand_over(root)
+        raise Stop(f'The UEFI was made, but cannot take the recovery\'s place: {cannot}.\nNothing was written. From a computer: '
+                   f'fastboot boot, with {image}')
+    if place:
+        step('4. Putting it in the recovery\'s place')
+        folder, name = OcRecoveryLib.copies(out), Path(place.block).name
+        record, stock = OcRecoveryLib.stock_of(device, place, folder, say)
+        boot = OcInstallLib.partition(device, 'boot') if place.target == 'recovery' else None
+        written = OpenCoreBoot.for_place(efi, place.target, stock, base, payload, Path(boot).read_bytes() if boot else b'',
+                                         pick_of(a, efi.parent) if place.target == 'boot' else b'')
+        if place.target == 'boot':
+            say(f'  {name}: Android\'s kernel and RAM disk as they were, the UEFI beside them')
+        OcRecoveryLib.take_place(device, written, place.block, record, folder, out, say)
+        OcRecoveryLib.hand_over(Path(folder))
+        OcRecoveryLib.hand_over(root)
+        say()
+        say('  The UEFI is in the recovery\'s place. Android starts as before.')
+        say('  The UEFI again: the phone off, then volume up + power.')
+        say(f'  What was in {name}: {record["file"]}')
+        say(f'  To have the recovery back: fastboot flash {name}, and that file')
+        say(f'RESULT {image}')
+        return 0
     OcRecoveryLib.hand_over(root)
     say()
     say(f'  {OpenCoreBoot.size_text(image.stat().st_size)}: {image}')
@@ -602,7 +736,12 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument('--root', action='store_true', help='dump: read with root as well (read only)')
     ap.add_argument('--yes', action='store_true', help='all: ask nothing: read the phone (without root unless --root), '
                     'build the EFI folder and boot it from RAM (auto is this, and waits for the phone)')
+    ap.add_argument('--install', action='store_true', help='recovery: put the UEFI where this phone\'s recovery is started '
+                                                           'from, a copy of what is there first')
     ap.add_argument('--no-firmware', action='store_true', help='dump, here: leave the firmware out')
+    ap.add_argument('--board', help='firmware: the phone\'s package (default: the one the loader names)')
+    ap.add_argument('--modem', action='store_true', help='firmware: the modem\'s too (some 100 MB)')
+    ap.add_argument('--list', metavar='FILE', help='firmware: only the patterns, for the loader to read the files itself')
     ap.add_argument('--remove', action='store_true', help='space: give the room back')
     ap.add_argument('--enable', action='append', default=[], help='settings: switch a driver of Kernel > Add on')
     ap.add_argument('--disable', action='append', default=[], help='settings: switch a driver of Kernel > Add off')
@@ -719,6 +858,8 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
             return doctor()
         if a.command == 'devices':
             return devices()
+        if a.command == 'firmware':
+            return firmware(a, device)
         if a.command == 'dump':
             props = device.props() if device.state() == 'android' else {}
             name = OcProfileLib.slug(props.get('ro.product.vendor.device') or props.get('ro.product.device', '')) or 'phone'

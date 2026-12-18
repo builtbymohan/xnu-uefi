@@ -3,7 +3,7 @@
 whoever boots a phone needs Python 3.12 and Google's platform-tools and nothing else: no Mac, no SDK, no compiler.
 
   tools/opencore-kit.py [-o OUT.zip] [--kernel FILE]
-  tools/opencore-kit.py --twrp --python FILE [-o OUT.zip] [--kernel FILE]
+  tools/opencore-kit.py --twrp [--install] --python FILE [-o OUT.zip] [--kernel FILE]
 
 The kit is the parts of this checkout that OpenCore reads (as git has them, so nothing of a phone or of Apple's that
 lies untracked beside them), and prebuilt/: the kernel (kernel/build.sh's: DEVELOPMENT, or KERNEL_CONFIG's;
@@ -16,7 +16,8 @@ Unzip, plug the phone in, and open Darwin.command (macOS, Linux) or Darwin.bat (
 --twrp makes the ZIP a custom recovery flashes instead (boot/opencore/Docs/TWRP.md): the same kit with a Python that
 runs on the phone, which reads the phone and makes its EFI folder and UEFI there. It is the Python of
 PYTHON_URL below, given with --python: the archive, or its unpacked folder. Without a kernel the ZIP makes the UEFI alone
-(OpenDuet and the loader), on every phone.
+(OpenDuet and the loader), on every phone. --install: a ZIP that also puts the UEFI in place of the recovery that flashed
+it, in its partition or beside Android in boot (a copy is kept on the phone), and restarts into it.
 """
 import argparse
 import hashlib
@@ -46,6 +47,7 @@ PYTHON_LEFT_OUT = ('test', 'idlelib', 'ensurepip', 'site-packages', 'tkinter', '
 # where else a loader looks for its payload, for phones whose RAM is not free at 0xF0000000 (the UEFI alone)
 OTHER_BASES = (0xB0000000, 0xD0000000, 0x90000000, 0x70000000, 0x50000000)
 UPDATER = 'boot/opencore/Platform/OpenRecovery/update-binary'
+REBOOT = 'boot/opencore/Platform/OpenRecovery/reboot.c'
 # what OpenCore and the tools it runs read of the checkout
 PARTS = ('boot/opencore', 'tools', 'device', 'arch/arm64/boot', 'arch/arm64/configs', 'drivers/board/board.h', 'LICENSES',
          'kernel/host/llvm/place-kernel.py', 'NOTICE.md')
@@ -69,6 +71,11 @@ More: boot/opencore/README.md
 
 def tracked(parts):
     """The files git has under PARTS (a part that is not there has none)."""
+    # (a new file git was not told of would be missing in the kit, and the kit stop at its first import)
+    new = subprocess.run(['git', 'ls-files', '-z', '--others', '--exclude-standard', '--', *parts], cwd=ROOT,
+                         capture_output=True, check=True).stdout.decode().split('\0')[:-1]
+    if new:
+        raise SystemExit('git does not know these, and they would not be in the kit (git add -N):\n  ' + '\n  '.join(new))
     done = subprocess.run(['git', 'ls-files', '-z', '--', *parts], cwd=ROOT, capture_output=True, check=True)
     return [name for name in done.stdout.decode().split('\0')
             if name and (ROOT / name).is_file() and not any(name.startswith(h + '/') for h in HELD_BACK)]
@@ -89,6 +96,19 @@ def build_loader(work: Path, base: int = 0) -> Path:
     if done.returncode or not (work / 'loader.efi').is_file():
         raise SystemExit('opencore-kit: the loader did not build:\n' + (done.stderr or done.stdout)[-1500:])
     return work / 'loader.efi'
+
+
+def build_reboot(out: Path) -> Path:
+    """The program that restarts the phone into its recovery partition, once (its source says why there is one)."""
+    clang, lld, _ = OcDuetLib.tools()
+    obj = out.with_suffix('.o')
+    for command in ([clang, '--target=aarch64-linux-none', '-Os', '-ffreestanding', '-fno-stack-protector', '-fno-pic', '-Wall',
+                     '-Wextra', '-Werror', '-c', str(ROOT / REBOOT), '-o', str(obj)],
+                    [lld, '-static', '-e', '_start', '-o', str(out), str(obj)]):
+        done = subprocess.run(command, capture_output=True, text=True)
+        if done.returncode:
+            raise SystemExit(f'opencore-kit: reboot.c was not built:\n{done.stderr[-1500:]}')
+    return out
 
 
 def unpacked_python(given: Path, work: Path) -> Path:
@@ -141,8 +161,9 @@ def launcher(archive: zipfile.ZipFile, name: str, data: bytes, executable: bool 
     archive.writestr(info, data)
 
 
-def make(out: Path, kernel: Path | None, say=print, python: Path | None = None) -> Path:
-    """PYTHON: the phone's, for the ZIP a recovery flashes; only that one may be without a kernel (None)."""
+def make(out: Path, kernel: Path | None, say=print, python: Path | None = None, install: bool = False) -> Path:
+    """PYTHON: the phone's, for the ZIP a recovery flashes; only that one may be without a kernel (None),
+    and only it can INSTALL the UEFI in the recovery's place."""
     if kernel is None and python:
         say('opencore-kit: no kernel (kernel/build.sh, or --kernel FILE): this ZIP makes the UEFI alone')
     elif kernel is None or not kernel.is_file():
@@ -161,6 +182,8 @@ def make(out: Path, kernel: Path | None, say=print, python: Path | None = None) 
             prebuilt['kernel'] = kernel
         for base in OTHER_BASES if python else ():
             prebuilt[f'loaders/{base:x}.efi'] = build_loader(work / f'{base:x}', base)
+        if install:
+            prebuilt['reboot-recovery'] = build_reboot(work / 'reboot-recovery')
         of_phone = phone_python(python, work) if python else {}
         out.parent.mkdir(parents=True, exist_ok=True)
         partial = out.with_name(out.name + '.partial')
@@ -176,7 +199,8 @@ def make(out: Path, kernel: Path | None, say=print, python: Path | None = None) 
             if python:
                 # (unpacked, and as much again for what is made of it)
                 needs = sum(info.file_size for info in archive.infolist()) * 2 >> 20
-                updater = (ROOT / UPDATER).read_text().replace('@NEEDS_MIB@', str(needs))
+                updater = (ROOT / UPDATER).read_text().replace('@NEEDS_MIB@', str(needs)) \
+                    .replace('@INSTALL@', '--install' if install else '')
                 where = 'META-INF/com/google/android/'
                 launcher(archive, where + 'update-binary', updater.encode(), True, '')
                 launcher(archive, where + 'updater-script', b'# Darwin OpenCore: update-binary does it all\n', False, '')
@@ -192,9 +216,10 @@ def make(out: Path, kernel: Path | None, say=print, python: Path | None = None) 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('-o', '--out', type=Path, help=f'default: build/{NAME}.zip, or build/{NAME}-TWRP.zip')
+    parser.add_argument('-o', '--out', type=Path, help=f'default: build/{NAME}.zip, build/{NAME}-TWRP.zip or build/{NAME}-TWRP-install.zip')
     parser.add_argument('--kernel', type=Path, help='the kernel (default: kernel/build.sh\'s, of KERNEL_CONFIG or DEVELOPMENT)')
     parser.add_argument('--twrp', action='store_true', help='the ZIP a custom recovery flashes')
+    parser.add_argument('--install', action='store_true', help='--twrp: the ZIP puts the UEFI in the recovery\'s place')
     parser.add_argument('--python', type=Path, help=f'--twrp: the phone\'s Python: {PYTHON_URL.replace("%", "%%")}')
     options = parser.parse_args(argv)
     if options.twrp and (options.python is None or not options.python.exists()):
@@ -202,8 +227,11 @@ def main(argv=None) -> int:
     kernel = options.kernel or OcDarwinLib.built_kernel(ROOT)
     if options.twrp and not options.kernel and not kernel.is_file():
         kernel = None
-    out = options.out or ROOT / 'build' / (f'{NAME}-TWRP.zip' if options.twrp else f'{NAME}.zip')
-    make(out, kernel, python=options.python if options.twrp else None)
+    if options.install and not options.twrp:
+        raise SystemExit('opencore-kit: --install goes with --twrp')
+    ending = ('-TWRP-install' if options.install else '-TWRP') if options.twrp else ''
+    out = options.out or ROOT / 'build' / f'{NAME}{ending}.zip'
+    make(out, kernel, python=options.python if options.twrp else None, install=options.install)
     return 0
 
 

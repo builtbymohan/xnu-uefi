@@ -5,10 +5,11 @@ from __future__ import annotations
 import os
 import shlex
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 
-from .OcAdbLib import Device, DeviceError
+from .OcAdbLib import Device, DeviceError, without_linker
 
 NEEDS_ROOT = ('Root is needed to read the phone from itself: allow it for Darwin in Magisk or KernelSU. Without root, '
               'plug the phone into a computer and use Darwin.command or Darwin.bat')
@@ -40,7 +41,8 @@ class LocalDevice(Device):
     # (every read is root's: an app sees little of /proc, /sys and /vendor on its own)
     def su(self, command: str, timeout: int = 30) -> str:
         done = self._root(command, timeout)
-        return (done.stdout + done.stderr).decode(errors='replace') if done else ''
+        # (each on its own: an answer may end with no new line)
+        return ''.join(without_linker(said.decode(errors='replace')) for said in (done.stdout, done.stderr)) if done else ''
 
     shell = su
 
@@ -56,6 +58,21 @@ class LocalDevice(Device):
 
     def run(self, tool: str, args: list[str], timeout: int = 20) -> tuple[int, str]:
         return 127, f'{tool} is not used on the phone itself'
+
+    def screen_size(self) -> tuple[int, int] | None:
+        """The screen as the kernel's framebuffer says it (FBIOGET_VSCREENINFO: what is seen of it, first)."""
+        try:
+            import fcntl
+            for path in ('/dev/graphics/fb0', '/dev/fb0'):
+                if os.path.exists(path):
+                    with open(path, 'rb') as screen:
+                        said = fcntl.ioctl(screen, 0x4600, bytes(160))
+                    width, height = struct.unpack_from('<2I', said)
+                    if 240 <= width <= 8192 and 240 <= height <= 8192:
+                        return width, height
+        except (ImportError, OSError):
+            pass
+        return None
 
     def pull(self, remote: str, local: Path, timeout: int = 1800) -> bool:
         local.parent.mkdir(parents=True, exist_ok=True)

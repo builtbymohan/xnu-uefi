@@ -7,10 +7,12 @@
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import re
 import struct
 import zlib
+from typing import NamedTuple
 
 from . import OcLkLib as lk
 
@@ -120,6 +122,170 @@ def android_image(kernel: bytes, header_version: int = 1, dtb: bytes = b'', os_v
     if header_version >= 2:
         header += struct.pack('<IQ', len(dtb), BASE + DTB_OFFSET)
     return pad(header, page) + pad(kernel, page) + pad(ramdisk, page) + pad(dtb or table, page)
+
+
+# --- how a kernel is packed ------------------------------------------------------------------------
+LZ4_MAGIC = b'\x02\x21\x4c\x18'          # lz4 -l, what Linux's Image.lz4 is
+LZ4_BLOCK = 8 << 20
+
+
+def _lz4_block(data: bytes, out: bytearray):
+    at, end = 0, len(data)
+    while at < end:
+        token = data[at]
+        at += 1
+        length = token >> 4
+        if length == 15:
+            more = 255
+            while more == 255:
+                more = data[at]
+                at += 1
+                length += more
+        if length:
+            if at + length > end:
+                raise ImageError('the kernel\'s lz4 is cut short')
+            out += data[at:at + length]
+            at += length
+        if at >= end:
+            return
+        back = data[at] | data[at + 1] << 8
+        at += 2
+        length = token & 15
+        if length == 15:
+            more = 255
+            while more == 255:
+                more = data[at]
+                at += 1
+                length += more
+        length += 4
+        start = len(out) - back
+        if not back or start < 0:
+            raise ImageError('the kernel\'s lz4 is not sound')
+        if back >= length:
+            out += out[start:start + length]
+        else:
+            out += (bytes(out[start:]) * (length // back + 1))[:length]
+
+
+def lz4_open(data: bytes) -> tuple[bytes, bytes]:
+    """(what DATA, lz4 -l, holds, what stands behind it)"""
+    at, out = 4, bytearray()
+    try:
+        while at + 4 < len(data) and data[at:at + 4] != DTB_MAGIC:
+            size = struct.unpack_from('<I', data, at)[0]
+            if size == 0 or at + 4 + size > len(data):
+                break                          # (Linux's build may leave the size in memory behind the last block)
+            _lz4_block(data[at + 4:at + 4 + size], out)
+            at += 4 + size
+    except IndexError:
+        raise ImageError('the kernel\'s lz4 is cut short')
+    return bytes(out), data[at:]
+
+
+def lz4_wrap(data: bytes) -> bytes:
+    """DATA as lz4 -l, not made smaller: for a bootloader that wants the format."""
+    out = bytearray(LZ4_MAGIC)
+    for start in range(0, len(data), LZ4_BLOCK):
+        block = data[start:start + LZ4_BLOCK]
+        n = len(block)
+        head = bytes([n << 4]) if n < 15 else b'\xf0' + b'\xff' * ((n - 15) // 255) + bytes([(n - 15) % 255])
+        out += struct.pack('<I', len(head) + n) + head + block
+    return bytes(out)
+
+
+def unpack_kernel(kernel: bytes) -> tuple[str, bytes]:
+    """(how KERNEL, without MediaTek's header, is packed: '', 'gzip' or 'lz4'; the arm64 Image in it)"""
+    packing, image = '', kernel
+    if kernel[:2] == b'\x1f\x8b':
+        packing = 'gzip'
+        try:
+            image = zlib.decompressobj(31).decompress(kernel)
+        except zlib.error as error:
+            raise ImageError(f'the kernel does not inflate: {error}')
+    elif kernel[:4] == LZ4_MAGIC:
+        packing, image = 'lz4', lz4_open(kernel)[0]
+    if image[56:60] != b'ARMd':
+        raise ImageError('the kernel is not an arm64 Image packed in a way known here (plain, gzip, lz4)')
+    return packing, image
+
+
+def pack_kernel(packing: str, image: bytes, trees: bytes = b'') -> bytes:
+    """IMAGE packed so, TREES behind it. (Those behind a plain kernel are found by a number in its header, behind a gzip
+    one where it ends: so never plain with trees.)"""
+    if packing == 'lz4' and not trees:
+        return lz4_wrap(image)
+    return gzip.compress(image, 6, mtime=0) + trees if packing or trees else image
+
+
+def appended_trees(image: bytes) -> bytes:
+    """The device trees behind the kernel of a boot image that has them nowhere else."""
+    h = header_of(image)
+    own = h['version'] >= 3 or h['dt_size'] or h['version'] == 2 and struct.unpack_from('<I', image, 1648)[0]
+    return b'' if own else stock_dtbs(image)
+
+
+class Parts(NamedTuple):
+    kernel: bytes                  # as it is in the image: packed, the trees behind it, MediaTek's header before it
+    ramdisk: bytes
+    rest: bytes                    # what comes behind them, whole pages: second stage, recovery dtbo, dtb or table
+
+
+def parts_of(image: bytes) -> Parts:
+    """An image's parts; ImageError for one cut short."""
+    h = header_of(image)
+
+    def pages(n):
+        return -(-n // h['page']) * h['page']
+    ramdisk_at = h['page'] + pages(h['kernel_size'])
+    rest_at = ramdisk_at + pages(h['ramdisk_size'])
+    sizes = [h['dt_size']]
+    if h['version'] < 3:
+        sizes.append(struct.unpack_from('<I', image, 24)[0])
+    if h['version'] in (1, 2):
+        sizes.append(struct.unpack_from('<I', image, 1632)[0])
+    if h['version'] == 2:
+        sizes.append(struct.unpack_from('<I', image, 1648)[0])
+    end = rest_at + sum(map(pages, sizes))
+    if h['page'] not in PAGES or end - h['page'] >= len(image):
+        raise ImageError('the image is cut short')
+    return Parts(image[h['page']:h['page'] + h['kernel_size']], image[ramdisk_at:ramdisk_at + h['ramdisk_size']],
+                 image[rest_at:end].ljust(end - rest_at, b'\0'))
+
+
+def with_parts(image: bytes, kernel: bytes, ramdisk: bytes) -> bytes:
+    """IMAGE with another kernel and RAM disk and everything else as it was -- header, addresses, command line, device
+    trees: what the phone's bootloader is known to take."""
+    h, old = header_of(image), parts_of(image)
+    page, head = h['page'], bytearray(image[:h['page']])
+
+    def pad(data):
+        return data + b'\0' * (-len(data) % page)
+    body = pad(kernel) + pad(ramdisk)
+    if h['version'] >= 3:
+        struct.pack_into('<II', head, 8, len(kernel), len(ramdisk))
+        if h['version'] == 4:
+            struct.pack_into('<I', head, 1580, 0)        # (the signature of the kernel that was there)
+        return bytes(head) + body
+    struct.pack_into('<I', head, 8, len(kernel))
+    struct.pack_into('<I', head, 16, len(ramdisk))
+    second = struct.unpack_from('<I', head, 24)[0]
+    sizes = [second]
+    if h['version'] in (1, 2):
+        sizes.append(struct.unpack_from('<I', head, 1632)[0])
+        if sizes[-1]:
+            struct.pack_into('<Q', head, 1636, page + len(body) + len(pad(bytes(second))))
+    if h['version'] == 2:
+        sizes.append(struct.unpack_from('<I', head, 1648)[0])
+    if h['dt_size']:
+        sizes.append(h['dt_size'])
+    sha, at = hashlib.sha1(), 0
+    for part in (kernel, ramdisk):
+        sha.update(part + struct.pack('<I', len(part)))
+    for size in sizes:
+        sha.update(old.rest[at:at + size] + struct.pack('<I', size))
+        at += -(-size // page) * page
+    head[576:608] = sha.digest().ljust(32, b'\0')
+    return bytes(head) + body + old.rest
 
 
 def os_version_of(release: str, patch: str) -> int:

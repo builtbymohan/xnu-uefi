@@ -2,7 +2,7 @@
 "aboot"), and MediaTek's (its partition is "lk"). It starts an arm64 Linux as ABL does, x0 the device tree, but reads
 the boot image its own way:
 
-  header      version 0. Where later headers keep header_version, LK keeps dt_size, the size of the device tree table
+  header      version 0 (MediaTek's newer ones take all of them, see below). Where later headers keep header_version, LK keeps dt_size, the size of the device tree table
               behind the image: a version of 1 is a table of one byte to it, and it stops with "invalid device tree"
   QCDT        Qualcomm's table of device trees (dtbTool's dt.img), which LK picks the phone's tree from. Later LKs take
               trees appended to the kernel as well
@@ -10,9 +10,12 @@ the boot image its own way:
   RAM disk    some 30 MiB behind the kernel, the device tree between or behind them. A payload behind OpenDuet would be
               written over, so it goes into the RAM disk's place, and OpenDuet finds it by /chosen's linux,initrd-start
   MediaTek    until about Android 8 the kernel and the RAM disk each begin with a header of 512 bytes; and the 64-bit
-              kernel is told by "bootopt=64S3,32N2,64N2" on the image's command line
+              kernel is told by "bootopt=64S3,32N2,64N2" on the image's command line. Since Android 11 its boot images have
+              header 3 or 4, and LK puts vendor_boot's RAM disk before the image's: the payload would not be where
+              linux,initrd-start says. There it goes behind OpenDuet, as for ABL (payload_in_ramdisk)
 
   bootloader_of(...)        LK or ABL, and how it was told
+  payload_in_ramdisk(v)     whether the payload takes the RAM disk's place in an image with that header
   dt_size_of(header)        the size of the table of a header v0, or 0
   qcdt_entries(table)       what a QCDT table holds
   trees_of(blob)            each device tree of a table, or of trees one after another
@@ -58,6 +61,10 @@ def bootloader_of(vendor: str | None, soc: str | None, partitions=(), dt_size: i
     if vendor == 'qualcomm' and LK_CHIPS.match(soc or ''):
         return LK, f'phones with the {soc} came with LK'
     return ABL, 'not told; phones since the Snapdragon 835 have it'
+
+
+def payload_in_ramdisk(header_version: int) -> bool:
+    return header_version < 3
 
 
 # --- the header --------------------------------------------------------------------------------
@@ -161,6 +168,12 @@ def trees_of(blob: bytes) -> list[bytes]:
     return out
 
 
+# --- MediaTek's screen --------------------------------------------------------------------------
+def mtk_line(width: int) -> int:
+    """The pixels of a line of the framebuffer MediaTek's LK lights: WIDTH, up to a multiple of 32 (MTK_FB_ALIGNMENT)."""
+    return (width + 31) // 32 * 32
+
+
 # --- MediaTek's header -------------------------------------------------------------------------
 def mtk_wrap(data: bytes, name: str) -> bytes:
     """DATA with MediaTek's header before it. NAME: KERNEL or ROOTFS."""
@@ -173,6 +186,13 @@ def mtk_unwrap(data: bytes) -> bytes:
     if data[:4] != MTK_MAGIC or len(data) < MTK_HEADER:
         return data
     return data[MTK_HEADER:MTK_HEADER + struct.unpack_from('<I', data, 4)[0]]
+
+
+def mtk_like(old: bytes, data: bytes) -> bytes:
+    """DATA behind the header OLD has (its name with it), its own size in it; DATA itself when OLD has none."""
+    if old[:4] != MTK_MAGIC or len(old) < MTK_HEADER:
+        return data
+    return old[:4] + struct.pack('<I', len(data)) + old[8:MTK_HEADER] + data
 
 
 def boot_words(cmdline: str) -> str:

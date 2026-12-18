@@ -79,7 +79,7 @@ def footer_of(last: bytes, partition_size: int, read) -> dict | None:
     return found
 
 
-def sealed(image: bytes, partition: bytes) -> bytes:
+def sealed(image: bytes, partition: bytes, name: str = 'boot') -> bytes:
     """IMAGE made to look like what PARTITION (the phone's own boot partition, all of it) holds: with the AVB footer a
     bootloader that looks for one wants (without it "fastboot boot" answers "Not Found" and does not start the image).
     The footer is made again for the image when the partition's own can be read, else the partition's last bytes are
@@ -91,7 +91,7 @@ def sealed(image: bytes, partition: bytes) -> bytes:
     except (AvbError, struct.error):
         found = None
     if found:
-        return hash_footer(image, found['partition_size'], found['properties'], found['kernel_cmdline'])
+        return hash_footer(image, found['partition_size'], found['properties'], found['kernel_cmdline'], name)
     return image + partition[len(image):]
 
 

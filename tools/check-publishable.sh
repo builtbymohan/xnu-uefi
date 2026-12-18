@@ -43,8 +43,9 @@ me=$(git config user.email)
 scan -HIoE "[A-Za-z0-9._%+-]+@(gmail|qq|163|outlook|hotmail|icloud|me)\\.com" | grep -v ":$me\$" | while read -r f; do echo "e-mail: $f"; done | grep . && bad=1
 # names of the tools used to write this (the repository is the author's own)
 scan -lIi "cl[a]ude\\|anthrop[i]c" | while read -r f; do echo "tool name: $f"; done | grep . && bad=1
-# the project's old name (it is Darwin now)
-scan -lIi --exclude=export.local "hac[k]ios" | while read -r f; do echo "old name: $f"; done | grep . && bad=1
+# the project's old name (it is Darwin now; the name stays on the screen: what draws it and what describes that)
+shown='^\./(arch/arm64/boot/src/console\.c|tools/mk-splashfont\.py|boot/opencore/(Changelog\.md|Docs/(Configuration|Install)\.md|Platform/OpenDuet/README\.md))$'
+scan -lIi --exclude=export.local "hac[k]ios" | grep -vE "$shown" | while read -r f; do echo "old name: $f"; done | grep . && bad=1
 tr '\0' '\n' < "$list" | grep -i "hac[k]ios" | while read -r f; do echo "old name in path: $f"; done | grep . && bad=1
 # embedded byte arrays (a firmware turned into a header) above 64 rows; the Arcturus library's test fixtures are
 # the bitcode of its own kernels (graphics/arcturus/tools/kernels/*.ll, made by graphics/arcturus/Makefile), not someone else's

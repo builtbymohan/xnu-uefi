@@ -1,6 +1,6 @@
-"""OpenDuet: OpenCore's own UEFI for Snapdragon phones (Platform/OpenDuet), built and packed.
+"""OpenDuet: OpenCore's own UEFI for Snapdragon and MediaTek phones (Platform/OpenDuet), built and packed.
 
-ABL boots it as it boots Linux; it reads the phone's memory from the device tree ABL gives every kernel, builds the
+ABL, or LK, boots it as it boots Linux; it reads the phone's memory from the device tree they give every kernel, builds the
 little UEFI Darwin's loader needs and starts the loader. Nothing in it is per phone: what is (the screen, where the
 loader looks for its payload) is written into the image's config block at 0x40 when it is packed.
 
@@ -24,6 +24,7 @@ from .OcDarwinLib import first
 SOURCE = Path(__file__).resolve().parents[1] / 'Platform/OpenDuet'
 CONFIG_AT = 0x40
 CONFIG = struct.Struct('<4sIQQQQIIIIQI4xQ')       # OpenDuet.c, struct duet_config
+LAYERS = struct.Struct('<4Q')          # (behind it: struct duet_config's layers)
 PAYLOAD_BASE = 0xF0000000                         # Darwin's loader looks for its payload there (conventions.h)
 PAYLOAD_MAX = 0x04000000
 IN_RAMDISK = 1                                    # config flags: the payload is the RAM disk (/chosen, linux,initrd-*)
@@ -71,7 +72,7 @@ def build(out: Path) -> Path:
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
         objects = []
-        for source in ('OpenDuet.S', 'OpenDuet.c'):
+        for source in ('OpenDuet.S', 'OpenDuet.c', 'Board.S'):
             obj = work / (source + '.o')
             done = subprocess.run([clang, *FLAGS, '-c', str(SOURCE / source), '-o', str(obj)], capture_output=True,
                                   text=True)
@@ -101,16 +102,18 @@ def build(out: Path) -> Path:
 def configure(image: bytes, fb: tuple[int, int, int, int] | None, payload_size: int = 0, uart: int = 0,
               payload_base: int = PAYLOAD_BASE, payload_max: int = PAYLOAD_MAX, epoch: int | None = None,
               flags: int = 0) -> bytes:
-    """IMAGE with its config block filled in: FB (base, width, height, stride in pixels) or None, the payload that
+    """IMAGE with its config block filled in: FB (base, width, height, stride in pixels, then the registers of the display
+    units that know which picture is shown, MediaTek's) or None, the payload that
     follows it, a UART. image_size in the arm64 header is made to cover the payload, so that ABL puts nothing there."""
     if image[CONFIG_AT:CONFIG_AT + 4] != b'ODCF':
         raise DuetError('not an OpenDuet image')
-    base, width, height, stride = fb or (0, 0, 0, 0)
+    base, width, height, stride, *layers = fb or (0, 0, 0, 0)
     # (EPOCH: the time now, unless given; OpenDuet's GetTime counts on from it)
     block = CONFIG.pack(b'ODCF', 1, len(image) if payload_size else 0, payload_base, payload_max, base, width, height,
                         stride, 32, uart, flags, int(time.time()) if epoch is None else epoch)
     out = bytearray(image)
     out[CONFIG_AT:CONFIG_AT + CONFIG.size] = block
+    LAYERS.pack_into(out, CONFIG_AT + CONFIG.size, *(layers + [0] * 4)[:4])
     struct.pack_into('<Q', out, 16, len(image) + payload_size + (-payload_size % 4096))
     return bytes(out)
 
@@ -145,6 +148,28 @@ def boot_image(duet: bytes, payload: bytes, dtb: bytes, fb: tuple[int, int, int,
                                         cmdline, page)
 
 
+def in_place_of(stock: bytes, duet: bytes, payload: bytes, fb: tuple[int, int, int, int] | None,
+                payload_base: int = PAYLOAD_BASE, lk: bool = False, boot: bytes = b'') -> bytes:
+    """STOCK, an image this phone starts (its recovery), with OpenDuet and the payload for its kernel and RAM disk.
+    Everything else stays, and the kernel is packed as the one there is, or as BOOT's where the recovery has none."""
+    check_payload(payload)
+    parts = OcBootImageLib.parts_of(stock)
+    theirs = parts.kernel or OcBootImageLib.parts_of(boot).kernel if parts.kernel or boot else b''
+    if not theirs:
+        raise DuetError('this recovery has no kernel of its own')
+    packing, _ = OcBootImageLib.unpack_kernel(OcLkLib.mtk_unwrap(theirs))
+    if lk and OcLkLib.payload_in_ramdisk(OcBootImageLib.header_of(stock)['version']):
+        kernel = configure(duet, fb, payload_base=payload_base, flags=IN_RAMDISK)
+        ramdisk = payload + b'\0' * (-len(payload) % 16)
+        clash = OcLkLib.overlap(OcLkLib.addresses_of(stock), len(kernel), len(ramdisk))
+        if clash:
+            raise DuetError(f'where this recovery is loaded: {clash}')
+    else:
+        kernel, ramdisk = behind(duet, payload, fb, payload_base), OcBootImageLib.RAMDISK
+    kernel = OcBootImageLib.pack_kernel(packing, kernel, OcBootImageLib.appended_trees(stock))
+    return OcBootImageLib.with_parts(stock, OcLkLib.mtk_like(theirs, kernel), OcLkLib.mtk_like(parts.ramdisk, ramdisk))
+
+
 def lk_image(duet: bytes, payload: bytes, trees: bytes, fb: tuple[int, int, int, int] | None, header_version: int = 0,
              payload_base: int = PAYLOAD_BASE, os_version: int = 0, cmdline: str = OcBootImageLib.CMDLINE,
              page: int = OcBootImageLib.PAGE, addresses: OcLkLib.Addresses = OcLkLib.Addresses(),
@@ -154,7 +179,7 @@ def lk_image(duet: bytes, payload: bytes, trees: bytes, fb: tuple[int, int, int,
     TREES as the stock image has them: a QCDT table (header 0), or trees, appended to the kernel (0, 1) or in their own
     section (2)."""
     if header_version not in (0, 1, 2):
-        raise DuetError(f'LK takes boot image headers 0 to 2, not {header_version}')
+        raise DuetError(f'with header {header_version} the payload goes behind OpenDuet, as for ABL (boot_image)')
     table = trees[:4] == OcLkLib.QCDT_MAGIC
     try:
         if not OcLkLib.trees_of(trees):

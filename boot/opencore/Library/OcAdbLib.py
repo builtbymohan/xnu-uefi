@@ -12,6 +12,15 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]
 
 
+# what the linker of a custom recovery says before every program's own words, when no linkerconfig was run there
+LINKER = re.compile(r'^(?:WARNING: )?linker: .*(?:\n|\Z)', re.M)
+
+
+def without_linker(text: str) -> str:
+    """TEXT, what a program said, without its linker's warnings: they would become part of a name or a number."""
+    return LINKER.sub('', text)
+
+
 class DeviceError(RuntimeError):
     """Something the person has to do: said in one message."""
 
@@ -38,6 +47,7 @@ def find_tool(name: str) -> str | None:
 
 class Device:
     """adb/fastboot. A subclass in the tests plays the phone (run, raw)."""
+    runs_unsigned = False            # what runs on the phone now is itself not the maker's (a custom recovery)
 
     def __init__(self, serial: str | None = None):
         self.serial = serial
@@ -84,7 +94,7 @@ class Device:
 
     # --- Android -----------------------------------------------------------------------------
     def shell(self, command: str, timeout: int = 30) -> str:
-        return self.run('adb', ['shell', command], timeout)[1]
+        return without_linker(self.run('adb', ['shell', command], timeout)[1])
 
     def props(self) -> dict[str, str]:
         out = {}
@@ -93,6 +103,10 @@ class Device:
             if match:
                 out[match.group(1)] = match.group(2)
         return out
+
+    def screen_size(self) -> tuple[int, int] | None:
+        """(asked of the phone's kernel only where OpenCore runs on the phone itself: OcLocalLib)"""
+        return None
 
     def has_root(self) -> bool:
         return 'uid=0' in self.su('id', 40)

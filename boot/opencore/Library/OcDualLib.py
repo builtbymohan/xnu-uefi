@@ -1,9 +1,9 @@
 """Android and Darwin in one boot partition (Platform/OpenPick): Android starts as always, Darwin where the phone's
 recovery would (volume up + power, or "reboot recovery").
 
-For phones whose recovery lives in the boot partition (boot header v3, no recovery partition). The boot image made here
-is the phone's own: its Android kernel and ramdisk byte for byte, the picker in front of the kernel and OpenDuet with
-Darwin behind it.
+For phones whose recovery has no partition of its own: it is started with boot's kernel, its files in boot's RAM disk or in
+vendor_boot's. The boot image made here is the phone's own, its Android kernel and RAM disk byte for byte, with the picker
+in front of the kernel and OpenDuet with Darwin behind it.
 
   build(out)                              the picker, from source
   compose(pick, stock, darwin, cmdline)   the boot image, from the phone's boot image and Darwin's OpenDuet + payload
@@ -11,18 +11,18 @@ Darwin behind it.
 """
 from __future__ import annotations
 
-import gzip
 import struct
 import subprocess
 import tempfile
 from pathlib import Path
 
-from . import OcDuetLib
+from . import OcBootImageLib, OcDuetLib, OcLkLib
 
 SOURCE = Path(__file__).resolve().parents[1] / 'Platform/OpenPick/OpenPick.S'
 MARK = b'OPCK'                      # at 0x40 of a composed kernel
 CONFIG = struct.Struct('<4sIQQQ')   # OpenPick.S, from 0x40
 SLOT = 2 << 20                      # the alignment an arm64 kernel is placed by
+ANYWHERE = 8                        # an arm64 header's flag: the kernel runs wherever it is put (Linux 4.6)
 
 
 class DualError(RuntimeError):
@@ -34,16 +34,19 @@ def stale(pick: Path) -> bool:
         return True
     if (SOURCE.parents[4] / 'prebuilt/OpenPick').is_file():
         return False
-    return pick.stat().st_mtime < max(SOURCE.stat().st_mtime, SOURCE.with_suffix('.ld').stat().st_mtime)
+    return pick.stat().st_mtime < max(f.stat().st_mtime for f in SOURCE.parent.iterdir())
 
 
 def build(out: Path) -> Path:
     clang, lld, objcopy = OcDuetLib.tools()
     with tempfile.TemporaryDirectory() as work:
-        obj, elf = Path(work) / 'pick.o', Path(work) / 'pick.elf'
+        obj, look, elf = Path(work) / 'pick.o', Path(work) / 'look.o', Path(work) / 'pick.elf'
         out.parent.mkdir(parents=True, exist_ok=True)
         for command in ([clang, '--target=aarch64-none-elf', '-c', str(SOURCE), '-o', str(obj)],
-                        [lld, '-T', str(SOURCE.with_suffix('.ld')), '-o', str(elf), str(obj)],
+                        [clang, '--target=aarch64-none-elf', '-Os', '-ffreestanding', '-fno-builtin', '-fno-stack-protector',
+                         '-fpie', '-mstrict-align', '-mgeneral-regs-only', '-Wall', '-Wextra', '-Werror',
+                         '-c', str(SOURCE.with_name('Bootconfig.c')), '-o', str(look)],
+                        [lld, '-T', str(SOURCE.with_suffix('.ld')), '-o', str(elf), str(obj), str(look)],
                         [objcopy, '-O', 'binary', str(elf), str(out)]):
             done = subprocess.run(command, capture_output=True, text=True)
             if done.returncode:
@@ -56,22 +59,6 @@ def build(out: Path) -> Path:
 
 def pad(data: bytes, to: int) -> bytes:
     return data + b'\0' * (-len(data) % to)
-
-
-def parse(stock: bytes) -> dict:
-    """The phone's boot image: header v3 only. (v4 puts androidboot. arguments into bootconfig, where the picker does
-    not see them; older ones keep recovery in a partition of its own.)"""
-    if stock[:8] != b'ANDROID!' or len(stock) < 4096:
-        raise DualError('not a boot image')
-    kernel_size, ramdisk_size, os_version, header_size = struct.unpack_from('<4I', stock, 8)
-    version = struct.unpack_from('<I', stock, 40)[0]
-    if version != 3:
-        raise DualError(f'the boot image has header v{version}; Android and Darwin together need v3')
-    ramdisk_at = 4096 + kernel_size + (-kernel_size % 4096)
-    if len(stock) < ramdisk_at + ramdisk_size:
-        raise DualError('the boot image is cut short')
-    return {'kernel': stock[4096:4096 + kernel_size], 'ramdisk': stock[ramdisk_at:ramdisk_at + ramdisk_size],
-            'os_version': os_version, 'cmdline': stock[44:44 + 1536].split(b'\0')[0].decode(errors='replace')}
 
 
 def used(header: bytes) -> int:
@@ -87,40 +74,67 @@ def composed(kernel: bytes) -> bool:
 
 
 def android_kernel(kernel: bytes) -> bytes:
-    if composed(kernel):
-        _, version, at, _, size = CONFIG.unpack_from(kernel, 0x40)
-        if version != 1 or at + size > len(kernel):
-            raise DualError('the picker\'s config is not sound')
-        kernel = kernel[at:at + size]
-    if kernel[:2] == b'\x1f\x8b':
-        kernel = gzip.decompress(kernel)
-    if kernel[56:60] != b'ARMd':
-        raise DualError('the Android kernel is not an arm64 Image (plain or gzip)')
-    return kernel
+    """The Android kernel, unpacked, in a boot image's KERNEL: that itself, or the one in a composed one."""
+    return taken_apart(kernel)[1]
 
 
-def compose(pick: bytes, stock: bytes, darwin: bytes, cmdline: str = '') -> bytes:
-    """DARWIN is OpenDuet, configured, with the payload behind it. CMDLINE is added to the boot image's own."""
+def taken_apart(kernel: bytes) -> tuple[str, bytes]:
+    """(how KERNEL is packed, the Android kernel in it)"""
+    try:
+        packing, image = OcBootImageLib.unpack_kernel(OcLkLib.mtk_unwrap(kernel))
+        if composed(image):
+            _, version, at, _, size = CONFIG.unpack_from(image, 0x40)
+            if version != 1 or at + size > len(image):
+                raise DualError('the picker\'s config is not sound')
+            image = OcBootImageLib.unpack_kernel(image[at:at + size])[1]
+    except OcBootImageLib.ImageError as error:
+        raise DualError(f'boot: {error}')
+    return packing, image
+
+
+def compose(pick: bytes, stock: bytes, darwin: bytes, cmdline: str = '', versions: tuple[int, ...] = (3,),
+            lk: bool = False) -> bytes:
+    """The phone's boot image STOCK with both. DARWIN is OpenDuet, configured, with the payload behind it. CMDLINE is added
+    to the boot image's own. VERSIONS: the headers taken (3 alone where nobody has looked at how this phone tells the
+    picker what it starts). LK: its bootloader puts the parts where the header says."""
     if pick[0x40:0x44] != MARK:
         raise DualError('not an OpenPick image')
     if darwin[56:60] != b'ARMd' or darwin[0x40:0x44] != b'ODCF':
         raise DualError('not an OpenDuet image')
-    boot = parse(stock)
-    android = android_kernel(boot['kernel'])
+    try:
+        boot, parts = OcBootImageLib.header_of(stock), OcBootImageLib.parts_of(stock)
+        trees = OcBootImageLib.appended_trees(stock)
+    except OcBootImageLib.ImageError as error:
+        raise DualError(f'boot: {error}')
+    if boot['version'] not in versions:
+        raise DualError(f'the boot image has header v{boot["version"]}; Android and Darwin together need v'
+                        + ' or v'.join(map(str, versions)))
+    packing, android = taken_apart(parts.kernel)
     text_offset, image_size, flags = struct.unpack_from('<QQQ', android, 8)
     if not image_size or text_offset >= SLOT:
         raise DualError('the Android kernel\'s header does not say how large it is in memory')
+    if not flags & ANYWHERE:
+        raise DualError('the Android kernel (older than Linux 4.6) has to be where the bootloader puts it, not behind another')
     darwin_at = SLOT + len(android) + (-len(android) % SLOT)
     head = bytearray(pad(pick, 4096))
-    if len(head) > SLOT:
+    if len(head) > SLOT // 2:
         raise DualError('OpenPick is too large')
     span = max(SLOT + image_size, darwin_at + struct.unpack_from('<Q', darwin, 16)[0])
     struct.pack_into('<QQQ', head, 8, text_offset, span, flags)
     CONFIG.pack_into(head, 0x40, MARK, 1, SLOT, darwin_at, len(android))
     kernel = pad(pad(bytes(head), SLOT) + android, SLOT) + darwin
-    words = ' '.join(filter(None, (boot['cmdline'], cmdline))).encode()
-    if len(words) > 1535:
-        raise DualError('the command line is too long')
-    header = struct.pack('<8s4I4I I1536s', b'ANDROID!', len(kernel), len(boot['ramdisk']), boot['os_version'], 1580,
-                         0, 0, 0, 0, 3, words)
-    return pad(header, 4096) + pad(kernel, 4096) + pad(boot['ramdisk'], 4096)
+    if lk:
+        clash = OcLkLib.overlap(OcLkLib.addresses_of(stock), span, len(parts.ramdisk))
+        if clash:
+            raise DualError(f'where this phone\'s boot image is loaded: {clash}')
+    # (header 3 and 4: plain where it was gzip, as it starts on the phone this was tried on)
+    packing = '' if boot['version'] >= 3 and packing == 'gzip' else packing
+    image = bytearray(OcBootImageLib.with_parts(
+        stock, OcLkLib.mtk_like(parts.kernel, OcBootImageLib.pack_kernel(packing, kernel, trees)), parts.ramdisk))
+    if cmdline:
+        at, room = (44, 1536) if boot['version'] >= 3 else (64, 512)
+        words = ' '.join(filter(None, (boot['cmdline'], cmdline))).encode()
+        if len(words) >= room:
+            raise DualError('the command line is too long')
+        image[at:at + room] = words.ljust(room, b'\0')
+    return bytes(image)

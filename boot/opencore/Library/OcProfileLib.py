@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import re
+import struct
 from pathlib import Path
 
-from . import OcAvbLib as avb, OcBootImageLib as bootimg, OcDeviceTreeLib as fdt, OcDarwinLib as darwin_lib, OcLkLib as lk, OcSocLib as socs
+from . import OcAvbLib as avb, OcBootImageLib as bootimg, OcDeviceTreeLib as fdt, OcDarwinLib as darwin_lib, OcLkLib as lk, OcSocLib as socs, OcUsbLib
 
 DEVICES = json.loads((Path(__file__).resolve().parents[1] / 'Include/Devices.json').read_text())
 APPLE = {'name': 'iPhone 11', 'model': 'iPhone12,1', 'system': 'iOS'}
@@ -55,6 +56,21 @@ def splash(root: fdt.Node, regs) -> tuple[int, int] | None:
             if found:
                 return found[0]
     return None
+
+
+def mediatek_screen(root: fdt.Node) -> tuple[int, int] | None:
+    """(address, bytes kept) of the screen MediaTek's LK lit, from what it tells its kernel in /chosen: one record as it lay
+    in its memory, or, in newer ones, a property each. OpenDuet reads the same on the phone (Swift/Board.swift)."""
+    chosen = root.find('/chosen')
+    record = chosen.props.get('atag,videolfb', b'') if chosen else b''
+    if len(record) >= 20:
+        base, _, _, size = struct.unpack_from('<Q3I', record)
+    elif chosen:
+        base = (chosen.cell('atag,videolfb-fb_base_h', 0) << 32) | chosen.cell('atag,videolfb-fb_base_l', 0)
+        size = chosen.cell('atag,videolfb-vramSize', 0)
+    else:
+        return None
+    return (base, size) if base else None
 
 
 def cpus(root: fdt.Node) -> dict:
@@ -229,19 +245,27 @@ def profile(dump: Path) -> dict:
     if (dump / 'display.json').is_file():
         p['display'].update(json.loads((dump / 'display.json').read_text()))
     if root:
-        found = splash(root, regs)
+        found, found_in = mediatek_screen(root), 'what LK told the kernel (/chosen, atag,videolfb)'
+        if found is None:
+            found, found_in = splash(root, regs), 'the device tree\'s splash region'
         if found:
             p['display']['framebuffer'] = found[0]
             p['display']['framebuffer_size'] = found[1]
-            p['display']['framebuffer_from'] = 'the device tree\'s splash region'
+            p['display']['framebuffer_from'] = found_in
+        if p['vendor'] == socs.MEDIATEK and p['display'].get('width'):
+            p['display']['stride'] = lk.mtk_line(p['display']['width'])
         for key, patterns in (('gic', [r'arm,gic-v3']),
                               ('gic_v2', [r'arm,gic-400', r'arm,cortex-a\d+-gic', r'qcom,msm-qgic2']),
-                              ('ufs', [r'qcom,ufshc', r'qcom,.*-ufshc']),
+                              ('ufs', [r'qcom,ufshc', r'qcom,.*-ufshc', r'mediatek,ufshci', r'mediatek,.*-ufshci']),
                               ('dsi0', [r'qcom,dsi-ctrl-hw-v.*', r'qcom,mdss-dsi-ctrl.*'])):
             hit = first_compatible(root, regs, patterns)
             if hit:
                 p['blocks'][key] = [r[0] for r in hit[1][:2]]
         p['model_tree'] = root.string('model')
+        held = json.loads((dump / 'usb.json').read_text()) if (dump / 'usb.json').is_file() else []
+        p['usb'] = OcUsbLib.driver(root, regs, held)
+        if p['vendor'] == socs.MEDIATEK:
+            p['display']['layers'] = OcUsbLib.layers(root, regs)
         soc_node = root.find('/soc')
         spans = [(a, s) for path, rs in regs.items() if path.startswith('/soc/') and path.count('/') == 2
                  for a, s in rs if 0 < a < 0x40000000 and s]
@@ -310,8 +334,8 @@ def with_header(p: dict, header: bytes, partitions: list[str]):
 
 
 NO_PLATFORM = {
-    socs.MEDIATEK: 'Darwin\'s kernel has no MediaTek platform yet: its loader, drivers and boot path are Qualcomm\'s. This dump, the '
-                   'board draft and the firmware are the start of one',
+    socs.MEDIATEK: 'Darwin\'s kernel has no MediaTek platform yet: its drivers and boot path are Qualcomm\'s. The UEFI is '
+                   'made for it (opencore recovery); this dump, the board draft and the firmware are the start of the rest',
     'samsung': 'Darwin\'s kernel has no Exynos platform yet. This dump and this report are a tester\'s: send REPORT.md',
     'google': 'Darwin\'s kernel has no Tensor platform yet (a Pixel\'s bootloader has `fastboot boot`). This dump and '
               'this report are a tester\'s: send REPORT.md. A Pixel before the 6 has a Snapdragon, and boots as any',

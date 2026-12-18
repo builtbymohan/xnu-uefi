@@ -2,8 +2,83 @@
 
 ## Unreleased
 
+- The loader reads the phone's own firmware itself, at every start: the loader's read-only file systems (super's
+  logical partitions, ext4, EROFS with LZ4, FAT, exFAT) and the slot the phone runs, and what to read worked out from the phone's own device tree (the battery's kind, the GPU,
+  the remote processors' images, Wi-Fi, Bluetooth, touch, haptic, amplifier, the panel in use), for any phone and not a
+  list per model. The files go to the kernel as one pack in memory (`FirmwarePack` in `/chosen/memory-map`), and the
+  arguments for what was found (`adsp=1` for the battery, `gpu=1`, `touchscreen=1`) are added where the command line
+  does not say them. The kernel's drivers find their files there, the touch driver the phone's FocalTech firmware too.
+  `opencore firmware` says what the tree shows and `--list` gives the patterns. Seen on the POCO X5 Pro: 109 files read,
+  the GPU and the touch running on them, the audio DSP started (the battery answered once, not yet after that).
+- The UEFI's adb reads the phone's partitions: `adb shell partitions`, `adb exec-out read NAME [OFFSET [LENGTH]]`
+  (boot_a, 192 MB, in 9 s, the same bytes as fastboot's `oem read`). `opencore firmware` reads through it and leaves the
+  port as adb's; `fastboot oem adb` turns the loader's fastboot back into adb. Words that `adb exec-out` quotes are
+  taken without their quotes.
+- A system over adb, into RAM only: `adb push SYSTEM.apfs /ram/` and `adb push KERNEL.payload /ram/` (what a file is, its
+  first bytes say, not its name), then `adb shell start`. The system starts on the last core and takes all but the one the
+  UEFI keeps to go on answering adb: `adb shell log` while it runs, `adb shell stop`. `images` says what is there and how much
+  RAM, `drop` forgets it. Nothing is written to the phone's storage, not even the log; a restart forgets it all. Seen on
+  the POCO X5 Pro: iOS 27.2 pushed (4 GB in 144 s) and started this way.
+- Darwin 27 (iOS 27.2) for the phones here ([Docs/iOS.md](Docs/iOS.md)): `tools/ios/` builds hakios-xnu-kernel's kernel with
+  a row for every package of `arch/arm64/boot/dts`, and the images from your own IPSW, on a Mac with the Command Line Tools
+  alone; `run.sh` sends them to the phone's RAM through this UEFI (its adb, then the loader's fastboot) and fetches the
+  kernel's log as it runs. Nothing of Apple's goes into the repository or a ZIP. Built, and run on the POCO X5 Pro this way.
+- Metal on the GPU, built on a Mac: `tools/ios/build.sh metal` makes the Arcturus Engine (Mesa 25.0.7's shader compiler,
+  fetched once from archive.mesa3d.org and checked against its hash; Apple's `ar` where there is no `llvm-ar`, arm64e, bison 3
+  from `prepare.sh`), `small` puts it into the small image and `system` keeps the MPS and RenderBox shader libraries. Seen on
+  the POCO X5 Pro: backboardd, SpringBoard and iconservicesagent draw on the Adreno 642L, 33 to 60 frames a second while
+  moving, after 45 s of shader warm-up at the first start.
+- Wi-Fi takes this unit's own address from the loader (`mac-address-wifi0` in `/chosen`) when no `wifi_mac` is given, so
+  `wifi=1` needs nothing from the person; redwood's profile has it on. Not yet run on a phone.
+- The battery: when the audio DSP gives up, iOS is no longer left showing its last report (a charger on, charging) with the
+  cable out; the charge stays at its last figure and nothing is said to be on the port. The DSP's last words and why a round
+  got no answer now reach the log. Redwood's profile has `sensors=0`: the sensors' domain asked for files of `/vendor` the
+  kernel does not serve, and the DSP gave up minutes after. Not yet run on a phone.
+- Redwood's profile: `fb_hz=120`, `metal_gmem_binning=1`, `poster_collections=1` (the stock wallpaper) and the thermal
+  trip points, as the Arcturus profile has them.
+- `opencore firmware`: the phone's own firmware for Darwin's drivers, read straight from its partitions through this UEFI's
+  loader (`oem read`), with no Android and no root: super's logical partitions, ext4, FAT and EROFS, `/vendor/firmware`'s
+  links followed into the modem's, Bluetooth and DSP partitions. What is taken follows the board's features and the touch
+  controllers of the phone's device tree, a maker's own node too (Xiaomi's describes both of a model's panels). Seen on the
+  POCO X5 Pro: its FocalTech FT3680, which keeps no firmware, answers touches with the firmware read this way.
+- redwood's package as the kernel's authors keep it now: its Bluetooth, and Darwin 27's arguments for it (every core, the GPU).
+- The loader gives the boot logo's bar under both names, `darwin_bar_y` and `hakios_bar_y`: a kernel of hakios-xnu-kernel
+  reads the second.
+- The UEFI answers adb, on phones with MediaTek's MUSB controller and on Snapdragons, whose controller is a DWC3: `adb
+  devices`, `adb shell` (`info`, `log`, `memory`, `tree`, `peek`, `reboot`, `poweroff`), `fastboot` as a command there. The ZIP
+  puts the driver together on the phone: which controller adb runs on, its registers, its PHY's and its clock's, all from that
+  phone (`UEFI > Usb`, `Library/OcUsbLib.py`); where there is no driver for the controller, or for its PHY, it says so. Seen
+  to work on a phone, the POCO X5 Pro (redwood, a DWC3); the MUSB only on a model so far. A port that does not start, or that no computer answers
+  on, says why at the bottom of the screen.
+- A Snapdragon's USB controller without power or clock is no longer read at the start, where the image's USB driver says how to
+  see that: such a read can hang the phone.
+- MediaTek: the picture's address is asked of the display itself (`UEFI > Output > Layers`): on an MT6762 phone the one LK tells
+  put the picture to the side and lower. Not tried on that phone yet.
+- A kit is no longer made without a file git was not told of.
 - A ZIP for custom recoveries ([Docs/TWRP.md](Docs/TWRP.md)): flashed in TWRP, it reads the phone and makes its EFI folder
-  and UEFI there, with no computer. No partition is written. Made by `tools/opencore-kit.py --twrp`. Not tried on a phone yet.
+  and UEFI there, with no computer. No partition is written. Made by `tools/opencore-kit.py --twrp`.
+- The same ZIP made with `--install` finds where the phone keeps its recovery and puts the UEFI in its place, then restarts
+  into it: into the recovery partition, or, where the recovery is in `boot` or `vendor_boot`, beside Android in `boot`. A copy
+  first, the write read back. The UEFI has come up on two phones: a Snapdragon 778G and an MT6762.
+- Android and Darwin in one `boot`: headers 0 to 4 and kernels packed with gzip or lz4 where the ZIP makes the pair; OpenPick
+  reads bootconfig (header 4) and `skip_initramfs` (before Android 10) too.
+- The ZIP for TWRP: a recovery whose linker warns before every program's words no longer hides the phone's partitions from it
+  ("neither a recovery nor a boot partition was found by name"); where it stops, the log is left on the phone's storage too
+  (`/sdcard/opencore-error.log`); an sm7325 is not taken for an sm8350.
+- The UEFI's screen made anew: the word HackiOS, UEFI under it and a thin line at the bottom that fills while it starts, in
+  place of the stripes and the lines of text. Smooth letters, their edges mixed as light is; the step and the reason are written
+  only where it stops.
+- MediaTek: OpenDuet stops the watchdog LK leaves on, takes the screen's address from what LK says at this start, draws in its
+  pixels and line length, and restarts the phone through its reset unit where PSCI does not. Boot images with header 3 and 4
+  (Android 11 and newer) are made as the phone has them, the payload behind OpenDuet.
+- OpenDuet: random numbers (EFI_RNG), handles and configuration tables that are real, a `simple-framebuffer`, a 16550 serial
+  port asked for with `earlycon=`, `qcom,pshold` for phones without PSCI. A UFS or USB controller that refuses a read no longer
+  stops the start. Linux 7.3 starts from it, through its own EFI stub, in an emulator.
+- What the bootloader left on is read in Swift (`Platform/OpenDuet/Swift`). Building needs no Swift: what it compiles to is kept.
+- The screen's size in a recovery is also taken from the kernel's framebuffer or the recovery's log (a MediaTek lists no modes).
+- The loader's menu is off for now (`LOADER_PICKER` in `OpenCoreBoot.py`).
+- Fixed: OpenDuet hung on devices with a second USB controller (seen on one: the screen stopped after "halted"). The
+  bootloader leaves that one without a clock, and a read of its registers never comes back.
 - `opencore uefi EFI`: the image without a kernel, OpenDuet and the loader, for a phone the kernel does not run on.
 - The loader, given an image without a kernel and no USB, says so on the screen and waits; it reset the phone at once before.
   Its banner no longer says POCO X5 Pro on every phone.

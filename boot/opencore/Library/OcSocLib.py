@@ -105,6 +105,11 @@ def identify(props: dict[str, str], compatible: list[str], msm_id: int | None) -
             return soc, key
     if maker == QUALCOMM and msm_id in MSM_IDS:
         return MSM_IDS[msm_id], f'qcom,msm-id {msm_id}'
+    # (the tree names the chip; ro.board.platform what Android was built for, which chips share: an sm7325's is lahaina)
+    for entry in compatible if maker == QUALCOMM else ():
+        name = entry.split(',', 1)[-1].lower().split('-')[0]
+        if name in PLATFORMS:
+            return PLATFORMS[name], f'compatible {entry}'
     for key in ('ro.board.platform', 'ro.vendor.qti.soc_name', 'ro.hardware'):
         value = props.get(key, '').lower()
         if maker == QUALCOMM and value in PLATFORMS:
@@ -113,8 +118,6 @@ def identify(props: dict[str, str], compatible: list[str], msm_id: int | None) -
             return from_text(value, maker), key
     for entry in compatible:
         name = entry.split(',', 1)[-1].lower()
-        if maker == QUALCOMM and name in PLATFORMS:
-            return PLATFORMS[name], f'compatible {entry}'
         if from_text(name, maker):
             return from_text(name, maker), f'compatible {entry}'
     return None, f'a {maker} chip whose number was not found'

@@ -59,7 +59,7 @@ phone: ABL > OpenDuet > loader (its frame) > XNU (its log) > OpenCore's launchd:
 | `opencore replace EFI PART FILE` | your own UEFI, loader, kernel, device tree, root image, boot volume or iPhone identity in the folder |
 | `opencore settings EFI` | the drivers and boot arguments |
 | `opencore dual EFI` / `install` / `once` / `darwin` | on the phone itself: Android and Darwin in `boot`, or recovery, or for one start; a copy first |
-| `opencore recovery` | in TWRP, run by the flashed ZIP: the phone read, its EFI folder and image made on its storage ([TWRP.md](TWRP.md)) |
+| `opencore recovery` | in TWRP, run by the flashed ZIP: the phone read, its EFI folder and image made on its storage; `--install`: the UEFI where the recovery is started from, a copy first ([TWRP.md](TWRP.md)) |
 | `opencore uefi EFI [-o uefi.img]` | the image without a kernel: OpenDuet and the loader |
 | `opencore backup` / `restore` / `state` | on the phone itself: the copies of `boot`, put back, and what `boot` holds |
 | `opencore parts` | on the phone itself: the partitions behind userdata (`--delete`, `--make`; a copy of the table first) |
@@ -95,7 +95,7 @@ Laid out as OpenCorePkg is.
 | `Platform/OpenCore/` | the commands: `OpenCore.py` (the list, the guided run), `OpenCoreBuild.py`, `OpenCoreBoot.py`, `OpenCoreShell.py` |
 | `Platform/OpenDuet/` | OpenCore's own UEFI for Snapdragon phones: ABL starts it as Linux, it starts the loader |
 | `Platform/OpenLaunchd/` | the program the phone runs from the RAM disk: OpenCore's text boot menu, the `OC:` log, startup commands, shell |
-| `Library/` | one library per job: `OcAdbLib` (adb, fastboot), `OcDumpLib`, `OcProfileLib`, `OcSocLib` (chips), `OcDeviceTreeLib`, `OcDuetLib` (OpenDuet built and packed), `OcBoardLib` (the device package), `OcRamDiskLib`, `OcBootImageLib`, `OcConfigurationLib` (config.plist), `OcDarwinLib` (the Darwin checkout) |
+| `Library/` | one library per job: `OcAdbLib` (adb, fastboot), `OcDumpLib`, `OcProfileLib`, `OcSocLib` (chips), `OcDeviceTreeLib`, `OcDuetLib` (OpenDuet built and packed), `OcUsbLib` (the USB driver put together from the phone), `OcBoardLib` (the device package), `OcRamDiskLib`, `OcBootImageLib`, `OcConfigurationLib` (config.plist), `OcDarwinLib` (the Darwin checkout) |
 | `Include/Devices.json` | the phones with a known port |
 | `Utilities/ocvalidate/` | the validator, on its own |
 | `Docs/` | install guide, configuration reference, sample config |
@@ -126,8 +126,8 @@ partition and carries Android's kernel and ramdisk, while this one carries OpenD
 ## What it cannot do
 
 - Make parts work that Darwin has no drivers for: the device package starts with none turned on.
-- Boot a MediaTek phone. It is dumped, its chip named, its package and EFI drafted, and validation says why it stops:
-  the Darwin kernel has no MediaTek platform yet.
+- Boot Darwin on a MediaTek phone: the kernel has no MediaTek platform yet. The phone is dumped, its chip named, its package and
+  EFI drafted; OpenDuet and the loader start on it as far as an emulator shows ([LK](LK.md)), and no phone has shown it yet.
 - Boot an Exynos or a Tensor phone: they are dumped, named and reported for testers ([Testing](Testing.md)); the kernel has
   neither platform, and Samsung phones have no fastboot to boot from RAM. Unisoc and the rest: named and turned away.
 - Provide Darwin: it is made from your own IPSW, with Darwin's tools.
