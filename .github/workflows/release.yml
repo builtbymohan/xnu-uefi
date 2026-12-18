@@ -1,0 +1,45 @@
+name: release
+# a tag vX.Y.Z makes the two ZIPs for TWRP and a release with them; by hand, the ZIPs alone, as the run's artifact
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  zips:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: the tag is the version
+        if: github.ref_type == 'tag'
+        run: grep -qF "'${GITHUB_REF_NAME#v}'" boot/opencore/Library/__init__.py
+      - name: LLVM
+        run: sudo apt-get update && sudo apt-get install -y clang lld llvm zstd
+      - name: the checks
+        run: |
+          python3 tools/boards.py check
+          bash tools/check-publishable.sh
+          (cd boot/opencore && python3 -m unittest discover -s Utilities/tests)
+      - name: the phone's Python
+        # (opencore-kit.py checks its SHA-256)
+        run: curl -sSfL -o python.tar.zst "$(python3 -c "import sys; sys.path.insert(0, 'tools'); kit = __import__('opencore-kit'); print(kit.PYTHON_URL)")"
+      - name: the ZIPs
+        run: |
+          mkdir zips
+          export IOS=/nonexistent
+          python3 tools/opencore-kit.py --twrp --python python.tar.zst -o zips/Darwin-OpenCore-TWRP.zip
+          python3 tools/opencore-kit.py --twrp --install --python python.tar.zst -o zips/Darwin-OpenCore-TWRP-install.zip
+          cd zips && sha256sum *.zip | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zips
+          path: zips
+      - name: the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" zips/* --title "HackiOS UEFI ${GITHUB_REF_NAME#v}" --notes-file .github/RELEASE.md --verify-tag

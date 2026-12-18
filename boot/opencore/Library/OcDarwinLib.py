@@ -8,7 +8,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-PLACES = ('hakios-gpu', 'hakios-xnu-kernel', 'xnu-kernel-sm7325', 'xnu-kernel-qcom', 'darwin')    # beside OpenCore's folder, or
+PLACES = ('hakios-gpu', 'hackios-xnu-kernel', 'hakios-xnu-kernel', 'xnu-kernel-sm7325', 'xnu-kernel-qcom', 'darwin')    # beside OpenCore's folder, or
                                                                                  # in the home folder
 BESIDE = Path(__file__).resolve().parents[2]
 # the checkout this kit is part of (boot/opencore/Library/this file), when it is

@@ -427,7 +427,7 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 	if (bar_y != 0) {
 		char text[48];
 
-		/* (and under the name hakios-xnu-kernel's kernels read it by: such a kernel runs under this loader as well) */
+		/* (and under the name hackios-xnu-kernel's kernels read it by: such a kernel runs under this loader as well) */
 		format_into(text, sizeof(text), "darwin_bar_y=%d hakios_bar_y=%d ", (uint64_t)bar_y, (uint64_t)bar_y);
 		for (const char *c = text; *c && n < BOOT_LINE_LENGTH - 1; c++) {
 			ba->commandLine[n++] = *c;

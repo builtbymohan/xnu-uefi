@@ -279,7 +279,7 @@ What the loader starts, and what with.
 1. **`Path`**\
    **Type**: `plist string`\
    **Failsafe**: `OC/Kernel/kernel`\
-   **Description**: the Darwin kernel, built from hakios-xnu-kernel (its `build.sh`) with the phone's package in it.
+   **Description**: the Darwin kernel, built from hackios-xnu-kernel (its `build.sh`) with the phone's package in it.
 
 2. **`RamDisk`**\
    **Type**: `plist string`\

@@ -2,7 +2,7 @@
 
 [In English](iOS.md)
 
-Ядро взято из [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel): открытый XNU от Apple с драйверами
+Ядро взято из [hackios-xnu-kernel](https://github.com/oosexgang/hackios-xnu-kernel): открытый XNU от Apple с драйверами
 порта. Пользовательская часть Darwin собирается на вашем компьютере из **вашего собственного IPSW**: файлов Apple нет ни
 в этом репозитории, ни в наборах, ни в ZIP, и то, что из них собрано, никому не передаётся. Лицензия Apple разрешает iOS
 только на устройствах Apple: что и где запускать, решаете вы. `tools/ios/` собирает всё это на Mac с одними Command
@@ -26,10 +26,7 @@ tools/ios/prepare.sh --check
 tools/ios/prepare.sh
 ```
 
-Скрипт берёт hakios-xnu-kernel на известном этим скриптам коммите, переводит его имена в darwin
-(`tools/ios/darwin-names.py`: `hakios_board()` становится `darwin_board()`; авторы, лицензии и имена чужих проектов остаются) и накладывает `tools/ios/darwin-mac.patch` (для Mac:
-SDK из отдельной папки, `migcom` рядом с `mig`, расшифровка IPSW без программы `ipsw`, образ для памяти меньше 4 ГиБ),
-скачивает заголовки iPhoneOS 16.5 SDK и `ldid`, а на Mac создаёт для IPSW том, различающий регистр. GNU bash 5, gawk,
+Скрипт берёт ядро hackios-xnu-kernel на известном этим скриптам коммите (ветка `darwin`), скачивает заголовки iPhoneOS 16.5 SDK и `ldid`, а на Mac создаёт для IPSW том, различающий регистр. GNU bash 5, gawk,
 7-Zip и Python 3.12 с `cryptography`: откуда их взять, написано в начале `prepare.sh`. Всё складывается в
 `~/darwin_kernel` (`DK`), вне репозитория: вместе с IPSW около 60 ГБ.
 

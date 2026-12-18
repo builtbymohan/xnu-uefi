@@ -5,7 +5,7 @@ Thank you. Three kinds of work are wanted, and each has a place to start.
 | You have | Start here |
 | --- | --- |
 | a phone | `boot/opencore/Docs/AddingYourPhone.md` (Russian: `AddingYourPhone.ru.md`), then `boot/opencore/Docs/Adapting.md` |
-| a kernel driver or a GPU | not here: [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel) |
+| a kernel driver or a GPU | not here: [hackios-xnu-kernel](https://github.com/oosexgang/hackios-xnu-kernel) |
 | a phone we cannot boot yet (Samsung, Pixel) | `boot/opencore/Docs/Testing.md`: read the phone and send the report |
 
 ## Before you open a pull request

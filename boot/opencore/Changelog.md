@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-18)
+
+- The UEFI has a repository of its own. The kernel, its drivers and the Arcturus Engine are hackios-xnu-kernel's, and
+  `tools/ios/prepare.sh` takes them from there as they are, with no patch on top.
 
 - More RAM for iOS: as a kernel starts, the loader moves the end of the system's image into RAM outside the kernel's one
   window (what the firmware's memory map has free, 128 MB left to the firmware; on the POCO X5 Pro 911 MB below 4 GB) and
@@ -32,7 +35,7 @@
   UEFI keeps to go on answering adb: `adb shell log` while it runs, `adb shell stop`. `images` says what is there and how much
   RAM, `drop` forgets it. Nothing is written to the phone's storage, not even the log; a restart forgets it all. Seen on
   the POCO X5 Pro: iOS 27.2 pushed (4 GB in 144 s) and started this way.
-- Darwin 27 (iOS 27.2) for the phones here ([Docs/iOS.md](Docs/iOS.md)): `tools/ios/` builds hakios-xnu-kernel's kernel with
+- Darwin 27 (iOS 27.2) for the phones here ([Docs/iOS.md](Docs/iOS.md)): `tools/ios/` builds hackios-xnu-kernel's kernel with
   a row for every package of `arch/arm64/boot/dts`, and the images from your own IPSW, on a Mac with the Command Line Tools
   alone; `run.sh` sends them to the phone's RAM through this UEFI (its adb, then the loader's fastboot) and fetches the
   kernel's log as it runs. Nothing of Apple's goes into the repository or a ZIP. Built, and run on the POCO X5 Pro this way.
@@ -43,7 +46,7 @@
 - The screen's light for any panel: its range, byte order and DSI controller from the phone's device tree (the factory's
   maximum, not the mode for sunlight), dimming in software where the light is not DCS. `tools/boards.py new` reads the same,
   the radio's supplies and SMMU stream too, and takes a compiled tree as the loader gives it, without `dtc`.
-- The kernel's own names are darwin's (`tools/ios/darwin-names.py`); authors, licences and other projects' names stay.
+- The kernel's own names are darwin's; authors, licences and other projects' names stay.
 - The system image takes the shader libraries CoreImage, NanoUniverse, ClockKitUI and the other small frameworks draw with,
   and the safety alerts' strings. iconservicesagent, AegirPoster and safetyalertsd, which ended and started again for as long as
   iOS ran, do so no more; frames while moving on the POCO X5 Pro: a median of 60 a second in one run, 24 in the
@@ -67,7 +70,7 @@
   controllers of the phone's device tree, a maker's own node too (Xiaomi's describes both of a model's panels). Seen on the
   POCO X5 Pro: its FocalTech FT3680, which keeps no firmware, answers touches with the firmware read this way.
 - redwood's package as the kernel's authors keep it now: its Bluetooth, and Darwin 27's arguments for it (every core, the GPU).
-- The loader gives the boot logo's bar under both names, `darwin_bar_y` and `hakios_bar_y`: a kernel of hakios-xnu-kernel
+- The loader gives the boot logo's bar under both names, `darwin_bar_y` and `hakios_bar_y`: a kernel of hackios-xnu-kernel
   reads the second.
 - The UEFI answers adb, on phones with MediaTek's MUSB controller and on Snapdragons, whose controller is a DWC3: `adb
   devices`, `adb shell` (`info`, `log`, `memory`, `tree`, `peek`, `reboot`, `poweroff`), `fastboot` as a command there. The ZIP

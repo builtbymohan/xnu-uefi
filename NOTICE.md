@@ -2,10 +2,9 @@
 
 ## Our work
 
-- `arch/arm64/boot/` (the loader) was HakiOS's `xnuloader/` and keeps its licence (`LICENSES/other/APSL-2.0`), and so do
-  `arch/arm64/configs/`, the `Kconfig` files and `drivers/board/board.h`, which are the kernel's. `tools/ios/darwin-mac.patch` is
-  a change of hakios-xnu-kernel and goes under the licences of the files it changes.
-- The kernel a release kit carries is built from [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel),
+- `arch/arm64/boot/` (the loader) was HackiOS's `xnuloader/` and keeps its licence (`LICENSES/other/APSL-2.0`), and so do
+  `arch/arm64/configs/`, the `Kconfig` files and `drivers/board/board.h`, which are the kernel's.
+- The kernel a release kit carries is built from [hackios-xnu-kernel](https://github.com/oosexgang/hackios-xnu-kernel),
   which has the source of every change to Apple's xnu (APSL-2.0) and the notices that go with it.
 - `tools/`, `device/`, `arch/arm64/boot/dts/`, `build.config.*` and the documentation written for this repository: MIT
   (`LICENSES/preferred/MIT`).

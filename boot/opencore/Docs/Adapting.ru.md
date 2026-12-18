@@ -43,8 +43,8 @@
 ## Чего вы не сделаете сами
 
 Драйвер для детали, для которой в ядре его нет (тач, экран, звук, камера у вашего телефона), из одного набора не
-собрать: драйверы входят в ядро, а оно собирается не здесь, а в [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel). Напишите нам, какая деталь и на какой она шине: драйвер появится у нас, и вы получите его в следующем комплекте.
+собрать: драйверы входят в ядро, а оно собирается не здесь, а в [hackios-xnu-kernel](https://github.com/oosexgang/hackios-xnu-kernel). Напишите нам, какая деталь и на какой она шине: драйвер появится у нас, и вы получите его в следующем комплекте.
 
 ## GPU: другой Adreno
 
-Движок Arcturus живёт в репозитории ядра: `graphics/arcturus/README.md` в [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel).
+Движок Arcturus живёт в репозитории ядра: `graphics/arcturus/README.md` в [hackios-xnu-kernel](https://github.com/oosexgang/hackios-xnu-kernel).

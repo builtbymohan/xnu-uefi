@@ -23,11 +23,11 @@ BASH5=$TOOLS/bash
 say() { echo "build: $*"; }
 die() { echo "build: $*" >&2; exit 1; }
 [ -f "$KERNEL_TREE/Makefile" ] || die "no $KERNEL_TREE: tools/ios/prepare.sh"
-# a few scripts of hakios-xnu-kernel's say sed -i '' on a Mac, which GNU sed (TOOLS) takes for a file name
+# a few scripts of hackios-xnu-kernel's say sed -i '' on a Mac, which GNU sed (TOOLS) takes for a file name
 mkdir -p "$DK/bsd"
 [ "$(uname -s)" != Darwin ] || ln -sf /usr/bin/sed "$DK/bsd/sed"
 
-# every package of this repository's, but those hakios-xnu-kernel has of its own (the emulator, the template)
+# every package of this repository's, but those hackios-xnu-kernel has of its own (the emulator, the template)
 devices() {
 	rm -rf "$DARWIN_DEVICES"
 	mkdir -p "$DARWIN_DEVICES"

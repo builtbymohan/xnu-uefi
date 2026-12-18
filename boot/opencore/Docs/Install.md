@@ -60,7 +60,7 @@ checkout and builds the kernel and loader with it:
 
 ```bash
 ./opencore dump --root                                          # out/fuxi/dump (a Xiaomi 13 is "fuxi", Snapdragon 8 Gen 2)
-./opencore build out/fuxi/dump --darwin ../hakios-xnu-kernel --add-board
+./opencore build out/fuxi/dump --darwin ../hackios-xnu-kernel --add-board
 ./opencore boot out/fuxi/EFI
 ```
 

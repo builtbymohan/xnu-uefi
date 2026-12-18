@@ -16,7 +16,7 @@ phone's storage, and holding power for 15 s brings Android back.
 | `LICENSES/`, `NOTICE.md` | the licences, and what each part is under |
 
 Not here: the kernel, its drivers, the Arcturus Engine (the GPU) and the user space. They are in
-[hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel), with the source of every change to Apple's xnu. The kernel comes
+[hackios-xnu-kernel](https://github.com/oosexgang/hackios-xnu-kernel), with the source of every change to Apple's xnu. The kernel comes
 built, in the release kit (`Darwin-OpenCore.zip`, made by `tools/opencore-kit.py`), so a phone is added with data only.
 
 No Mu-Silicium port is needed: OpenCore brings its own UEFI (OpenDuet), and a phone is added with data only.
@@ -30,12 +30,12 @@ Read `boot/opencore/Docs/Adapting.md` (Russian: `boot/opencore/Docs/Adapting.ru.
 
 ## Another Adreno
 
-The GPU engine is the kernel repository's: `graphics/arcturus/README.md` in [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel).
+The GPU engine is the kernel repository's: `graphics/arcturus/README.md` in [hackios-xnu-kernel](https://github.com/oosexgang/hackios-xnu-kernel).
 
 ## Legal
 
 - This Darwin port is based on XNU, which Apple publishes under the Apple Public Source License 2.0. Our changes to it are
-  published under the same licence in [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel).
+  published under the same licence in [hackios-xnu-kernel](https://github.com/oosexgang/hackios-xnu-kernel).
 - The loader and the UEFI (OpenDuet) are our own work for third-party hardware. This is not an attack on Apple's
   infrastructure or services, and the project is not affiliated with Apple.
 - **We do not distribute** proprietary iOS firmware, IPSW files or prebuilt iOS system images, and none belong in a
@@ -53,7 +53,7 @@ contribute. We want more phones, a steadier system, and our own technology.
 Запускает Android-телефон в Darwin из памяти, как OpenCore запускает Mac: в хранилище телефона ничего не пишется, а
 удержание питания 15 секунд возвращает Android. Свой телефон: `boot/opencore/Docs/Adapting.ru.md`. Ядро приходит
 собранным в наборе (`Darwin-OpenCore.zip`); его исходники, драйверы и движок Arcturus лежат в
-[hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel).
+[hackios-xnu-kernel](https://github.com/oosexgang/hackios-xnu-kernel).
 
 Порт Mu-Silicium не нужен: OpenCore приносит свой UEFI (OpenDuet), телефон добавляется данными. Юридически: ядро XNU
 опубликовано Apple под APSL 2.0, наши правки к нему под той же лицензией. Мы не распространяем

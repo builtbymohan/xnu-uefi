@@ -2,7 +2,7 @@
 
 [По-русски](iOS.ru.md)
 
-The kernel is [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel)'s: Apple's open XNU with the port's
+The kernel is [hackios-xnu-kernel](https://github.com/oosexgang/hackios-xnu-kernel)'s: Apple's open XNU with the port's
 drivers. Darwin's user space is made on your computer from **your own IPSW**: nothing of Apple's is in this repository,
 in a kit or in a ZIP, and nothing made of it is to be passed on. Apple's licence allows iOS on Apple's devices only:
 what you run, and where, is your decision. `tools/ios/` builds it all on a Mac with the Command Line Tools alone (no
@@ -26,10 +26,7 @@ tools/ios/prepare.sh --check
 tools/ios/prepare.sh
 ```
 
-It takes hakios-xnu-kernel at the commit these scripts know, gives its own names darwin's (`tools/ios/darwin-names.py`:
-`hakios_board()` is `darwin_board()`; authors, licences and other projects' names stay) and puts `tools/ios/darwin-mac.patch` on it (on a Mac: the
-SDK from a directory, `migcom` beside `mig`, the IPSW decrypted without the `ipsw` program, a RAM image under 4 GiB),
-the iPhoneOS 16.5 SDK's headers, `ldid`, and on a Mac a case-sensitive volume for the IPSW. GNU bash 5, gawk, 7-Zip
+It takes the kernel, hackios-xnu-kernel, at the commit these scripts know (its branch `darwin`), the iPhoneOS 16.5 SDK's headers, `ldid`, and on a Mac a case-sensitive volume for the IPSW. GNU bash 5, gawk, 7-Zip
 and Python 3.12 with `cryptography`: the head of `prepare.sh` says where from. All of it goes into `~/darwin_kernel`
 (`DK`), outside the repository: some 60 GB with the IPSW.
 
