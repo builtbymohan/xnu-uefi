@@ -4,6 +4,9 @@
 
 - adb in the UEFI for phones with an eUSB2 PHY (`qcom,usb-snps-eusb2-phy`, the 8 Gen 2 and newer), after Linux's driver, and
   the 8 Gen 2's clocks. On a newer chip the clocks stay as the bootloader left them. Not seen on a phone yet: issue 1.
+- The same for cliffs (SM8635, the 8s Gen 3): its USB clocks are at the 8 Gen 2's offsets (`gcc-cliffs.c`). Its PHY's
+  reference clock switch is left as the bootloader left it: reading pineapple's tcsrcc at that switch hangs a
+  Xiaomi 14 Civi (chenfeng) until the watchdog resets it. Seen on that phone: the UEFI answers adb.
 - The codename is the phone's own. A name many phones have, such as "mivendor" of Xiaomi's vendor partition, is passed over
   for the next one the phone says. Installing checks an image by the phone's own names only, so that one made for another
   phone with the same vendor partition is refused. An image made under such a name has to be made again.
