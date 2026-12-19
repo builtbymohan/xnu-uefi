@@ -66,8 +66,13 @@ QCOM_CLOCKS = {
     'msm8998': (0xf004, (0x5018, 0x82024, 0x6a004), 0xf008, 0xf00c, 0xf010, 0x12000, 0xf028),
 }
 QCOM_CLOCKS.update({'sm8550': QCOM_CLOCKS['kalama'], 'sm8450': QCOM_CLOCKS['waipio'], 'sm6350': QCOM_CLOCKS['lagoon'], 'sm6125': QCOM_CLOCKS['trinket'],
-                    'sm6375': QCOM_CLOCKS['blair'], 'sdm636': QCOM_CLOCKS['sdm660'], 'sdm630': QCOM_CLOCKS['sdm660']})
+                    'sm6375': QCOM_CLOCKS['blair'], 'sdm636': QCOM_CLOCKS['sdm660'], 'sdm630': QCOM_CLOCKS['sdm660'],
+                    # cliffs (SM8635, the 8s Gen 3): gcc-cliffs.c has the USB block at kalama's offsets, register for register
+                    'cliffs': QCOM_CLOCKS['kalama'], 'sm8635': QCOM_CLOCKS['kalama']})
 # the switch of the eUSB2 PHY's reference clock, in the unit its tree calls tcsrcc
+# (cliffs': no step. Its pineapple tcsrcc's USB2 clkref would be tcsrcc-sm8650.c's 0x31118, but reading
+# 0x1f71118 hangs a Xiaomi 14 Civi in OpenDuet until the watchdog resets it, so the switch stays as
+# the bootloader left it, as where it is not known)
 EUSB2_REFERENCE = {'kalama': 0x15118, 'sm8550': 0x15118}
 GPLL0_FIFTH = 0x109             # a source's settings: GPLL0 (600 MHz on all of them) / 5
 QSCRATCH = 0xf8800              # Qualcomm's own registers around the controller
