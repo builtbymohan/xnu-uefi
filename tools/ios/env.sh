@@ -9,7 +9,16 @@
 #              ($DK/env/bin: prepare.sh makes it with micromamba from conda-forge, or name your own)
 OC_REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 export OC_REPO
-export DK=${DK:-$HOME/darwin_kernel}
+# chenfeng workspace: workspace-files/ in this checkout when it exists (tools/chenfeng-workspace.sh
+# makes it), else the legacy home folders, so an existing Mac keeps working unchanged.
+# CHENFENG_WS overrides both. Nothing under workspace-files/ is pushed (gitignored).
+if [ -z "${CHENFENG_WS:-}" ] && [ -d "$OC_REPO/workspace-files" ]; then
+	CHENFENG_WS=$OC_REPO/workspace-files
+fi
+export CHENFENG_WS=${CHENFENG_WS:-$HOME}
+export DK=${DK:-$CHENFENG_WS/darwin_kernel}
+export CHENFENG_BACKUP=${CHENFENG_BACKUP:-$CHENFENG_WS/chenfeng-backup}
+export CHENFENG_FW=${CHENFENG_FW:-$CHENFENG_WS/chenfeng-fw}
 export KERNEL_TREE=${KERNEL_TREE:-$DK/kernel}
 export IOS=${IOS:-$DK/ios27}
 TOOLS=${TOOLS:-$DK/env/bin}
