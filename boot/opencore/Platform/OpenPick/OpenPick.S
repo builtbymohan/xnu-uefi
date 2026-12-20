@@ -36,7 +36,7 @@ _head:
 
 	/* 0x40: filled in when the image is composed (OcDualLib.py) */
 	.ascii	"OPCK"
-	.long	1                       /* version: 2 when pickerkeys follow */
+	.long	1                       /* version: 2 when pickerkeys follow, 3 when inverted (no key = Darwin) */
 android_at:
 	.quad	0                       /* the Android kernel, from _head */
 darwin_at:
@@ -138,13 +138,23 @@ looked:
 	adr	x4, _head
 	ldr	w5, [x4, #0x44]         /* the config's version */
 	cmp	w5, #2
+	b.eq	read_keys
+	cmp	w5, #3
 	b.ne	no_keys
+read_keys:
+	mov	w27, w5                 /* remember 2 (vol up = Darwin) vs 3 (no key = Darwin) */
 	add	x4, x4, #0x1f0, lsl #12
 	mov	sp, x4
 	adr	x0, pick_keys
-	bl	darwin_key_held
-	cbnz	w0, to_darwin
-	b	to_android              /* the keys were read: no volume up is Android, whatever the arguments say */
+	bl	darwin_key_held         /* 1 = vol up held, 0 = no key / vol down, -1 = keys unreadable */
+	cmp	w27, #3
+	b.eq	keys_inverted
+	cmp	w0, #1
+	b.eq	to_darwin
+	b	to_android              /* v2: anything other than volume up is Android */
+keys_inverted:
+	cbz	w0, to_darwin           /* v3: no key or volume down is Darwin's UEFI menu */
+	b	to_android              /* v3: volume up held (or unreadable keys) is Android */
 no_keys:
 	tbnz	x26, #1, to_android
 	adr	x4, _head

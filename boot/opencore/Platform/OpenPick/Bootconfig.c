@@ -211,7 +211,7 @@ static uint64_t key_channel(const struct key_bus *bus, uint64_t id, unsigned cha
 	return found;
 }
 
-/* 1: volume up was held in the window -- Darwin. 0: Android (volume down, no key, or the keys unreadable). */
+/* 1: volume up held in the window; 0: volume down or timeout; -1: the keys could not be read. */
 int darwin_key_held(const uint64_t *keys)
 {
 	struct key_bus bus = { keys[0], keys[1], keys[2], keys[3], 0 };
@@ -221,32 +221,32 @@ int darwin_key_held(const uint64_t *keys)
 	int has_up, held = 0;
 
 	if (bus.core == 0 || bus.cnfg == 0 || bus.observer == 0 || bus.ee >= 8 || keys[4] == 0 || keys[5] == 0) {
-		return 0;
+		return -1;
 	}
 	version = key_rd(bus.core);
 	channels = key_rd(bus.core + 4) & 0x7ff;
 	bus.v7 = version >= 0x70000000u && version < 0x80000000u;
 	if (version < 0x50000000u || version >= 0x80000000u || channels == 0 ||
 	    channels > (bus.v7 ? 1024u : 512u)) {
-		return 0;
+		return -1;
 	}
 	pon = key_channel(&bus, keys[4], channels);
 	if (pon == 0 || !key_read(pon, 0x04, is, 2) || is[0] != 0x01) {
-		return 0;
+		return -1;
 	}
 	if (is[1] == 0x09) {
 		down_bit = 0x40;
 	} else if (is[1] == 0x01 || is[1] == 0x04) {
 		down_bit = 0x02;
 	} else {
-		return 0;
+		return -1;
 	}
 	/* volume up is believed only if its pin is an enabled input with a pull-up (picker.c) */
 	up = key_channel(&bus, keys[5], channels);
 	has_up = up != 0 && key_read(up, 0x04, is, 2) && is[0] == 0x10 && is[1] >= 0x10 && is[1] <= 0x13 &&
 	    key_read(up, 0x40, setup, 8) && (setup[0] & 3) == 0 && (setup[2] & 7) < 4 && (setup[6] & 0x80) != 0;
 	if (!has_up) {
-		return 0;
+		return -1;
 	}
 	rate = tick_rate();
 	until = ticks() + rate * 5 / 2;                 /* two and a half seconds to press volume up */

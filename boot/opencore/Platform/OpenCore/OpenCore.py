@@ -665,20 +665,24 @@ def dual(a, device) -> int:
     # never into the payload behind the picker. On the phone there is no such image to carry it, so a pick
     # given there is simply not forwarded.
     pick_args = [arg for arg in (a.arg or []) if arg.startswith('darwin.pick=')]
-    # darwin.keys=1: OpenPick reads volume up itself (a phone whose recovery has a partition of its own,
-    # chenfeng: no force_normal_boot mark, volume up + power goes to recovery, never boot). The key addresses
-    # are the payload's pickerkeys=, from the EFI folder's boot arguments or its board file.
+    # darwin.keys=1: OpenPick reads volume up itself (v2: volume up held after the logo starts Darwin,
+    # anything else Android). darwin.keys=invert (v3): no key or volume down starts Darwin's UEFI menu,
+    # volume up held after the logo starts Android. The key addresses are pickerkeys= from EFI.
     keys = None
-    if 'darwin.keys=1' in (a.arg or []):
+    invert_keys = 'darwin.keys=invert' in (a.arg or [])
+    if 'darwin.keys=1' in (a.arg or []) or invert_keys:
         words = OcEntryLib.settings(efi)['boot_args'].split() + C.picker_args(efi, C.load(efi))
         given = next((w[11:] for w in words if w.startswith('pickerkeys=')), '')
         try:
             keys = tuple(int(v, 16) for v in given.split(','))
             assert len(keys) == 6
         except (ValueError, AssertionError):
-            raise Stop('darwin.keys=1 but no pickerkeys=CORE,CNFG,OBSERVER,EE,PON,UP in the EFI folder: '
+            raise Stop('darwin.keys= requires pickerkeys=CORE,CNFG,OBSERVER,EE,PON,UP in the EFI folder: '
                        'OpenPick would have no keys to read')
-        say('  OpenPick reads the keys: volume up held after the logo starts Darwin, anything else Android')
+        if invert_keys:
+            say('  OpenPick reads the keys (inverted): no key or volume down starts Darwin menu, volume up held after the logo starts Android')
+        else:
+            say('  OpenPick reads the keys: volume up held after the logo starts Darwin, anything else Android')
     # (dualboot=1: the loader clears the "start recovery" note Android may have left, so the next start is Android)
     darwin_args = [*[arg for arg in (a.arg or [])
                      if not arg.startswith(('darwin.pick=', 'darwin.keys='))], 'dualboot=1']
@@ -693,7 +697,8 @@ def dual(a, device) -> int:
             # partition of its own, no force_normal_boot mark: refused), so this image is for a RAM try and
             # tools/verify-dual-install.py, not a flash by itself.
             pick = pick_of(a, efi.parent)
-            image = OcDualLib.compose(pick, stock, darwin, cmdline=' '.join(pick_args), versions=(3, 4), keys=keys)
+            image = OcDualLib.compose(pick, stock, darwin, cmdline=' '.join(pick_args), versions=(3, 4),
+                                      keys=keys, invert_keys=invert_keys)
             if len(image) > len(stock):
                 # Plain squeezed before gzip: chenfeng's ABL inflates the pair from RAM (both picks proven
                 # 2026-12-20) but would not start it flashed gzip, rollback index preserved and vbmeta
@@ -701,14 +706,14 @@ def dual(a, device) -> int:
                 # room is found inside Darwin's payload (ramdisk/resident LZ4, the loader inflates them).
                 squeezed = OpenCoreBoot.darwin_of(efi, darwin_args, find(a.darwin), squeeze=True)
                 image = OcDualLib.compose(pick, stock, squeezed, cmdline=' '.join(pick_args),
-                                          versions=(3, 4), keys=keys)
+                                          versions=(3, 4), keys=keys, invert_keys=invert_keys)
                 if len(image) <= len(stock):
                     say(f'  the pair plain does not fit {len(stock) >> 20} MiB unsqueezed: ramdisk/resident '
                         f'LZ4-squeezed in the payload, the boot kernel plain, {len(image) >> 20} MiB -- '
                         f'the loader in it must be one that inflates them (rebuilt from this tree)')
             if len(image) > len(stock):
                 image = OcDualLib.compose(pick, stock, darwin, cmdline=' '.join(pick_args), versions=(3, 4),
-                                          pack='gzip', keys=keys)
+                                          pack='gzip', keys=keys, invert_keys=invert_keys)
                 say(f'  the pair plain does not fit {len(stock) >> 20} MiB even squeezed: packed gzip, '
                     f'{len(image) >> 20} MiB -- whether ABL inflates a flashed boot kernel is for a RAM try to say')
             # (the partition's own footer, if the file is the whole partition: a bootloader wants one to start it)

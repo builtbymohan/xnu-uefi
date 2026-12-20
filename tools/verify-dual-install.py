@@ -245,8 +245,10 @@ def main() -> int:
               f'Darwin at {darwin_at:#x} ({mib(len(darwin))})')
         keys = struct.unpack_from('<6Q', whole, 0x40 + struct.calcsize('<4sIQQQ')) if version >= 2 else (0,) * 6
         if version >= 2 and all(keys[:3]) and keys[3] < 8 and keys[4] and keys[5]:
-            print('  OpenPick keys: ' + ','.join(f'{k:#x}' for k in keys) +
-                  ' (volume up held after the logo starts Darwin, anything else Android)')
+            meaning = ('no key or volume down starts Darwin menu, volume up held after the logo starts Android'
+                       if version == 3 else
+                       'volume up held after the logo starts Darwin, anything else Android')
+            print('  OpenPick keys: ' + ','.join(f'{k:#x}' for k in keys) + f' ({meaning})')
         elif a.flash:
             hard.append('no OpenPick key signal (config v2 pickerkeys): a flashed pair on a phone whose '
                         'recovery has its own partition would start one side forever -- recompose with '

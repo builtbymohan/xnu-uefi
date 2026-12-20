@@ -21,7 +21,7 @@ from . import OcBootImageLib, OcDuetLib, OcLkLib
 SOURCE = Path(__file__).resolve().parents[1] / 'Platform/OpenPick/OpenPick.S'
 MARK = b'OPCK'                      # at 0x40 of a composed kernel
 CONFIG = struct.Struct('<4sIQQQ')   # OpenPick.S, from 0x40
-KEYS = struct.Struct('<6Q')         # config version 2, after CONFIG: pickerkeys= for the volume-up signal
+KEYS = struct.Struct('<6Q')         # config version 2/3, after CONFIG: pickerkeys= for the volume-up signal
 SLOT = 2 << 20                      # the alignment an arm64 kernel is placed by
 ANYWHERE = 8                        # an arm64 header's flag: the kernel runs wherever it is put (Linux 4.6)
 
@@ -85,7 +85,7 @@ def taken_apart(kernel: bytes) -> tuple[str, bytes]:
         packing, image = OcBootImageLib.unpack_kernel(OcLkLib.mtk_unwrap(kernel))
         if composed(image):
             _, version, at, _, size = CONFIG.unpack_from(image, 0x40)
-            if version not in (1, 2) or at + size > len(image):
+            if version not in (1, 2, 3) or at + size > len(image):
                 raise DualError('the picker\'s config is not sound')
             image = OcBootImageLib.unpack_kernel(image[at:at + size])[1]
     except OcBootImageLib.ImageError as error:
@@ -94,7 +94,8 @@ def taken_apart(kernel: bytes) -> tuple[str, bytes]:
 
 
 def compose(pick: bytes, stock: bytes, darwin: bytes, cmdline: str = '', versions: tuple[int, ...] = (3,),
-            lk: bool = False, pack: str | None = None, keys: tuple[int, ...] | None = None) -> bytes:
+            lk: bool = False, pack: str | None = None, keys: tuple[int, ...] | None = None,
+            invert_keys: bool = False) -> bytes:
     """The phone's boot image STOCK with both. DARWIN is OpenDuet, configured, with the payload behind it. CMDLINE is added
     to the boot image's own. VERSIONS: the headers taken (3 alone where nobody has looked at how this phone tells the
     picker what it starts). LK: its bootloader puts the parts where the header says. KEYS: pickerkeys= (core, cnfg,
@@ -128,7 +129,8 @@ def compose(pick: bytes, stock: bytes, darwin: bytes, cmdline: str = '', version
     struct.pack_into('<QQQ', head, 8, text_offset, span, flags)
     if keys is not None and (len(keys) != 6 or not all(keys[:3]) or keys[3] >= 8 or not keys[4] or not keys[5]):
         raise DualError('pickerkeys= for OpenPick is six values: core, cnfg, observer, ee, pon, volume-up')
-    CONFIG.pack_into(head, 0x40, MARK, 2 if keys else 1, SLOT, darwin_at, len(android))
+    version = (3 if invert_keys else 2) if keys else 1
+    CONFIG.pack_into(head, 0x40, MARK, version, SLOT, darwin_at, len(android))
     if keys:
         KEYS.pack_into(head, 0x40 + CONFIG.size, *keys)
     kernel = (pad(bytes(head), SLOT) + android).ljust(darwin_at, b'\0') + darwin
