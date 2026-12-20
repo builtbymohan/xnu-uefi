@@ -19,7 +19,8 @@
 	// lights once, torch=3 is Darwin's flashlight. haptic-aw86927 listed to be tried:
 	// awinic_haptic@5A (aw8697_haptic.bin in vendor firmware), pins in haptic { }.
 	features = "touch-synaptics", "buttons-pmic", "cpufreq-epss", "ddr-rpmh", "battery-uefi", "adsp",
-	           "torch-pm8350c", "haptic-aw86927", "wifi-wcn6750", "bluetooth-wcn6750";
+	           "torch-pm8350c", "haptic-aw86927", "wifi-wcn6750", "bluetooth-wcn6750",
+	           "speaker-aw88261";
 
 	// The panel: qcom,mdss_dsi_n9_42_02_0a_p2_dsc_cmd ("xiaomi n9 42 02 0a cmd mode dsc dsi panel"),
 	// 1236 x 2750, command mode, DCS brightness (bl_ctrl_dcs). "soft" for the first run: the "dcs"
@@ -120,6 +121,18 @@
 	// The microphones' codec, for the feature "mic-wcd938x": its reset pin is from the tree.
 	mic {
 		codec-reset = <12>;
+	};
+
+	// Speaker amplifiers AW882xx (aw882xx_smartpa@34/@35 on i2c@88c000, sda44/scl45):
+	// 0x35 irq47 reset76, 0x34 irq100 reset152 spksw98. Quat TDM pins 0 sck,1 ws,2 sd0,3 sd1 func2.
+	speaker {
+		sda = <44>;
+		scl = <45>;
+		addresses = <0x35 0x34>;
+		interrupts = <47 100>;
+		sound-pins = <0 1 2 3>;
+		sound-function = <2>;
+		tdm = <3>;
 	};
 
 	// Touch: a Synaptics TCM S3905S (synaptics,tcm-spi, test limits
