@@ -58,7 +58,12 @@ migrate_move() {
 			echo "moving ~/$name -> $WS/$name"
 			mv "$HOME/$name" "$WS/$name"
 		elif [ -d "$HOME/$name" ]; then
-			echo "$WS/$name exists, refusing to merge ~/$name" >&2; exit 1
+			find "$WS/$name" -depth -type d -empty -delete 2>/dev/null || true
+			if [ ! -e "$WS/$name" ]; then
+				echo "moving ~/$name -> $WS/$name"; mv "$HOME/$name" "$WS/$name"
+			else
+				echo "$WS/$name has files, refusing to merge ~/$name" >&2; exit 1
+			fi
 		else
 			echo "no ~/$name, skipped"
 		fi
