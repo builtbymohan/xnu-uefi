@@ -15,16 +15,16 @@
   opencore settings EFI             the drivers and boot arguments (--enable, --disable, --set-boot-args, --json)
   opencore replace EFI PART FILE    your own uefi, loader, kernel or devicetree in the folder
   opencore smbios EFI               the identity Darwin is given (--set KEY=VALUE, --generate, --json)
-  opencore install EFI --target T   on the phone itself: Darwin into its recovery or boot partition, a copy made first
-  opencore once EFI                 on the phone itself: the next restart starts Darwin, the one after it Android
-  opencore dual EFI                 on the phone itself: Android and Darwin both in boot; Darwin starts where recovery
+  opencore install EFI --target T   on the phone, or over adb: Darwin into its recovery or boot partition, a copy made first
+  opencore once EFI                 on the phone, or over adb: the next restart starts Darwin, the one after it Android
+  opencore dual EFI                 on the phone, or over adb: Android and Darwin both in boot; Darwin starts where recovery
                                     would (volume up + power). --boot FILE -o OUT: only make the image, anywhere
   opencore darwin                   on the phone itself: restart into Darwin
-  opencore state                    on the phone itself: what boot holds (--json)
-  opencore backup --target T        on the phone itself: that copy alone
-  opencore parts                    on the phone itself: its partitions; behind userdata they can be shared out
-                                    (--delete NAME, --make NAME --size MIB, --restore FILE; --i-have-a-copy)
-  opencore restore                  on the phone itself: the copies back
+  opencore state                    on the phone, or over adb: what boot holds (--json)
+  opencore backup --target T        on the phone, or over adb: that copy alone
+  opencore parts                    on the phone, or over adb: its partitions; behind userdata they can be shared out
+                                    (--delete NAME, --make NAME --size MIB [--shrink-userdata], --restore FILE; --i-have-a-copy)
+  opencore restore                  on the phone, or over adb: the copies back
   opencore firmware [DUMP]          the phone's own firmware for Darwin's drivers (touch, GPU, Wi-Fi, Bluetooth, DSP),
                                     read straight from its partitions through this UEFI (no Android, no root), or from
                                     a dump; into out/NAME/firmware (fw/ for the small image, touch/ for the kernel)
@@ -331,6 +331,18 @@ COMMANDS = ('all', 'auto', 'doctor', 'devices', 'dump', 'info', 'build', 'config
             'recovery', 'uefi', 'firmware')
 # what is run on the phone itself, read and written with its own root
 ON_PHONE = ('here', 'recovery', 'space', 'install', 'backup', 'restore', 'once', 'dual', 'darwin', 'parts', 'state')
+# of those, the ones that also work from a computer over adb (root in Android there):
+# everything they ask the phone is a root-shell command, and files made here are
+# staged onto the phone first (Device.stage). Run on a computer without this they
+# would take the computer for the phone and fail on its su.
+OVER_ADB = ('install', 'backup', 'restore', 'once', 'dual', 'parts', 'state')
+
+
+def device_for(command: str, serial: str | None = None, boot=None) -> Device:
+    on_phone = Path('/dev/block/by-name').exists()
+    if command in ON_PHONE and not boot and (on_phone or command not in OVER_ADB):
+        return LocalDevice()
+    return Device(serial)
 
 
 def firmware(a, device) -> int:
@@ -517,8 +529,9 @@ def recovery(a, device) -> int:
         image = OpenCoreBoot.image_of(efi, payload, out / f'UEFI-{name}.img', base)
     else:
         step('3. Making the image (OpenDuet, the loader, the kernel)')
-        base, payload = None, OpenCoreBoot.payload_of(efi, ['dualboot=1'] if a.install else None)
-        image = OpenCoreBoot.image_of(efi, payload, out / f'Darwin-{name}.img')
+        base, loader = OpenCoreBoot.chosen_loader(efi, darwin)
+        payload = OpenCoreBoot.payload_of(efi, ['dualboot=1'] if a.install else None, loader=loader, base=base)
+        image = OpenCoreBoot.image_of(efi, payload, out / f'Darwin-{name}.img', base)
     if not p['display'].get('framebuffer'):
         say('  note: the screen\'s address is not in the phone\'s tree: the image starts with a dark screen')
     if p['maker'].lower() == 'samsung':
@@ -647,12 +660,57 @@ def pick_of(a, work: Path) -> bytes:
 
 def dual(a, device) -> int:
     efi = need(a.path, 'EFI folder')
+    # darwin.pick= is OpenPick's, not Darwin's: OpenPick scans the tree ABL hands it, which carries the boot
+    # image's own command line, so the pick goes there (compose's cmdline, the offline RAM-try image) and
+    # never into the payload behind the picker. On the phone there is no such image to carry it, so a pick
+    # given there is simply not forwarded.
+    pick_args = [arg for arg in (a.arg or []) if arg.startswith('darwin.pick=')]
+    # darwin.keys=1: OpenPick reads volume up itself (a phone whose recovery has a partition of its own,
+    # chenfeng: no force_normal_boot mark, volume up + power goes to recovery, never boot). The key addresses
+    # are the payload's pickerkeys=, from the EFI folder's boot arguments or its board file.
+    keys = None
+    if 'darwin.keys=1' in (a.arg or []):
+        words = OcEntryLib.settings(efi)['boot_args'].split() + C.picker_args(efi, C.load(efi))
+        given = next((w[11:] for w in words if w.startswith('pickerkeys=')), '')
+        try:
+            keys = tuple(int(v, 16) for v in given.split(','))
+            assert len(keys) == 6
+        except (ValueError, AssertionError):
+            raise Stop('darwin.keys=1 but no pickerkeys=CORE,CNFG,OBSERVER,EE,PON,UP in the EFI folder: '
+                       'OpenPick would have no keys to read')
+        say('  OpenPick reads the keys: volume up held after the logo starts Darwin, anything else Android')
     # (dualboot=1: the loader clears the "start recovery" note Android may have left, so the next start is Android)
-    darwin = OpenCoreBoot.darwin_of(efi, [*(a.arg or []), 'dualboot=1'])
+    darwin_args = [*[arg for arg in (a.arg or [])
+                     if not arg.startswith(('darwin.pick=', 'darwin.keys='))], 'dualboot=1']
+    darwin = OpenCoreBoot.darwin_of(efi, darwin_args, find(a.darwin))
     if a.boot:
         try:
             stock = a.boot.read_bytes()
-            image = OcDualLib.compose(pick_of(a, efi.parent), stock, darwin)
+            # Header 4 too, offline: making the image writes nothing, and a v4 phone (chenfeng, GKI: recovery
+            # ramdisk-only, started with boot's kernel) is exactly the one whose pair has to be looked at
+            # before any flash. Plain first; gzip where the pair does not fit the partition the stock file
+            # came from (chenfeng: 99 MiB plain in 96 MiB). The on-phone dual keeps its own guards (a recovery
+            # partition of its own, no force_normal_boot mark: refused), so this image is for a RAM try and
+            # tools/verify-dual-install.py, not a flash by itself.
+            pick = pick_of(a, efi.parent)
+            image = OcDualLib.compose(pick, stock, darwin, cmdline=' '.join(pick_args), versions=(3, 4), keys=keys)
+            if len(image) > len(stock):
+                # Plain squeezed before gzip: chenfeng's ABL inflates the pair from RAM (both picks proven
+                # 2026-12-20) but would not start it flashed gzip, rollback index preserved and vbmeta
+                # verification off, still fastboot -- so the boot kernel stays plain as stock's is and the
+                # room is found inside Darwin's payload (ramdisk/resident LZ4, the loader inflates them).
+                squeezed = OpenCoreBoot.darwin_of(efi, darwin_args, find(a.darwin), squeeze=True)
+                image = OcDualLib.compose(pick, stock, squeezed, cmdline=' '.join(pick_args),
+                                          versions=(3, 4), keys=keys)
+                if len(image) <= len(stock):
+                    say(f'  the pair plain does not fit {len(stock) >> 20} MiB unsqueezed: ramdisk/resident '
+                        f'LZ4-squeezed in the payload, the boot kernel plain, {len(image) >> 20} MiB -- '
+                        f'the loader in it must be one that inflates them (rebuilt from this tree)')
+            if len(image) > len(stock):
+                image = OcDualLib.compose(pick, stock, darwin, cmdline=' '.join(pick_args), versions=(3, 4),
+                                          pack='gzip', keys=keys)
+                say(f'  the pair plain does not fit {len(stock) >> 20} MiB even squeezed: packed gzip, '
+                    f'{len(image) >> 20} MiB -- whether ABL inflates a flashed boot kernel is for a RAM try to say')
             # (the partition's own footer, if the file is the whole partition: a bootloader wants one to start it)
             image = OcAvbLib.sealed(image, stock)
         except (OcDualLib.DualError, OcAvbLib.AvbError) as error:
@@ -677,7 +735,8 @@ def parts(a, device) -> int:
     elif a.delete:
         OcPartitionLib.remove(device, a.delete, work, a.i_have_a_copy, say=say)
     elif a.make:
-        OcPartitionLib.make(device, a.make, a.size, work, a.i_have_a_copy, say=say)
+        OcPartitionLib.make(device, a.make, a.size, work, a.i_have_a_copy, say=say,
+                                shrink_userdata=a.shrink_userdata)
     elif a.restore:
         OcPartitionLib.restore(device, a.restore, work, a.i_have_a_copy, say=say)
     else:
@@ -700,7 +759,9 @@ def install(a, device) -> int:
         return 0
     if a.command == 'once':
         efi = need(a.path, 'EFI folder')
-        image = OpenCoreBoot.pack(efi, efi.parent / 'install.img')
+        say('  packing the image (kernel, small image, resident, gzip)')
+        image = OpenCoreBoot.pack(efi, efi.parent / 'install.img', darwin=find(a.darwin))
+        say(f'  packed {image} ({image.stat().st_size >> 20} MiB)')
         OcInstallLib.once(device, image, product_names(efi / C.CONFIG), a.i_have_a_copy, say=say)
         if a.reboot:
             say('  restarting')
@@ -713,7 +774,42 @@ def install(a, device) -> int:
         say(f'RESULT {record["file"]}')
         return 0
     efi = need(a.path, 'EFI folder')
-    image = OpenCoreBoot.pack(efi, efi.parent / 'install.img')
+    if a.target == 'recovery':
+        # Not pack(): that is the RAM image (header as the config says, no AVB footer, no dualboot=1).
+        # Flashed into recovery_a on chenfeng (2026-12-20) ABL would not start it, misc's recovery
+        # note was never cleared, and every start dropped to fastboot with the slot marked
+        # unbootable. The recovery's place takes for_place(), as the on-phone recovery flow does:
+        # the stock recovery's own header/page/os_version/trees, kernel packed as theirs, AVB
+        # sealed for 'recovery', and dualboot=1 so the loader clears the recovery note.
+        record = OcInstallLib.backup(device, 'recovery', say=say)
+        stock_file = efi.parent / 'stock-recovery.img'
+        say('  reading the recovery that is there, to pack Darwin in its place')
+        if not device.pull(record['file'], stock_file) or not stock_file.is_file():
+            raise Stop(f'the copy of the recovery ({record["file"]}) could not be read back: nothing was written')
+        # A GKI recovery has no kernel of its own (chenfeng: ramdisk only, the kernel is boot's):
+        # for_place packs OpenDuet as boot's kernel is packed, in the recovery's own structure.
+        boot_record = OcInstallLib.backup(device, 'boot', say=say)
+        boot_file = efi.parent / 'stock-boot.img'
+        say('  reading boot too, for how its kernel is packed')
+        if not device.pull(boot_record['file'], boot_file) or not boot_file.is_file():
+            raise Stop(f'the copy of boot ({boot_record["file"]}) could not be read back: nothing was written')
+        base, loader = OpenCoreBoot.chosen_loader(efi, find(a.darwin))
+        payload = OpenCoreBoot.payload_of(efi, ['dualboot=1'], loader=loader, base=base)
+        image = efi.parent / 'install.img'
+        stock = stock_file.read_bytes()
+        packed = OpenCoreBoot.for_place(efi, 'recovery', stock, base, payload, boot_file.read_bytes())
+        # Checked against the stock recovery before the write: header unchanged, kernel decompresses to
+        # OpenDuet, AVB digest the image's. A ramdisk-only (GKI) stock recovery is named there: chenfeng's
+        # stock-format image still looped to fastboot (2026-12-20), so what ABL does with a kernel placed
+        # in recovery is not assumed -- tools/verify-recovery-install.py shows the whole diff first.
+        for line in OpenCoreBoot.check_place(packed, stock, 'recovery'):
+            say(f'  {line}')
+        image.write_bytes(packed)
+        say(f'  packed {image} ({image.stat().st_size >> 20} MiB), in the stock recovery\'s format')
+    else:
+        say('  packing the image (kernel, small image, resident, gzip)')
+        image = OpenCoreBoot.pack(efi, efi.parent / 'install.img', darwin=find(a.darwin))
+        say(f'  packed {image} ({image.stat().st_size >> 20} MiB)')
     OcInstallLib.install(device, str(image), product_names(efi / C.CONFIG), a.target, a.i_have_a_copy, say=say)
     return 0
 
@@ -753,6 +849,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument('--delete', metavar='NAME', help='parts: remove a partition behind userdata')
     ap.add_argument('--make', metavar='NAME', help='parts: a new partition behind userdata')
     ap.add_argument('--size', type=int, default=0, help='parts --make: MiB (0: all the free room)')
+    ap.add_argument('--shrink-userdata', action='store_true',
+                    help='parts --make: take the room from userdata\'s tail (erases Android\'s data: format in recovery after)')
     ap.add_argument('--restore', metavar='FILE', help='parts: the table from a copy')
     ap.add_argument('--boot', type=Path, help='dual: the phone\'s boot image, to make the image without writing it')
     ap.add_argument('--i-have-a-copy', action='store_true',
@@ -820,7 +918,7 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
         a.path = a.path.parents[1]                  # (EFI/OC/config.plist given: its EFI folder)
     if a.command == 'recovery' and device is None:
         device = OcRecoveryLib.RecoveryDevice()
-    device = device or (LocalDevice() if a.command in ON_PHONE and not a.boot else Device(a.serial))
+    device = device or device_for(a.command, a.serial, a.boot)
     try:
         if a.command == 'here':
             return here(a, device)
@@ -951,7 +1049,7 @@ def main(argv=None, device: Device | None = None, ask=input) -> int:
             return 0 if show_validation(need(a.path, 'EFI folder')) else 1
         if a.command == 'pack':
             efi = need(a.path, 'EFI folder')
-            image = OpenCoreBoot.pack(efi, a.out or efi.parent / 'boot.img', a.arg)
+            image = OpenCoreBoot.pack(efi, a.out or efi.parent / 'boot.img', a.arg, find(a.darwin))
             say(f'{image}: {OpenCoreBoot.size_text(image.stat().st_size)}')
             for line in OpenCoreBoot.describe(image.read_bytes())[:2]:
                 say(f'  {line}')

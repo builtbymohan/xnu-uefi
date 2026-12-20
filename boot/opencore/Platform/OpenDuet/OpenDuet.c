@@ -1365,8 +1365,11 @@ static efi_status bs_exit_boot_services(efi_handle image, uint64_t key)
 /* --- the storage: the UFS controller ABL leaves running, its logical units as Block I/O --------------------------- */
 /*
  * ABL leaves the UFS host controller on, its link up and its transfer request list running and idle (on redwood: HCE
- * 1, HCS 0x10f, UTRLRSR 1, the doorbell 0, interrupts off): it has just read the boot partition through it. OpenDuet
- * puts a list of its own in (one slot, command by command, polled), asks each logical unit 0-7 its size, and gives
+ * 1, HCS 0x10f, UTRLRSR 1, the doorbell 0, interrupts off): it has just read the boot partition through it. The
+ * device itself may be asleep or powered down all the same (chenfeng: READ CAPACITY answered CHECK CONDITION,
+ * NOT READY, through a list DMA reached fine), so it is woken before the units are asked: START STOP UNIT, POWER
+ * CONDITION Active, to the device well-known unit, as Linux's resume does; a device already active answers GOOD.
+ * OpenDuet puts a list of its own in (one slot, command by command, polled), asks each logical unit 0-7 its size, and gives
  * those that answer as Block I/O, a whole unit each, with a device path that says its LUN; the loader reads their GPTs
  * itself. Reads are READ(10), writes WRITE(10), a flush SYNCHRONIZE CACHE(10). The controller is not coherent with
  * the caches (no dma-coherent in the tree): what it reads is cleaned to memory, what it wrote invalidated. Its DMA
@@ -1738,6 +1741,9 @@ static void ufs_start(void)
 	}
 	uint32_t hce = ufs_rd(UFS_HCE), hcs = ufs_rd(UFS_HCS), rsr = ufs_rd(UFS_UTRLRSR), db = ufs_rd(UFS_UTRLDBR);
 	say("UFS controller", ufs_hc);
+	/* ABL's own list and the controller's state as it left them (chenfeng: no unit answered, and why was not said) */
+	say("  ABL's list at", (uint64_t)ufs_rd(UFS_UTRLBAU) << 32 | ufs_rd(UFS_UTRLBA));
+	say("  HCS, IS, list running", (uint64_t)hcs << 32 | (uint64_t)ufs_rd(UFS_IS) << 8 | (rsr & 1));
 	if (hce != 1 || (hcs & 0xb) != 0xb || db != 0) {
 		say("  not left ready by ABL (HCE, HCS, doorbell): no storage", (uint64_t)hce << 40 | (uint64_t)hcs << 8 | db);
 		return;
@@ -1776,14 +1782,42 @@ static void ufs_start(void)
 	}
 	ufs_list = (volatile uint32_t *)(uintptr_t)list;
 	say("  OpenDuet's list at", list);
+	say("  its descriptor at", (uint64_t)(uintptr_t)ufs_ucd);
+	say("  its bounce buffer at", (uint64_t)(uintptr_t)ufs_bounce);
+	/* ABL may leave the device itself asleep or powered down, its link and this list still running (chenfeng: every
+	 * READ CAPACITY came back CHECK CONDITION, sense NOT READY 00/00, OCS 0 -- the command and its answer crossed
+	 * DMA fine, the units were simply not ready; redwood's ABL leaves it active). Wake it as Linux's resume does
+	 * (ufshcd_set_dev_pwr_mode): TEST UNIT READY to the device well-known unit first, to clear a unit attention
+	 * that would fail the next command, then START STOP UNIT with POWER CONDITION Active (1 << 4). On a device
+	 * already active that is GOOD and changes nothing. IMMED is 0, so it answers when it is active. */
+	uint8_t tur[6] = { 0x00 };                                      /* TEST UNIT READY */
 	ufs_quiet = 1;
+	ufs_command(0xd0, tur, sizeof(tur), UFS_NONE, NULL, 0);         /* 0xd0: the device well-known logical unit */
+	uint8_t ssu[6] = { 0x1b, 0, 0, 0, 0x10, 0 };                    /* START STOP UNIT, POWER CONDITION Active */
+	ufs_quiet = 0;
+	if (ufs_command(0xd0, ssu, sizeof(ssu), UFS_NONE, NULL, 0) == EFI_SUCCESS) {
+		say("  the device is active: START STOP UNIT answered, well-known unit", 0xd0);
+	} else {
+		say("  START STOP UNIT (Active) not answered: the units are asked anyway", 0xd0);
+	}
+	uint64_t scan_from = READ_SYSREG(CNTVCT_EL0);
 	for (uint8_t lun = 0; lun < UFS_UNITS; lun++) {
+		/* the loader (and its adb) waits behind this scan: a controller that
+		 * answers nothing must not hold it up (chenfeng: rebuilt UEFI sat on
+		 * the logo with no USB). One timeout, or 15 s of scan, is enough. */
+		if (ufs_dead || READ_SYSREG(CNTVCT_EL0) - scan_from > ufs_seconds_ticks(15)) {
+			say("  scan stopped, LUN", lun);
+			break;
+		}
 		uint8_t cdb[10] = { 0x25 }, *cap = ufs_bounce;          /* READ CAPACITY(10) */
 		efi_status st = EFI_DEVICE_ERROR;
 		for (int tries = 0; tries < 3 && st != EFI_SUCCESS; tries++) {  /* (a unit attention first, once) */
+			/* the first unit's last try is said out loud: a phone where none answer (chenfeng) says why */
+			ufs_quiet = !(lun == 0 && tries == 2);
 			memset(cap, 0, 8);
 			st = ufs_command(lun, cdb, 10, UFS_IN, cap, 8);
 		}
+		ufs_quiet = 1;
 		if (st != EFI_SUCCESS) {
 			continue;
 		}
@@ -1814,6 +1848,9 @@ static void ufs_start(void)
 		ufs_partitions(&ufs_units[i]);
 	}
 	say("  partitions", ufs_part_count);
+	if (ufs_unit_count == 0) {
+		say("  no unit answered: HCS, IS", (uint64_t)ufs_rd(UFS_HCS) << 32 | ufs_rd(UFS_IS));
+	}
 }
 
 static const efi_guid block_io_guid = EFI_BLOCK_IO_GUID, device_path_guid = EFI_DEVICE_PATH_GUID;

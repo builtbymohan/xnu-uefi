@@ -6,3 +6,4 @@
 /boot/opencore/out/
 __pycache__/
 .DS_Store
+/tmp/

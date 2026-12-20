@@ -418,7 +418,10 @@ adb_message_of(int64_t n)
 	}
 	host_last_cmd = READ_SYSREG(CNTVCT_EL0);        /* (a computer sending is one there: the watchdog is petted) */
 	while (got < h.length) {
-		n = usb_rx(usb_rx_buf + got, h.length - got);
+		/* bounded: this is called from the picker's poll, and a host that stops mid-message
+		 * must not hold the menu past its countdown (chenfeng dual 2026-12-20) */
+		n = usb_rx_until(usb_rx_buf + got, h.length - got,
+		    READ_SYSREG(CNTVCT_EL0) + 2 * READ_SYSREG(CNTFRQ_EL0));
 		if (n < 0) {
 			return 0;
 		}
@@ -474,7 +477,9 @@ adb_message_of(int64_t n)
 static int
 adb_message(void)
 {
-	return adb_message_of(usb_rx(usb_rx_buf, 512));
+	/* bounded, as above: no message in two seconds is "none", not a wait without end */
+	return adb_message_of(usb_rx_until(usb_rx_buf, 512,
+	    READ_SYSREG(CNTVCT_EL0) + 2 * READ_SYSREG(CNTFRQ_EL0)));
 }
 
 /* While a system runs its core must be watched: a computer that does not answer is not waited for again. */
@@ -501,6 +506,7 @@ adb_write(const void *data, uint64_t length)
 
 	while (length != 0 && adb_to->theirs != 0) {
 		uint32_t n = length < adb_room ? (uint32_t)length : adb_room;
+		uint64_t until = READ_SYSREG(CNTVCT_EL0) + 3 * READ_SYSREG(CNTFRQ_EL0);
 
 		while (adb_to->waiting) {
 			if (!adb_message() && adb_gave_up()) {
@@ -508,6 +514,14 @@ adb_write(const void *data, uint64_t length)
 			}
 			if (adb_to->theirs == 0) {
 				return;                 /* (it was closed: ^C on a long answer) */
+			}
+			if (READ_SYSREG(CNTVCT_EL0) >= until) {
+				/* No OKAY in three seconds: the snapshot is had, the stream is let go.
+				 * Waiting without end here froze the picker past its countdown, so
+				 * Darwin never started (chenfeng dual 2026-12-20). */
+				adb_to->waiting = 0;
+				adb_to->theirs = 0;
+				return;
 			}
 		}
 		adb_to->waiting = 1;
@@ -986,7 +1000,12 @@ adb_begin(struct adb_stream *s)
 		return;
 	}
 	adb_run(s, s->line);
-	while (s->theirs != 0 && s->waiting && (adb_message() || !adb_gave_up())) {
+	/* the last chunk's OKAY, waited for three seconds at most: then the snapshot stands and
+	 * the stream is closed anyway, so a command at the picker returns and the countdown ends */
+	uint64_t until = READ_SYSREG(CNTVCT_EL0) + 3 * READ_SYSREG(CNTFRQ_EL0);
+
+	while (s->theirs != 0 && s->waiting && READ_SYSREG(CNTVCT_EL0) < until &&
+	    (adb_message() || !adb_gave_up())) {
 	}
 	adb_close(s);
 }

@@ -1,0 +1,254 @@
+/dts-v1/;
+
+// Xiaomi 14 Civi (chenfeng), SM8635 (cliffs). Started by tools/boards.py new from the phone's own
+// Android device tree (chenfeng-live.dtb); values below are from that tree unless a comment says
+// otherwise. No feature is listed yet: nothing here has been seen working under Darwin on this
+// phone. The UEFI itself (OpenDuet + loader, adb over the DWC3 at 0xa600000) was seen working on
+// 2026-12-20, which is how the framebuffer address below is known.
+/ {
+	name = "chenfeng";                      // what the loader puts in /chosen/darwin-board
+	description = "Xiaomi 14 Civi";
+	soc = "sm8635";
+
+	// Seen working 2026-12-20: touch-synaptics (lock-screen swipe, touchscreen=1),
+	// buttons-pmic (power lock/wake, volume; buttons=1, after the SPMI v7 channel-cap
+	// fix), cpufreq-epss (EPSS rows read, groups at 2016/2803/3014 MHz; cpufreq=1).
+	// ddr-rpmh listed to be tried (rpmh { } in soc.dtsi; ddr=1 looks, ddr=2 votes).
+	// torch-pm8350c listed to be tried 2026-12-20: flash_led@ee00 + temp-alarm@a00
+	// under pmxr2230@1 in the phone's tree (torch { } below); torch=1 looks, torch=2
+	// lights once, torch=3 is Darwin's flashlight. haptic-aw86927 listed to be tried:
+	// awinic_haptic@5A (aw8697_haptic.bin in vendor firmware), pins in haptic { }.
+	features = "touch-synaptics", "buttons-pmic", "cpufreq-epss", "ddr-rpmh", "battery-uefi", "adsp",
+	           "torch-pm8350c", "haptic-aw86927", "wifi-wcn6750", "bluetooth-wcn6750";
+
+	// The panel: qcom,mdss_dsi_n9_42_02_0a_p2_dsc_cmd ("xiaomi n9 42 02 0a cmd mode dsc dsi panel"),
+	// 1236 x 2750, command mode, DCS brightness (bl_ctrl_dcs). "soft" for the first run: the "dcs"
+	// path needs the display clock offsets in soc.dtsi clocks { }, which are not yet verified for
+	// cliffs (see there). The panel's own numbers, from its node, for when they are:
+	// panel-mode = "command" (dsi_cmd_mode), min = <15> (bl-min-level), max = <0x3fff>
+	// (bl-max-level; fac-bl-max-level is 0x2ccb), restore = <307> (brightness-init-level 0x133),
+	// bytes = <2>, byte-order = "msb-first" (bl-inverted-dbv present).
+	backlight {
+		type = "soft";
+	};
+
+	// Holding the processors back when hot (thermal=1 looks, thermal=2 limits; with
+	// cpufreq=1). TSENS controllers are in soc.dtsi thermal { } (0xc228000/9000/a000,
+	// from the phone's tree). Floors: one per cpufreq group (domain-cores 3 4 1),
+	// redwood's values; the limiter only caps rows, never raises above the found row.
+	thermal {
+		floor-mhz = <1000 1100 1100>;
+	};
+
+	// The loader under this phone's UEFI tells boards apart by the framebuffer the firmware
+	// reports. Seen on the phone 2026-12-20: "screen 1236 x 2750 at e3940000" (adb shell info).
+	loader {
+		fb-base = <0xE3940000>;
+		// battery-uefi listed to be tried: loader polls Qualcomm ChargerEx/QcomCharger
+		// UEFI protocols read-only if this UEFI exposes them (battery=1); fail-safe if not.
+		uefi-charger;
+	};
+
+	// The keys on the PMICs, for the feature "buttons-pmic": SPMI slave << 8 | the high byte of the
+	// peripheral's registers. From the phone's tree: pon_hlos@1300 of the PMK8550 (slave 0;
+	// pwrkey = power, resin = volume down, both in this block), and volume up on GPIO6 of the
+	// PMXR2230 (slave 1, pinctrl@8800; GPIO6's peripheral is 0x8d00), input-enable, bias-pull-up.
+	buttons {
+		pon = <0x013>;
+		pon-name = "the PMK8550's power-on block";
+		volume-up = <0x18d>;
+		volume-up-name = "GPIO6 of the PMXR2230";
+	};
+
+	// The PMIC's real-time clock, read once at boot (rtc=0 leaves it alone): SPMI slave << 8 | the high byte
+	// of its RTC_RW block's registers.
+	rtc {
+		peripheral = <0x061>;
+		name = "the PMK8550's RTC";
+	};
+
+	// The flashlight's part on the PMIC, for the feature "torch-pm8350c": the flash LED module and that
+	// PMIC's temperature alarm, each as SPMI slave << 8 | the high byte of its registers. From the
+	// phone's tree: qcom,flash_led@ee00 (qcom,pm8350c-flash-led, torch currents to 500 mA) and
+	// pmxr2230-temp-alarm@a00, both under qcom,pmxr2230@1.
+	torch {
+		flash = <0x1ee>;
+		alarm = <0x10a>;
+	};
+
+	// The vibration motor's chip, for the feature "haptic-aw86927": awinic_haptic@5A on
+	// i2c@a80000 (qupv3_se0, sda gpio52 / scl gpio53 from its pinctrl), reset-gpio 30,
+	// irq-gpio 54, all from the phone's tree; aw8697_haptic.bin in vendor firmware.
+	// f0-calibration is per-motor (Android log "f0_cali_data") and NOT yet read on this
+	// phone: 0 is a placeholder, only written at haptic>=3 -- test haptic=1/2 (look,
+	// reset release, no writes) and read the real value from Android before haptic=3+.
+	haptic {
+		sda = <52>;
+		scl = <53>;
+		reset = <30>;
+		interrupt = <54>;
+		f0-calibration = <0x00>;
+	};
+
+	// The WCN6750's Bluetooth, feature "bluetooth-wcn6750" (drivers/board/bt_wcn6750.c): qupv3_se10_4uart
+	// (wrap1 SE2) at 0x888000, pins 40 CTS, 41 RTS, 42 TX, 43 RX, BT_EN 156, SW_CTRL 80, SPI 584, all from
+	// the phone's bt_wcn6750 node (qcom,wcn6750-bt; no vdd-asd, no RF clock there). Clocks/votes from
+	// gcc-cliffs.c (wrap1 m/s-ahb and SE2 branches, votes in 0x52010), supplies from that node at its
+	// qcom,bt-vdd-*-config's lowest: vdd-io ldob7 (PMXR2230 L7), vdd-aon/-dig/-rfacmn/-rfa-0p8 smpb3 (S3,
+	// config 968-1040), vdd-rfa1 smpb1 (S1, 1856-2040), vdd-rfa2 smpb2 (S2, 1256-1408), vdd-ipa-2p2 smpe3
+	// (PMR735A S3, 1600-2400); smpb1/2/3 are the Wi-Fi radio's too. NOT YET SEEN WORKING: the pins' TLMM
+	// function (qup1_se2_l0..l3 in the tree, 1 by pattern, unverified), the GCC offsets and the voted
+	// voltages are unexercised on this phone -- bt=-1 looks first (pin configurations as firmware left
+	// them, CBCR/RCG, supplies in the command database), then bt=1 identifies (the ROM digits name the
+	// msbtfwNN/msnvNN firmware, from the loader pack), bt=2 hands it to Darwin. No bt= in boot { } yet.
+	bt-wcn6750 {
+		serial-engine = <0x00888000>;   // qupv3_se10_4uart, qcom,qup_uart@888000
+		wrapper = <0x008c0000>;         // qupv3_1 wrapper, qcom,qupv3_1_geni_se@8c0000
+		clocks = <0x23150 0x23154 0x1e274>; // GCC halt offsets: wrap1 m_ahb, s_ahb, SE2
+		clock-source = <0x1e280>;       // SE2's RCG command register
+		vote-register = <0x52010>;      // GCC application processor votes
+		votes = <3 0 2 1 6>;            // core_2x, core, m_ahb, s_ahb, SE2
+		uart-pins = <40 41 42 43>;      // CTS, RTS, TX, RX
+		uart-function = <1>;            // qup1_se2_l0..l3; UNVERIFIED number, check at bt=-1
+		enable = <156>;                 // BT_EN (qcom,bt-reset-gpio)
+		sw-ctrl = <80>;
+		interrupt = <584>;              // GIC SPI, level high
+		supplies = "ldob7", "smpb3", "smpb1", "smpb2", "smpe3";
+		supply-mv = <1800 968 1856 1256 1600>;
+	};
+
+	// The microphones' codec, for the feature "mic-wcd938x": its reset pin is from the tree.
+	mic {
+		codec-reset = <12>;
+	};
+
+	// Touch: a Synaptics TCM S3905S (synaptics,tcm-spi, test limits
+	// "chenfeng_limit_S3905S.csv") on the SPI serial engine at 0xa90000 (qup0_se4, pins
+	// 16-19), 10 MHz, mode 0; interrupt GPIO 129, reset GPIO 128 (10 ms active, 200 ms
+	// after, 50 ms power delay); avdd is the PMXR2230's L14 (ldob14, 3.3 V), iovdd a
+	// fixed regulator enabled by GPIO 46. Android runs it from its own flash (the
+	// reflash image synaptics_spi_chenfeng.img is absent there and touch still works),
+	// so the driver uploads no firmware. Values from the phone's Android tree and
+	// dmesg, 2026-12-20.
+	touch {
+		serial-engine = <0x000a90000>;
+		// UNVERIFIED PLACEHOLDERS: cliffs' GCC offsets/votes for qup0_se4 are not
+		// published (no gcc-cliffs.c upstream) and these are not copied from another
+		// SoC. The driver bitbangs SPI on the pins by default and touches these
+		// registers only with synaptics_geni=1; replace with verified numbers
+		// before trusting that path.
+		clocks = <0x4 0x8 0xc>;
+		vote-register = <0x10>;
+		votes = <0 1 2 3 4>;
+		bus-pins = <16 17 18 19>;       // MISO, MOSI, clock, chip select
+		interrupt = <129>;
+		reset = <128>;
+		analog-supply = "ldob14";       // avdd, PMXR2230 L14 at 3.3 V (RPMh name)
+		analog-enable = <46>;           // switches iovdd (fixed touch_avdd_vreg, enable GPIO 46)
+		coordinates = <1236 2750>;      // the panel; app info may replace these
+	};
+
+	// The audio DSP, for the feature "adsp" (adsp=1): sound later, the battery manager
+	// (PMIC_RTR_ADSP_APPS) now -- battery-uefi found no charger protocols in this UEFI
+	// (SOC=-1, 2026-12-20), so battmgr behind the DSP is the battery path. Firmware:
+	// adsp.mdt + adsp.b* + battmgr.jsn from the phone's modem partition image/
+	// (extracted 2026-12-20), copied to firmware/chenfeng/fw/ in the kernel tree and
+	// baked into the small image (tools/ios/build.sh small chenfeng). NOT YET SEEN
+	// WORKING: adsp.c's DSP numbers are the 7-series' (Documentation/drivers.md) --
+	// processor 2, SMP2P items 443/429, IPCC client 3 and lcx/lmx rails all match this
+	// phone's tree, but PAS image 1, GLINK items 478-480, crash item 423 and the
+	// battmgr property numbers are unverified on cliffs. Try adsp_step=N first.
+	adsp {
+		firmware = "fw";
+		memory = <0x9d400000>;          // adspslpi_region@9d400000, the memory-region of remoteproc-adsp@03000000
+		memory-size = <0x04500000>;     // 69 MiB, the whole region
+	};
+
+	// How the phone is started from RAM (tools/ios/run.sh). launchd_unsecure_cache=1 is not
+	// optional: without it launchd_cache_loader wants launchd.plist.sig verified by AMFI's IOKit
+	// service, which this kernel has not got, and aborts "Unable to find AMFI" (seen 2026-12-20,
+	// run 3, after FIPS passed). The phone_first profile does not carry it; redwood's boot { }
+	// does. The rest is the sm8635 bring-up profile (device/qcom/sm8635.json).
+	// Board args alone (2026-12-20): everything seen working is baked in, so a plain
+	// run.sh run (PROFILE= for board alone; phone_first profile would override cpus
+	// back to 1) needs no PROFILE/ARGS. Touch, buttons, cpufreq + thermal limiting
+	// verified on hardware; backlight=1 is the DSI read-only look with soft type;
+	// ddr=1 looks only (ddr=2 votes untested -- ARGS="ddr=2" to try). Battery/adsp
+	// parked by the user 2026-12-20, deliberately not baked. torch=3 is Darwin's
+	// flashlight (Control Center / lock screen via /dev/darwin-torch; torch=2 was
+	// light-once only and the toggle did nothing), torch_mask=9 the dual LED
+	// channels 0+3 (led_switch_0 mask 0x09), seen lit 10 s on hardware 2026-12-20.
+	// The Wi-Fi radio, for the feature "wifi-wcn6750" (wifi_step=N survey first, wifi=1
+	// for real): WCN6750 on the WPSS DSP (remoteproc-wpss@9bb00000,
+	// qcom,cliffs-wpss-pas, firmware-name "qca6750/wpss.mdt", remote-pid 13 -- all
+	// from the phone's tree; ipc { } and smmu wifi-stream <0x1400 0x1> are in
+	// soc.dtsi, the iommus of qcom,wcn6750). dsp-memory is wpss_region@9bb00000.
+	// pins: wl-reset-gpio 35 (0x23), bt-reset-gpio 156 (0x9c), bt-sw-ctrl-gpio 80
+	// (0x50) of bt_wcn6750 -- the order wifi { } wants: radio enable, Bluetooth
+	// reset, Bluetooth sw-ctrl. supplies, in wifi { } order vdd-cx-mx / vdd-1.8-xo /
+	// vdd-1.3-rfa of qcom,wcn6750: PMXR2230 S3/S1/S2 = RPMh smpb3/smpb1/smpb2.
+	// board-data/regdb names NOT yet read on this phone (bd_*.elf / regdb_*.bin in
+	// vendor/odm/modem firmware): left to the defaults until the extracted firmware
+	// dirs on the Mac are listed -- the loader pack already collects bdwlan*/bd_*.elf/
+	// regdb*.bin/wpss.*/wlanmdsp.mbn from the partitions (fwread.c).
+	// Survey steps 1-6 passed 2026-12-20: SMEM partition (0,13) items 478/479,
+	// SMP2P 616/617 absent (tree qcom,smp2p-wpss qcom,smem <0x269 0x268> =
+	// 617/616, verified), mailbox ok, supplies off, pins input low, wpss image
+	// whole (11 segments, fits 25 MiB). radio-addresses/msi-register from tree
+	// qcom,wcn6750 (iommu pool 0xb0000000, msi_addr reg 0x17110040; interrupts
+	// SPI 768.., as driver expects). Steps 7-11 passed 2026-12-20: PAS image 6
+	// authenticated by TZ, DSP up in 32.7 ms (slave-kernel 0x6), clean stop/shutdown.
+	// Steps 12-16 passed 2026-12-20: GLINK IPCRTR open, QRTR node 13, WLFW caps
+	// (chip family 0xb, board id 0xff fallback, soc 0x40140120), regdb + bdwlan.elf
+	// accepted, cold-boot calibration + firmware ready, mission mode, radio
+	// registers answer (hw version 0x40140120 at 0x61e00000). Next: ath11k scan
+	// (build.sh wifi, then wifi_step=15 wifi_lx=2 wifi_smmu=2 wifi_scan=1), then
+	// wifi=1 station for Settings.
+	wifi {
+		radio-model = <0>;
+		dsp-memory = <0x9bb00000>;
+		dsp-memory-size = <0x01900000>;
+		pins = <35 156 80>;
+		supplies = "smpb3", "smpb1", "smpb2";
+		radio-addresses = <0xb0000000>;
+		msi-register = <0x17110040>;
+		// alt_sleep_clk: PMK8550 (slave 0) gpio3, pinctrl@b800 + 2 = peripheral
+		// 0xba, func1 output -- the WCN6750 PMU's LF sleep clock. Without it the
+		// firmware asserts in whal_wmac_transition_to_fw_control at the first
+		// (11d) scan (seen 2026-12-20; same assert/fix on Milos WCN6755 upstream).
+		sleep-clock = <0x00ba>;
+	};
+
+	// The port's own partition, made 2026-12-20: darwin #32 on sda (sector 4096),
+	// 204800 MiB, userdata shrunk to 288135 MiB. Type GUID is parts' LINUX_DATA;
+	// unique GUID is random per creation -- read it from the GPT (stage 3 in
+	// README.md) and uncomment only with the real value: a wrong GUID means
+	// no writes, by design. Uncomment by replacing this whole block as one
+	// anchored string, never line-by-line: replacing the first commented
+	// close in the file closes the root node early (bit 2026-12-20, the
+	// bluetooth block above, error at mic).
+	storage {
+		type-guid = "0fc63daf-8483-4772-8e79-3d69d8477de4";
+		unique-guid = "295eaee0-eba8-4d62-97a8-71a48389891d";
+		first-lba = <76199680>;
+		last-lba = <128628479>;
+		write-first = <2042368>;
+	};
+
+	boot {
+		fastboot-product = "chenfeng";
+		cpus = <8>;
+		bootargs = "console_screen=1", "console_scale=2", "launchd_unsecure_cache=1",
+		           "touchscreen=1", "buttons=1", "cpufreq=1", "thermal=2",
+		           "backlight=1", "ddr=1", "torch=3", "torch_mask=9",
+		           // wifi=1: station behind en0 for Settings (scan heard 4 networks
+		           // 2026-12-20 after sleep-clock fix; needs build.sh wifi for
+		           // ath11k.o, weak stub otherwise). Override with ARGS wifi=0.
+		           "wifi=1",
+		           // adsp=0: battery parked 2026-12-20, the loader would
+		           // auto-add adsp=1 (battery pmic-glink + adsp.mdt packed)
+		           // and the DSP attempt fails at step 7 every boot, in
+		           // SCM contention with Wi-Fi. Speaker work re-enables.
+		           "adsp=0";
+	};
+};

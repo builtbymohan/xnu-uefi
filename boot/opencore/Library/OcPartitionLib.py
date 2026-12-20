@@ -5,7 +5,11 @@ A wrong partition table stops a phone from starting, so the rules are narrow:
 
   - only partitions that begin after userdata ends can be removed or made: room someone took from userdata on purpose
     (a "darwin" partition, say). Everything of Android's and of the maker's comes before it and is never touched;
-  - userdata is not grown or shrunk (that erases it): room given back by removing a partition stays free for another;
+  - userdata is not grown or shrunk (that erases it): room given back by removing a partition stays free for another.
+    The one exception is asked for by name (--shrink-userdata with --make): userdata, where it is the last
+    partition on its disk, gives up its tail to the new partition in the same table write. That erases Android's
+    data (its filesystem and FBE metadata no longer match): the phone must be restarted into recovery and data
+    formatted before Android is used again. Nothing before userdata is touched either way;
   - both copies of the table are checked before, written backup first, and read back; the table as it was is kept in
     Download (the form "fastboot flash partition:N FILE" takes);
   - a removed partition's bytes are not erased: the table put back brings it back.
@@ -136,8 +140,9 @@ def listing(device: Device) -> dict:
 
     def mib(first, last):
         return (last - first + 1) * table.sector >> 20
-    return {'disk': table.disk,
+    return {'disk': table.disk, 'sector': table.sector,
             'partitions': [{'number': p['number'], 'name': p['name'], 'mib': mib(p['first'], p['last']),
+                            'first': p['first'], 'last': p['last'],
                             'yours': p['first'] > userdata['last']} for p in table.partitions()],
             'free_mib': [mib(*gap) for gap in free_behind(table, userdata)]}
 
@@ -147,7 +152,7 @@ def keep_copy(device: Device, table: Table, work: Path, folder: str, say) -> str
     file = f'{folder}/gpt-{Path(table.disk).name}-{zlib.crc32(data):08x}.bin'
     local = work / 'gpt-copy.bin'
     local.write_bytes(data)
-    done(device, f'mkdir -p {quoted(folder)} && cp {quoted(local)} {quoted(file)} && sync')
+    done(device, f'mkdir -p {quoted(folder)} && cp {quoted(device.stage(local))} {quoted(file)} && sync')
     if device.su_bytes(f'cat {quoted(file)}') != data:
         raise DeviceError('the copy of the partition table could not be kept: nothing is changed')
     local.unlink()
@@ -164,7 +169,7 @@ def write_table(device: Device, table: Table, work: Path, say):
     for at, data in parts:
         local = work / 'gpt-part.bin'
         local.write_bytes(data)
-        done(device, f'dd if={quoted(local)} of={quoted(table.disk)} bs={table.sector} seek={at} conv=notrunc && sync')
+        done(device, f'dd if={quoted(device.stage(local))} of={quoted(table.disk)} bs={table.sector} seek={at} conv=notrunc && sync')
         if read(device, table.disk, table.sector, at, len(data) // table.sector) != data:
             raise DeviceError(f'{table.disk} did not take the table. DO NOT RESTART THE PHONE: put the copy back '
                               '(opencore parts --restore FILE) or write it from a computer')
@@ -198,15 +203,60 @@ def remove(device: Device, name: str, work: Path, copied: bool = False, folder: 
     return copy
 
 
+def plan_shrink(table: Table, userdata: dict, mib: int) -> tuple[int, int, int]:
+    """(new partition first, its last, userdata's new last) for MIB MiB taken from userdata's tail.
+
+    Pure, so it can be tested without a phone. Refuses unless userdata is the last partition on
+    its disk (nothing after it but free room to the last usable block), the new partition is
+    1 MiB aligned and ends where userdata ended, and userdata keeps at least 16 GiB.
+    """
+    if mib <= 0:
+        raise DeviceError('--shrink-userdata needs --size MIB: how much userdata gives up')
+    after = [p for p in table.partitions() if p['first'] > userdata['last']]
+    if after:
+        raise DeviceError(f'userdata is not the last partition on {table.disk} '
+                          f'({", ".join(p["name"] for p in after)} behind it): not shrunk')
+    step = ALIGN // table.sector
+    blocks = (mib << 20) // table.sector
+    # aligned down: the new partition is exactly MIB, ending at or just before userdata's old end
+    first = (userdata['last'] + 1 - blocks) // step * step
+    last = first + blocks - 1
+    if last > table.last_usable or first <= userdata['first']:
+        raise DeviceError(f'{mib} MiB does not fit in userdata\'s tail')
+    kept = (first - userdata['first']) * table.sector
+    if kept < 16 << 30:
+        raise DeviceError(f'userdata would keep {kept >> 20} MiB: under 16 GiB is not done here')
+    return first, last, first - 1
+
+
 def make(device: Device, name: str, mib: int, work: Path, copied: bool = False, folder: str = BACKUPS,
-         say=print) -> str:
-    """A partition NAME of MIB MiB (0: all of the largest stretch) in the free room behind userdata."""
+         say=print, shrink_userdata: bool = False) -> str:
+    """A partition NAME of MIB MiB (0: all of the largest stretch) in the free room behind userdata.
+
+    With SHRINK_USERDATA the room is taken from userdata's tail instead (plan_shrink), in the
+    same table write: Android's data is erased by it and must be formatted in recovery after.
+    """
     change_ready(device, copied)
     if not NAME.fullmatch(name):
         raise DeviceError('a name: small Latin letters, digits and _, beginning with a letter, up to 31')
     table, userdata = table_of(device)
     if any(p['name'].lower() == name for p in table.partitions()):
         raise DeviceError(f'there is a "{name}" already')
+    number = next((n for n in range(table.count) if table.entries[n * 128:n * 128 + 16] == bytes(16)), None)
+    if number is None:
+        raise DeviceError('the table has no free entry')
+    if shrink_userdata:
+        first, last, userdata_last = plan_shrink(table, userdata, mib)
+        copy = keep_copy(device, table, work, folder, say)
+        at = (userdata['number'] - 1) * 128
+        kind, unique, was_first, _, attributes, raw = ENTRY.unpack_from(table.entries, at)
+        ENTRY.pack_into(table.entries, at, kind, unique, was_first, userdata_last, attributes, raw)
+        ENTRY.pack_into(table.entries, number * 128, LINUX_DATA.bytes_le, uuid.uuid4().bytes_le, first,
+                        last, 0, name.encode('utf-16-le'))
+        write_table(device, table, work, say)
+        say(f'  userdata shrunk, "{name}" is {mib} MiB at blocks {first}..{last} of {table.disk}. '
+            f'Android\'s data is gone: restart into recovery and format data before using Android')
+        return copy
     gaps = sorted(free_behind(table, userdata), key=lambda g: g[1] - g[0], reverse=True)
     if not gaps:
         raise DeviceError('no free room behind userdata: remove a partition of yours first')
@@ -214,9 +264,6 @@ def make(device: Device, name: str, mib: int, work: Path, copied: bool = False, 
     mib = mib or room
     if not 0 < mib <= room:
         raise DeviceError(f'{mib} MiB asked, {room} MiB is the largest stretch of free room')
-    number = next((n for n in range(table.count) if table.entries[n * 128:n * 128 + 16] == bytes(16)), None)
-    if number is None:
-        raise DeviceError('the table has no free entry')
     copy = keep_copy(device, table, work, folder, say)
     first = gaps[0][0]
     ENTRY.pack_into(table.entries, number * 128, LINUX_DATA.bytes_le, uuid.uuid4().bytes_le, first,
@@ -230,6 +277,8 @@ def restore(device: Device, file: str, work: Path, copied: bool = False, say=pri
     """The table from a copy keep_copy() made, over the one there now: only one that differs behind userdata."""
     change_ready(device, copied)
     table, userdata = table_of(device)
+    if Path(file).is_file():
+        file = device.stage(Path(file))   # a copy taken off the phone, given back from here
     data = device.su_bytes(f'cat {shlex.quote(file)}')
     s, n = table.sector, len(table.entries)
     if len(data) != 3 * s + 2 * n:

@@ -83,18 +83,21 @@ def plain_name(file):
 # ---- the payload ----------------------------------------------------------------------------------------------------
 
 def payload_pack(entries):
-    """An XNUP container of [(name, bytes)], as mkpayload.py writes one."""
+    """An XNUP container of [(name, bytes[, unpacked])], as mkpayload.py writes one. UNPACKED nonzero:
+    an LZ4-squeezed ramdisk/resident, carried through a repack (personalize) as it was."""
     body = b''
-    for name, data in entries:
+    for entry in entries:
+        name, data = entry[0], entry[1]
+        unpacked = entry[2] if len(entry) > 2 else 0
         if len(name.encode()) >= 16:
             die(f'an entry name of 16 bytes or more: {name}')
-        body += struct.pack('<16sII', name.encode(), len(data), 0) + data + b'\0' * (-len(data) % 16)
+        body += struct.pack('<16sII', name.encode(), len(data), unpacked) + data + b'\0' * (-len(data) % 16)
     body += b'\0' * 24
     return struct.pack('<II', PAYLOAD_MAGIC, len(body)) + body
 
 
 def payload_entries(data):
-    """[(name, bytes)] of an XNUP container, as the loader reads it (arch/arm64/boot/src/payload.c)."""
+    """[(name, bytes, unpacked)] of an XNUP container, as the loader reads it (arch/arm64/boot/src/payload.c)."""
     if len(data) < 8:
         die('not a payload: too short')
     magic, size = struct.unpack_from('<II', data)
@@ -102,13 +105,13 @@ def payload_entries(data):
         die('not a payload (no XNUP at its start, or a size past its end)')
     entries, at, end = [], 8, 8 + size
     while at + 24 <= end:
-        name, length, _ = struct.unpack_from('<16sII', data, at)
+        name, length, unpacked = struct.unpack_from('<16sII', data, at)
         name = name.split(b'\0')[0].decode(errors='replace')
         if not name:
             break
         if at + 24 + length > end:
             die(f'the entry "{name}" goes past the payload\'s end')
-        entries.append((name, data[at + 24:at + 24 + length]))
+        entries.append((name, data[at + 24:at + 24 + length], unpacked))
         at += 24 + length + (-length % 16)
     return entries
 
@@ -421,7 +424,7 @@ def file_refusal(label, data, open_ramdisks=frozenset()):
                 entries = payload_entries(stream[at:])
             except SystemExit:
                 entries = []
-            for name, entry in entries:
+            for name, entry, _ in entries:
                 low = name.lower()
                 if low in ('ramdisk', 'rdres', 'resident') and (low != 'ramdisk' or sha256(entry) not in open_ramdisks):
                     return f'{label}: its payload carries a system image: never part of an image that is published'
@@ -518,7 +521,7 @@ def personalize(options):
     identity = identity_blob(options.identity, options.model)
     is_boot = data[:8] == b'ANDROID!'
     payload = boot_image_payload(data)[1] if is_boot else data
-    entries = [(n, d) for n, d in payload_entries(payload) if n != 'identity'] + [('identity', identity)]
+    entries = [(n, d, u) for n, d, u in payload_entries(payload) if n != 'identity'] + [('identity', identity)]
     payload = payload_pack(entries)
     out = Path(options.output or path.with_name(path.stem + '-mine' + path.suffix))
     out.write_bytes(boot_image_with(data, payload) if is_boot else payload)
@@ -534,11 +537,12 @@ def show(options):
     data = path.read_bytes()
     payload = boot_image_payload(data)[1] if data[:8] == b'ANDROID!' else data
     print(f'{path}: {"a boot image with a payload" if payload is not data else "a payload"}, {len(data)} bytes')
-    for name, entry in payload_entries(payload):
+    for name, entry, unpacked in payload_entries(payload):
         what = {'loader.efi': loader_identity(entry) + ' identity built in' if name == 'loader.efi' else '',
                 'cmdline': entry.rstrip(b'\0').decode(errors='replace'),
                 'identity': 'Apple\'s data: for its builder\'s own phone'}.get(name, '')
-        print(f'  {name:12} {len(entry):10} bytes  {sha256(entry)[:16]}  {what}')
+        print(f'  {name:12} {len(entry):10} bytes  {sha256(entry)[:16]}  {what}'
+              + (f'  LZ4-squeezed of {unpacked}' if unpacked else ''))
     manifest = path.parent / 'manifest.json'
     if manifest.is_file():
         said = json.loads(manifest.read_text()).get('files', {}).get(path.name)
@@ -618,7 +622,7 @@ def diff(options):
 def extract(options):
     data = Path(options.file).read_bytes()
     payload = boot_image_payload(data)[1] if data[:8] == b'ANDROID!' else data
-    entries = dict(payload_entries(payload))
+    entries = {name: data for name, data, _ in payload_entries(payload)}
     if options.payload:
         Path(options.payload).write_bytes(payload)
     if options.loader:

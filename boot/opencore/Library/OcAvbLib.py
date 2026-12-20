@@ -66,7 +66,8 @@ def footer_of(last: bytes, partition_size: int, read) -> dict | None:
         return None
     _, _, _, original, offset, size = FOOTER.unpack(last)
     vbmeta = read(offset, size)
-    found = {'partition_size': partition_size, 'image_size': original, 'properties': {}, 'kernel_cmdline': []}
+    found = {'partition_size': partition_size, 'image_size': original, 'properties': {}, 'kernel_cmdline': [],
+             'rollback_index': HEADER.unpack_from(vbmeta)[16] if len(vbmeta) >= HEADER.size else 0}
     for tag, body in descriptors(vbmeta):
         if tag == PROPERTY:
             key_len, value_len = struct.unpack_from('>QQ', body, 16)
@@ -91,7 +92,8 @@ def sealed(image: bytes, partition: bytes, name: str = 'boot') -> bytes:
     except (AvbError, struct.error):
         found = None
     if found:
-        return hash_footer(image, found['partition_size'], found['properties'], found['kernel_cmdline'], name)
+        return hash_footer(image, found['partition_size'], found['properties'], found['kernel_cmdline'], name,
+                           rollback_index=found.get('rollback_index', 0))
     return image + partition[len(image):]
 
 
@@ -116,7 +118,7 @@ def hash_descriptor(image: bytes, name: str, salt: bytes) -> bytes:
     return _descriptor(HASH_TAG, HASH.pack(len(image), b'sha256', len(n), len(salt), len(digest), 0) + n + salt + digest)
 
 
-def vbmeta(descriptor_blobs: list[bytes]) -> bytes:
+def vbmeta(descriptor_blobs: list[bytes], rollback_index: int = 0) -> bytes:
     """An unsigned vbmeta struct (algorithm NONE) holding DESCRIPTOR_BLOBS."""
     blob = b''.join(descriptor_blobs)
     aux = _pad(blob, 64)
@@ -124,12 +126,15 @@ def vbmeta(descriptor_blobs: list[bytes]) -> bytes:
                          0, 0, 0, 0,                        # hash, signature
                          len(blob), 0, len(blob), 0,        # public key, its metadata: none (after the descriptors)
                          0, len(blob),                      # the descriptors
-                         0, 0, 0, b'opencore')              # rollback index, flags, location, release
+                         rollback_index, 0, 0, b'opencore')  # rollback index (the stock footer's: chenfeng flashed dual 2026-12-20
+                         # looped to fastboot with vbmeta verification disabled -- ours said 0 where stock
+                         # said 1769904000, and anti-rollback is checked even where verification is off on
+                         # some ABL; never lower it), flags, location, release
     return header + aux
 
 
 def hash_footer(image: bytes, partition_size: int = 0, properties: dict[str, str] | None = None,
-                kernel_cmdline: list[str] | None = None, name: str = 'boot') -> bytes:
+                kernel_cmdline: list[str] | None = None, name: str = 'boot', rollback_index: int = 0) -> bytes:
     """IMAGE with an AVB hash footer, as avbtool add_hash_footer --partition_name NAME --partition_size
     PARTITION_SIZE --prop KEY:VALUE ... makes it (unsigned). PARTITION_SIZE 0: as small as it can be."""
     image = _pad(image, BLOCK)
@@ -137,7 +142,7 @@ def hash_footer(image: bytes, partition_size: int = 0, properties: dict[str, str
     blobs = [property_descriptor(k, v) for k, v in (properties or {}).items()]
     blobs += [cmdline_descriptor(c) for c in (kernel_cmdline or []) if c]
     blobs.append(hash_descriptor(image, name, salt))
-    meta = vbmeta(blobs)
+    meta = vbmeta(blobs, rollback_index)
     if len(meta) > 64 << 10:
         raise AvbError('the vbmeta struct is over 64 KiB')
     body = image + _pad(meta, BLOCK)

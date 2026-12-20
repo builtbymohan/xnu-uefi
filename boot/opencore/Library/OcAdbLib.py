@@ -7,6 +7,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
@@ -117,6 +118,42 @@ class Device:
 
     def su_bytes(self, command: str, timeout: int = 900) -> bytes:
         return self.raw(['exec-out', f'su -c {shlex.quote(command)}'], timeout)
+
+    def stage(self, local: Path, say=print) -> str:
+        """LOCAL put where the phone's root shell can read it; its path there.
+
+        Code that makes a file here and then asks the phone to copy or write it
+        (a partition table, a boot image) must stage it first: a path on this
+        computer means nothing in the phone's shell. On the phone itself
+        (OcLocalLib) staging is the identity.
+
+        Said out loud and retried: a 96 MiB install image over a cable that
+        drops (chenfeng, 2026-12-20) otherwise sat in one silent adb push with
+        a 1800 s timeout -- eight minutes of nothing after the loader line,
+        indistinguishable from a hang. Each attempt is bounded, the size on
+        the phone is checked (a push cut short must not pass for the image),
+        and a drop waits for the phone to come back before trying again.
+        """
+        remote = f'/data/local/tmp/{local.name}'
+        size = local.stat().st_size if local.is_file() else 0
+        say(f'  putting {local.name} ({size >> 20} MiB) on the phone' if size >= 1 << 20
+            else f'  putting {local.name} on the phone')
+        last = ''
+        for attempt in range(1, 9):
+            code, out = self.run('adb', ['push', str(local), remote], 180)
+            if code == 0:
+                got = self.shell(f'wc -c < {shlex.quote(remote)}', 30).strip()
+                if not size or got == str(size):
+                    say(f'  {local.name} is on the phone')
+                    return remote
+                last = f'only {got or "nothing"} of {size} bytes there'
+            else:
+                last = out.strip()[-200:] or f'adb push ended {code} (timed out, or the phone went away)'
+            if attempt < 8:
+                say(f'  push attempt {attempt} failed ({last}); waiting for the phone, then again')
+                self.run('adb', ['wait-for-device'], 180)
+                time.sleep(2)
+        raise DeviceError(f'{local.name} could not be put on the phone after 8 attempts: {last}')
 
     def pull(self, remote: str, local: Path, timeout: int = 1800) -> bool:
         local.parent.mkdir(parents=True, exist_ok=True)

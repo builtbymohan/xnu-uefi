@@ -9,7 +9,8 @@
  *
  * The keys are read as the kernel's driver reads them (drivers/board/buttons.c has what each register is, and why):
  * power and volume down are inputs of a PMIC's power-on block, volume up a PMIC GPIO, both on the SPMI bus behind the
- * SoC's PMIC arbiter (version 5 only here). READS ONLY: the one thing written is the arbiter's command word that asks
+ * SoC's PMIC arbiter (versions 5 and 7; 7 as the kernel's spmi.h maps it -- chenfeng's, 896 channels, is one).
+ * READS ONLY: the one thing written is the arbiter's command word that asks
  * for a read; nothing is written to a PMIC.
  */
 #include "../../../../boot/opencore/Platform/OpenDuet/Splash.h"
@@ -18,8 +19,10 @@
 #define KEY_UP          2u
 #define KEY_DOWN        4u
 
+static void usb_poll_command(void);            /* commands.c: adb/fastboot stays alive while the menu waits */
 static char picker_partition[40];               /* darwin_part=, shown with the entries */
-static const char *picked_args = "";            /* what the choice adds to the boot arguments (run.c) */
+static const char *picked_args = "";            /* what a start over USB adds (adb.c: bootcpu=/cpus=); run.c merges */
+static const char *picker_args = "";            /* what the choice adds to the boot arguments (run.c merges both) */
 static int starts_with(const char *s, const char *prefix);
 
 static struct {
@@ -27,6 +30,7 @@ static struct {
 	uint64_t pon_channel, up_channel;               /* where each is read through */
 	uint8_t power_bit, down_bit;
 	int has_up;
+	int v7;                                         /* the arbiter is version 7's (its tables moved) */
 } keys;
 
 /* the arbiter's registers: device memory, mapped by the firmware as it is (workbench/loader_picker_test.c has a model) */
@@ -77,13 +81,16 @@ key_channel(uint64_t id, unsigned channels)
 	uint64_t found = 0;
 
 	for (unsigned n = 0; n < channels; n++) {
-		uint32_t map = key_rd(keys.core + 0x900 + 4 * n);
+		/* version 7: the table at core+0x2000, the owners at cnfg+4n, a system's observer
+		 * block 0x8000 with 0x20 a channel (the kernel's spmi.h); version 5 as before */
+		uint32_t map = key_rd(keys.core + (keys.v7 ? 0x2000 : 0x900) + 4 * n);
 
 		if (map == 0 || ((map >> 8) & 0xfff) != id) {
 			continue;
 		}
-		if (found == 0 || (key_rd(keys.cnfg + 0x700 + 4 * n) & 7) == keys.ee) {
-			found = keys.observer + 0x10000 * keys.ee + 0x80 * n;
+		if (found == 0 || (key_rd(keys.cnfg + (keys.v7 ? 0 : 0x700) + 4 * n) & 7) == keys.ee) {
+			found = keys.v7 ? keys.observer + 0x8000 * keys.ee + 0x20 * n
+			    : keys.observer + 0x10000 * keys.ee + 0x80 * n;
 		}
 	}
 	return found;
@@ -94,15 +101,20 @@ static int
 keys_open(void)
 {
 	uint32_t version = key_rd(keys.core), channels = key_rd(keys.core + 4) & 0x7ff;
-	uint8_t is[2], setup[8];
+	uint8_t is[2] = { 0, 0 }, setup[8];
 
-	if (version < 0x50000000u || version >= 0x70000000u || channels == 0 || channels > 512) {
+	keys.v7 = version >= 0x70000000u && version < 0x80000000u;
+	print("picker: arbiter at %x: version %x, %d channels%s\n", keys.core, (uint64_t)version, (uint64_t)channels,
+	    keys.v7 ? " (version 7's tables)" : "");
+	if ((version < 0x50000000u || version >= 0x80000000u) || channels == 0 ||
+	    channels > (keys.v7 ? 1024u : 512u)) {
 		print("picker: a PMIC arbiter of version %x: not one this reads\n", (uint64_t)version);
 		return 0;
 	}
 	keys.pon_channel = key_channel(keys.pon, channels);
 	if (keys.pon_channel == 0 || !key_read(keys.pon_channel, 0x04, is, 2) || is[0] != 0x01) {
-		print("picker: no power-on block where the board says\n");
+		print("picker: no power-on block where the board says (pon %x, channel %x, it says %x %x)\n", keys.pon,
+		    keys.pon_channel, (uint64_t)is[0], (uint64_t)is[1]);
 		return 0;
 	}
 	if (is[1] == 0x09) {
@@ -118,6 +130,8 @@ keys_open(void)
 	keys.has_up = keys.up_channel != 0 && key_read(keys.up_channel, 0x04, is, 2) && is[0] == 0x10 && is[1] >= 0x10 &&
 	    is[1] <= 0x13 && key_read(keys.up_channel, 0x40, setup, 8) && (setup[0] & 3) == 0 && (setup[2] & 7) < 4 &&
 	    (setup[6] & 0x80) != 0;
+	print("picker: power-on channel %x, volume up %x channel %x: %s\n", keys.pon_channel, keys.up, keys.up_channel,
+	    keys.has_up ? "read" : "not read (power and volume down only)");
 	return 1;
 }
 
@@ -252,14 +266,17 @@ picker_asked(const char *args)
 {
 	uint64_t seconds = 0, *values[] = { &keys.core, &keys.cnfg, &keys.observer, &keys.ee, &keys.pon, &keys.up };
 	unsigned given = 0;
+	int asked = 0;
 
 	for (const char *c = args; *c; c++) {
 		if (c != args && c[-1] != ' ') {
 			continue;
 		}
 		if (starts_with(c, "picker=")) {
+			asked = 1;
 			seconds = parse_number(c + 7, 10);
 		} else if (starts_with(c, "pickerkeys=")) {
+			asked = 1;
 			const char *v = c + 11;
 
 			for (given = 0; given < 6 && digit_of(*v) < 16; given++) {
@@ -271,7 +288,14 @@ picker_asked(const char *args)
 			}
 		}
 	}
-	return given == 6 && keys.core != 0 && keys.cnfg != 0 && keys.observer != 0 && keys.ee < 8 ? seconds : 0;
+	if (given == 6 && keys.core != 0 && keys.cnfg != 0 && keys.observer != 0 && keys.ee < 8) {
+		return seconds;
+	}
+	if (asked) {    /* asked for and refused: say why, a silent no-menu is indistinguishable from never asked */
+		print("picker: refused: %d seconds, %d of 6 keys given (core %x cnfg %x observer %x ee %d pon %x up %x)\n",
+		    seconds, (uint64_t)given, keys.core, keys.cnfg, keys.observer, keys.ee, keys.pon, keys.up);
+	}
+	return 0;
 }
 
 /* a key moved the choice: up and down, round the ends */
@@ -290,8 +314,11 @@ picker_move(unsigned chosen, unsigned pressed)
 #define PICKER_IDLE_SECONDS     60      /* after a key was touched and left alone */
 
 /*
- * The menu, if the payload asks for one. What it adds to the boot arguments goes to picked_args (run.c); Android and
- * off do not come back.
+ * The menu, if the payload asks for one. run_kernel() asks, at every start -- one-shot, adb "start", fastboot
+ * "oem run" -- because a RAM payload's arguments only exist when it is started: efi_main's payload is the loader
+ * alone (no kernel, no picker=), so asking there asked nothing and said nothing (chenfeng, 2026-12-20). What the
+ * choice adds goes to picker_args (run.c merges it behind picked_args, which a USB start may already hold);
+ * Android and off do not come back.
  */
 static void
 picker(const char *args)
@@ -300,7 +327,15 @@ picker(const char *args)
 	unsigned chosen = PICK_DARWIN, held, last, down, live = 0;
 	int touched = 0, quiet = screen_quiet;
 
-	if (seconds == 0 || SCREEN.base == 0 || !keys_open()) {
+	picker_args = "";
+	if (seconds == 0) {
+		return;
+	}
+	print("picker: asked for %d seconds; screen %d x %d at %x\n", seconds, (uint64_t)SCREEN.width,
+	    (uint64_t)SCREEN.height, SCREEN.base);
+	if (SCREEN.base == 0 || !keys_open()) {
+		print("picker: asked for %d seconds, but %s: no menu\n", seconds,
+		    SCREEN.base == 0 ? "no screen" : "the keys cannot be read");
 		return;
 	}
 	print("picker: %d seconds, keys: power, volume down%s\n", seconds, keys.has_up ? ", volume up" : "");
@@ -328,6 +363,7 @@ picker(const char *args)
 			shown = say;
 			picker_draw(chosen, say);
 		}
+		usb_poll_command();                    /* adb shell log/reboot work at the menu, not only in UEFI alone */
 		BS->stall(20000);
 		host_last_cmd = READ_SYSREG(CNTVCT_EL0);        /* (somebody may be looking: the watchdog is petted) */
 		wdt_pet();
@@ -363,6 +399,6 @@ picker(const char *args)
 		for (;;) {
 		}
 	}
-	picked_args = chosen == PICK_VERBOSE ? "-v console_screen=1 console_scale=2" :
+	picker_args = chosen == PICK_VERBOSE ? "-v console_screen=1 console_scale=2" :
 	    chosen == PICK_SAFE ? "-x -v console_screen=1 console_scale=2" : "";
 }

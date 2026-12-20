@@ -147,7 +147,9 @@ lines are kept, and shown if it asks for a reset.
 ## The storage
 
 ABL leaves the UFS host controller (`qcom,ufshc`) on, its link up and its transfer request list running: it has just
-read the boot partition through it. OpenDuet puts a list of its own in, asks logical units 0-7 their size (READ
+read the boot partition through it. The device itself may still be asleep or powered down (on chenfeng every unit
+answered NOT READY): OpenDuet puts a list of its own in, wakes it with START STOP UNIT (POWER CONDITION Active) to
+the device well-known unit, as Linux's resume does, and asks logical units 0-7 their size (READ
 CAPACITY) and gives each that answers as Block I/O, a whole unit, with a device path that names its LUN
 (Messaging/UFS). The loader reads the units' GPTs itself. One command at a time, polled; the caches cleaned and
 invalidated around each (the controller is not coherent); DMA below 4 GB, through a bounce buffer when the caller's

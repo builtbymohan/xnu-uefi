@@ -243,6 +243,22 @@ def arguments(given: list[str], allow_write: bool = False) -> list[str]:
     return list(found.values())
 
 
+def with_bootcpu(args: list[str]) -> list[str]:
+    """ARGS with the kernel on the last core, where they give it more than one and name none.
+
+    Without bootcpu= the kernel starts on the loader's own core: the loader is gone, so nothing
+    answers adb, nothing polls the block mailbox (ufs=2), and no kernel log can be had -- chenfeng
+    dual 2026-12-20, where the RAM persistent boot (bootcpu=7 from run.sh) worked and the dual
+    payload (cpus=8, no bootcpu) panicked with only the picker snapshot in adb log. The loader
+    defaults the same way for images composed before this (run.c)."""
+    if any(a.startswith('bootcpu=') for a in args):
+        return args
+    for a in args:
+        if a.startswith('cpus=') and a[5:].isdigit() and int(a[5:]) >= 2:
+            return args + [f'bootcpu={int(a[5:]) - 1}']
+    return args
+
+
 def boot_args(config: dict) -> list[str]:
     return config.get('NVRAM', {}).get('Add', {}).get(APPLE_GUID, {}).get('boot-args', '').split()
 
@@ -506,20 +522,43 @@ def check_files(efi: Path, config: dict, kernel: bool = True) -> tuple[list[str]
     name = config['PlatformInfo']['Phone']['Codename']
     # a loader and a kernel that read the board from the boot image need not have been built with it
     imported = False
+    data = None
     if config['Kernel']['ImportBoard']:
         data, why = board_data(efi, config)
         built = [efi / paths[key] for key in ('Booter > Loader > Path', 'Kernel > Path')]
         if data is None:
-            # (a loader and a kernel that have no table for the phone cannot start it without the boot data)
-            known = all(path.is_file() and b'\0' + name.encode() + b'\0' in path.read_bytes() for path in built)
-            said = warnings if known else errors
-            said.append(f'Kernel > ImportBoard: the board is not put into the image: {why}')
+            # (never compose on without it: chenfeng 2026-12-20, a struct field the package named and this
+            # tree's board.h lacked dropped the board with a note, and the loader -- storage { } gone with
+            # it -- asked for a restart. A built-in table is no substitute for the package as it stands;
+            # to compose without the board on purpose, set Kernel > ImportBoard to false)
+            errors.append(f'Kernel > ImportBoard: the board is not put into the image: {why}')
         else:
             imported = all(path.is_file() and b'opencore-board' in path.read_bytes() for path in built)
             switches = {e['Driver']: e['Enabled'] for e in config['Kernel']['Add']}
             for driver, listed in drivers_of((efi / config['DeviceTree']['Board']).parent, name)[0]:
                 if listed and switches.get(driver) is False:
                     warnings.append(f'Kernel > Add: "{driver}" is switched off here, though board.dts lists it')
+    args = boot_args(config)
+    if any(a.startswith('root_apfs=ufs_') or a == 'ufs_write=1' for a in args):
+        board_file = efi / config['DeviceTree']['Board']
+        text = board_file.read_text(errors='replace') if board_file.is_file() else ''
+        storage = storage_of(text)
+        if storage is None:
+            errors.append('DeviceTree > Board: boot-args ask for Darwin on the flash (root_apfs=/ufs_write=1) '
+                          'but the board file has no live storage { } with the partition\'s real unique GUID: '
+                          'the loader would serve no write and Darwin would panic on its root. Uncomment storage '
+                          'with the GUID read from the GPT (a reset discards it: reapply before composing)')
+        elif data is not None and not storage_in_data(data, storage):
+            # (the file saying it is not the payload carrying it: chenfeng dual 2026-12-20, board and
+            # usb-driver entries present, storage wired in the EFI board file, and the loader still said
+            # the board file does not say which partition -- its platform came from the payload board
+            # data, whose loader.own.* lines are the only storage it reads. Check the generated data,
+            # not just the source text, so a boards.py/boarddata drop is a compose error, not a panic)
+            errors.append('Kernel > ImportBoard: boot-args ask for Darwin on the flash (root_apfs=/ufs_write=1) '
+                          'and the board file has storage { }, but the generated board data does not carry it '
+                          '(loader.own.type/unique/first_lba/last_lba/write_first and storage.first_lba/blocks/'
+                          'write_first, matching the board file): the loader would serve no write and Darwin '
+                          'would panic on its root')
     for key in () if imported else ('Booter > Loader > Path', 'Kernel > Path'):
         path = efi / paths[key]
         if path.is_file() and b'\0' + name.encode() + b'\0' not in path.read_bytes():
@@ -617,6 +656,49 @@ def with_new_switches(kept: list[dict], made: list[dict]) -> list[dict]:
     return kept + [entry for entry in made if entry['Driver'] not in there]
 
 
+def storage_of(board_text: str) -> dict | None:
+    """The board file's uncommented storage { } (the partition Darwin may write), or None. A commented-out
+    block does not count: chenfeng 2026-12-20, a dual image composed after a reset carried the commented
+    template (unique GUID per-phone, in the checkout only), so the loader served no write and Darwin panicked
+    on its root. root_apfs=ufs_darwin without this is a compose-time error, not a boot-time panic."""
+    live = '\n'.join(line.split('//')[0] for line in board_text.splitlines())
+    m = re.search(r'storage\s*\{([^}]*)\}', live)
+    if not m:
+        return None
+    out = {}
+    for key in ('type-guid', 'unique-guid'):
+        g = re.search(key + r'\s*=\s*"([^"]+)"', m.group(1))
+        out[key] = g.group(1) if g else ''
+    for key in ('first-lba', 'last-lba', 'write-first'):
+        n = re.search(key + r'\s*=\s*<([0-9]+)>', m.group(1))
+        out[key] = int(n.group(1)) if n else 0
+    if not re.fullmatch(r'[0-9a-fA-F-]{36}', out['unique-guid']) or out['unique-guid'].upper().startswith('READ'):
+        return None
+    if not (0 < out['first-lba'] < out['last-lba'] and 0 < out['write-first'] < out['last-lba'] - out['first-lba']):
+        return None
+    return out
+
+
+def storage_in_data(data: bytes, storage: dict) -> bool:
+    """Whether generated board DATA carries STORAGE (storage_of's dict) as the loader and kernel read it:
+    loader.own.* (GUIDs as the partition table has them, first three parts little-endian) and the kernel's
+    storage.first_lba/blocks/write_first, all matching. tools/boarddata.py writes these from storage { };
+    a drop anywhere between board.dts and the payload is what this catches."""
+    import uuid
+    lines = {}
+    for line in data.decode(errors='replace').splitlines():
+        key, _, value = line.partition(' ')
+        lines[key] = value.strip()
+    own = {'loader.own.type': uuid.UUID(storage['type-guid']).bytes_le.hex(),
+           'loader.own.unique': uuid.UUID(storage['unique-guid']).bytes_le.hex(),
+           'loader.own.first_lba': str(storage['first-lba']),
+           'loader.own.last_lba': str(storage['last-lba']),
+           'loader.own.write_first': str(storage['write-first']),
+           'storage.first_lba': str(storage['first-lba']),
+           'storage.blocks': str(storage['last-lba'] - storage['first-lba'] + 1),
+           'storage.write_first': str(storage['write-first'])}
+    return all(lines.get(key) == value for key, value in own.items())
+
 def board_data(efi: Path, config: dict) -> tuple[bytes | None, str]:
     """The phone of the EFI folder (DeviceTree > Board and the SoC file beside it, with Kernel > Add's switches) as the
     boot data Darwin's loader and kernel read: (data, '') or (None, why not). What OpenCore's config.plist is to a PC:
@@ -655,9 +737,10 @@ def picker_args(efi: Path, config: dict) -> list[str]:
     return [f'picker={boot["Timeout"]}', 'pickerkeys=' + ','.join(f'0x{value:x}' for value in values)]
 
 
-def validate(efi: Path, uefi_at: int | None = None) -> tuple[list[str], list[str]]:
+def validate(efi: Path, uefi_at: int | None = None, payload_at: int | None = None) -> tuple[list[str], list[str]]:
     """(errors, warnings) of an EFI folder: an error stops a boot, a warning does not. UEFI_AT: only of what the UEFI
-    alone needs (opencore uefi), its loader's payload at that address."""
+    alone needs (opencore uefi), its loader's payload at that address. PAYLOAD_AT: all of it, but the payload at
+    that address instead of the config's PayloadBase (a prebuilt loader for a phone whose RAM is not free there)."""
     try:
         load(efi)
         config = read(efi / CONFIG)
@@ -672,6 +755,8 @@ def validate(efi: Path, uefi_at: int | None = None) -> tuple[list[str], list[str
     config = with_failsafes(config, SCHEMA)
     if not kernel:
         config['UEFI']['PayloadBase'] = uefi_at
+    elif payload_at is not None:
+        config['UEFI']['PayloadBase'] = payload_at
     more_errors, more_warnings = check_files(efi, config, kernel)
     return errors + more_errors, warnings + more_warnings
 

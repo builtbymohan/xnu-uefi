@@ -30,19 +30,75 @@ class ImageError(ValueError):
 
 
 # --- payload ---------------------------------------------------------------------------------
+def lz4_block(data: bytes) -> bytes:
+    """DATA as one LZ4 block (the format the loader's lz4.c reads for EROFS): sequences of literals and
+    matches back into what was written. A plain hash-table compressor; the loader checks every length."""
+    out, table, at, anchor, end = bytearray(), {}, 0, 0, len(data)
+
+    def length(n: int) -> bytes:
+        extra = bytearray()
+        while n >= 255:
+            extra.append(255)
+            n -= 255
+        extra.append(n)
+        return bytes(extra)
+
+    def sequence(literals: bytes, back: int = 0, match: int = 0) -> None:
+        run, tail = len(literals), match - 4
+        out.append((min(run, 15) << 4) | (min(tail, 15) if match else 0))
+        if run >= 15:
+            out.extend(length(run - 15))
+        out.extend(literals)
+        if match:
+            out.extend(struct.pack('<H', back))
+            if tail >= 15:
+                out.extend(length(tail - 15))
+
+    while at + 12 < end:
+        key = data[at:at + 4]
+        back_at = table.get(key, -1)
+        table[key] = at
+        if back_at < 0 or at - back_at > 0xFFFF or data[back_at:back_at + 4] != key:
+            at += 1
+            continue
+        match = 4
+        while at + match < end - 5 and data[back_at + match] == data[at + match]:
+            match += 1
+        sequence(data[anchor:at], at - back_at, match)
+        at += match
+        anchor = at
+        if at + 2 < end:                      # (the next match may start inside this one)
+            table[data[at - 2:at + 2]] = at - 2
+    sequence(data[anchor:])
+    return bytes(out)
+
+
+def squeezed(name: str, data: bytes):
+    """(name, data, unpacked) for the payload: ramdisk/resident LZ4-squeezed where that is smaller, the
+    entry's reserved word carrying the unpacked size (0: plain). The loader inflates those two into the
+    places it copies them to anyway (run.c). Chenfeng dual 2026-12-20: the pair plain is ~1 MiB past a
+    96 MiB boot partition and ABL would not start it gzip-flashed (RAM both picks proven, rollback index
+    preserved, still fastboot), so the squeeze is inside the payload and the boot kernel stays plain."""
+    if name not in ('ramdisk', 'resident') or len(data) < 4096:
+        return name, data, 0
+    packed = lz4_block(data)
+    return (name, packed, len(data)) if len(packed) < len(data) else (name, data, 0)
+
+
 def payload(entries, cmdline: str = '', usb: bool = False) -> bytes:
-    """entries: (name, bytes) in order: loader.efi, kernel, ramdisk, identity..."""
+    """entries: (name, bytes[, unpacked]) in order: loader.efi, kernel, ramdisk, identity... UNPACKED
+    nonzero: the entry is an LZ4 block of that many bytes (squeezed()); the loader refuses it elsewhere."""
     body = bytearray()
 
-    def add(name, data):
+    def add(name, data, unpacked=0):
         if len(name.encode()) > 15:
             raise ImageError(f'payload entry name too long: {name}')
-        body.extend(struct.pack('<16sII', name.encode(), len(data), 0))
+        body.extend(struct.pack('<16sII', name.encode(), len(data), unpacked))
         body.extend(data)
         body.extend(b'\0' * (-len(data) % 16))
 
-    for name, data in entries:
-        add(name, data)
+    for entry in entries:
+        add(*entry)
     if cmdline:
         add('cmdline', cmdline.encode() + b'\0')
     if usb:
@@ -52,7 +108,13 @@ def payload(entries, cmdline: str = '', usb: bool = False) -> bytes:
 
 
 def payload_entries(blob: bytes) -> list[tuple[str, bytes]]:
-    """The entries of an XNUP payload, in order. ImageError for a payload cut short or not one at all."""
+    """The entries of an XNUP payload, in order, as they lie (a squeezed entry squeezed)."""
+    return [(name, data) for name, data, _ in payload_entries_full(blob)]
+
+
+def payload_entries_full(blob: bytes) -> list[tuple[str, bytes, int]]:
+    """The entries of an XNUP payload, in order: (name, bytes, unpacked -- nonzero: an LZ4 block of
+    that many bytes, squeezed()). ImageError for a payload cut short or not one at all."""
     if len(blob) < 8:
         raise ImageError('not an XNUP payload: too short')
     magic, size = struct.unpack_from('<II', blob)
@@ -62,14 +124,14 @@ def payload_entries(blob: bytes) -> list[tuple[str, bytes]]:
         raise ImageError(f'the payload says {size} bytes; {len(blob) - 8} are there')
     at, end, out = 8, 8 + size, []
     while at + 24 <= end:
-        name, length, _ = struct.unpack_from('<16sII', blob, at)
+        name, length, unpacked = struct.unpack_from('<16sII', blob, at)
         name = name.rstrip(b'\0').decode(errors='replace')
         if not name:
             break
         at += 24
         if at + length > end:
             raise ImageError(f'payload entry {name}: {length} bytes run past the payload\'s end')
-        out.append((name, blob[at:at + length]))
+        out.append((name, blob[at:at + length], unpacked))
         at += length + (-length % 16)
     return out
 

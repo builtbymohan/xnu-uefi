@@ -176,5 +176,22 @@ platform_choose(const struct payload_info *pi, uint64_t fb)
 		    platform_given.name, platform_given.fb_base, fb);
 		return;
 	}
+	/*
+	 * The given board replaces the compiled row whole -- including storage { } (own), which only the
+	 * loader.own.* lines carry. A payload whose board data dropped them (chenfeng dual 2026-12-20:
+	 * board entry present, storage wired in the EFI board file, loader still "does not say which
+	 * partition") must not lose a partition the compiled row for this same phone does name: inherit
+	 * own from that row, and say so. The GUID/LBA checks in own_partition.c still decide the write.
+	 */
+	if (platform_given.own.last_lba == 0 && PLAT->own.last_lba != 0 &&
+	    platform_given.fb_base == PLAT->fb_base) {
+		platform_given.own = PLAT->own;
+		print("board data names no darwin partition (no loader.own.*): keeping the compiled %s row's, "
+		    "LBA %d..%d\n", PLAT->name, PLAT->own.first_lba, PLAT->own.last_lba);
+	}
 	PLAT = &platform_given;
+	if (PLAT->own.last_lba != 0) {
+		print("board data: darwin partition LBA %d..%d, writes from block %d\n",
+		    PLAT->own.first_lba, PLAT->own.last_lba, PLAT->own.write_first);
+	}
 }

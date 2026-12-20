@@ -22,6 +22,7 @@ sys.path.insert(0, str(HERE.parents[2]))
 
 from Library import OcBootImageLib as bootimg  # noqa: E402
 from Library import OcDeviceTreeLib as fdt  # noqa: E402
+from Library import OcConfigurationLib as C  # noqa: E402
 from Library import OcDuetLib, OcLkLib, OcProfileLib  # noqa: E402
 from Platform.OpenCore import OpenCoreBoot, OpenCoreBuild  # noqa: E402
 
@@ -223,6 +224,37 @@ class Read(unittest.TestCase):
             blobs.append(bytes(blob))
         for blob in blobs:
             self.assertEqual(self.run_on(blob).returncode, 0, blob[:64].hex())
+
+
+class StorageData(unittest.TestCase):
+    def test_storage_must_reach_the_board_data(self):
+        """Chenfeng dual 2026-12-20: board entry present, storage wired in the EFI board file, loader
+        still served no write -- validate checked the source text, not the generated data it reads."""
+        text = ('storage { type-guid = "0fc63daf-8483-4772-8e79-3d69d8477de4"; '
+                'unique-guid = "295eaee0-eba8-4d62-97a8-71a48389891d"; '
+                'first-lba = <76199680>; last-lba = <128628479>; write-first = <2042368>; };')
+        storage = C.storage_of(text)
+        self.assertIsNotNone(storage)
+        data = (b'loader.own.type af3dc60f838472478e793d69d8477de4\n'
+                b'loader.own.unique e0ae5e29a8eb624d97a871a48389891d\n'
+                b'loader.own.first_lba 76199680\nloader.own.last_lba 128628479\n'
+                b'loader.own.write_first 2042368\nstorage.first_lba 76199680\n'
+                b'storage.blocks 52428800\nstorage.write_first 2042368\n')
+        self.assertTrue(C.storage_in_data(data, storage))
+        dropped = b'\n'.join(line for line in data.splitlines() if b'own' not in line)
+        self.assertFalse(C.storage_in_data(dropped, storage))
+        wrong = data.replace(b'128628479', b'128628478')
+        self.assertFalse(C.storage_in_data(wrong, storage))
+
+
+class Bootcpu(unittest.TestCase):
+    def test_kernel_gets_the_last_core(self):
+        """Chenfeng dual 2026-12-20: payload cpus=8, no bootcpu -- kernel on the loader's core,
+        adb/block service/log gone, panic; RAM boot with bootcpu=7 worked."""
+        self.assertEqual(C.with_bootcpu(['cpus=8', 'ufs=2']), ['cpus=8', 'ufs=2', 'bootcpu=7'])
+        self.assertEqual(C.with_bootcpu(['cpus=8', 'bootcpu=3']), ['cpus=8', 'bootcpu=3'])
+        self.assertEqual(C.with_bootcpu(['cpus=1']), ['cpus=1'])
+        self.assertEqual(C.with_bootcpu(['ufs=2']), ['ufs=2'])
 
 
 if __name__ == '__main__':

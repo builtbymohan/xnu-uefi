@@ -430,7 +430,7 @@ usb_poll_command(void)
 		usb_rx_queued = 1;
 	}
 	watch_stage(WATCH_USB_EVENT, 0);
-	USB->handle_event(&msg, &size, &data);
+	usb_poll_event(&msg, &size, &data);     /* (a stashed OUT completion first; an IN one is kept, usb.c) */
 	if (msg == UsbDeviceEventDeviceStateChange) {
 		usb_connected = (data.device_state == UsbDeviceStateConnected);
 		usb_rx_queued = 0;

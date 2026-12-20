@@ -9,11 +9,14 @@ kernel. No Mu-Silicium, nothing per phone, nothing written to the phone: a resta
 """
 from __future__ import annotations
 
+import hashlib
+import struct
 import time
 import zlib
 from pathlib import Path
 
-from Library import OcAvbLib, OcBootImageLib, OcBootLogoLib, OcDualLib, OcDuetLib, OcLkLib, OcSmbiosLib, OcUsbLib
+from Library import (OcAvbLib, OcBootImageLib, OcBootLogoLib, OcDarwinLib, OcDualLib, OcDuetLib, OcLkLib,
+                     OcSmbiosLib, OcUsbLib)
 from Library import OcConfigurationLib as C
 from Library.OcAdbLib import HELP, Device
 
@@ -63,7 +66,7 @@ def describe(image: bytes) -> list[str]:
              f'os_version {h["os_version"]:#x} ({OcBootImageLib.os_version_text(h["os_version"]) or "none"}), '
              f'cmdline "{h["cmdline"]}"']
     kernel = image[h['page']:h['page'] + h['kernel_size']]
-    ramdisk_at = h['page'] - (-h['kernel_size'] // h['page']) * h['page']
+    ramdisk_at = h['page'] + -(-h['kernel_size'] // h['page']) * h['page']
     ramdisk = OcLkLib.mtk_unwrap(image[ramdisk_at:ramdisk_at + h['ramdisk_size']])
     if kernel[:4] == OcLkLib.MTK_MAGIC:
         lines.append('MediaTek\'s header on the kernel and the RAM disk')
@@ -110,24 +113,37 @@ def describe(image: bytes) -> list[str]:
     return lines
 
 
-def payload_of(efi: Path, extra_args: list[str] | None = None, with_loader: bool = True) -> bytes:
-    """The XNUP payload of the EFI folder (without the loader when the resident loader already runs)."""
-    errors, _ = C.validate(efi)
+def payload_of(efi: Path, extra_args: list[str] | None = None, with_loader: bool = True,
+               loader: bytes | None = None, base: int | None = None, squeeze: bool = False) -> bytes:
+    """The XNUP payload of the EFI folder (without the loader when the resident loader already runs). LOADER/BASE:
+    a prebuilt loader and where it looks, when the folder's own address is not free on the phone (chosen_loader).
+    SQUEEZE: the ramdisk and resident entries LZ4-squeezed (OcBootImageLib.squeezed) -- the loader in the
+    payload must be one that inflates them, so only a compose that needs the room asks (dual, plain)."""
+    errors, _ = C.validate(efi, payload_at=base)
     if errors:
         raise Stop('The EFI folder is not ready:\n  ' + '\n  '.join(errors))
     config = C.load(efi)
     kernel = config['Kernel']
-    entries = ([('loader.efi', (efi / config['Booter']['Loader']['Path']).read_bytes())] if with_loader else []) + \
+    entries = ([('loader.efi', loader if loader is not None
+                 else (efi / config['Booter']['Loader']['Path']).read_bytes())] if with_loader else []) + \
         [('kernel', (efi / kernel['Path']).read_bytes())]
+    # (the USB recipe OpenDuet offers the loader: without it usb_find finds nothing, no port is
+    # offered, and adb is dead at the picker and under Darwin alike -- chenfeng dual 2026-12-20,
+    # where only uefi_alone carried it. Every payload carries it, kernel or none)
+    driver = OcUsbLib.entry(config['UEFI'].get('Usb', {}))
+    if driver:
+        entries.append((OcUsbLib.ENTRY, driver))
     ramdisk = C.ramdisk_of(efi, config)
     if ramdisk is not None:
-        entries.append(('ramdisk', ramdisk.read_bytes()))
+        entries.append(OcBootImageLib.squeezed('ramdisk', ramdisk.read_bytes()) if squeeze
+                       else ('ramdisk', ramdisk.read_bytes()))
     if ramdisk is not None and ramdisk == efi / kernel['RootImage'] and (efi / kernel['Identity']).is_file():
         entries.append(('identity', (efi / kernel['Identity']).read_bytes()))
     if kernel['Resident']:
         # (the image the loader copies to its resident place: the root, md0, and the RAM disk md1 -- what was sent over
         # USB to a resident loader, here in the payload: a Darwin system on the phone's flash, its RAM part)
-        entries.append(('resident', (efi / kernel['Resident']).read_bytes()))
+        entries.append(OcBootImageLib.squeezed('resident', (efi / kernel['Resident']).read_bytes()) if squeeze
+                       else ('resident', (efi / kernel['Resident']).read_bytes()))
     if kernel['BootLogo']:
         # (the picture iBoot shows, from the builder's own IPSW: the loader draws it and keeps the screen quiet)
         entries.append(('bootlogo', OcBootLogoLib.from_source(efi / kernel['BootLogo'])))
@@ -136,7 +152,9 @@ def payload_of(efi: Path, extra_args: list[str] | None = None, with_loader: bool
         if board is not None:
             entries.append(('board', board))
         else:
-            say(f'  note: the board is not put into the image: {why}')
+            # (validate refuses this first; here too, so no compose path ships a payload with the
+            # board silently missing -- chenfeng 2026-12-20)
+            raise Stop(f'Kernel > ImportBoard: the board is not put into the image: {why}')
     # (the identity first: one of the same name among the boot arguments wins)
     given = OcSmbiosLib.boot_args(config['PlatformInfo']['Generic']) + C.boot_args(config)
     if config['Misc']['Debug']['ReturnAfter']:
@@ -144,7 +162,8 @@ def payload_of(efi: Path, extra_args: list[str] | None = None, with_loader: bool
     # (beside Android, where the picker is what the volume key leads to)
     if LOADER_PICKER and 'dualboot=1' in (extra_args or []):
         given += C.picker_args(efi, config)
-    arguments = C.arguments(given + (extra_args or []), config['Misc']['Security']['AllowFlashWrite'])
+    arguments = C.with_bootcpu(C.arguments(given + (extra_args or []),
+                                           config['Misc']['Security']['AllowFlashWrite']))
     if not kernel['BootLogo'] and not any(a in ('-v', '-x', '-s') for a in arguments) and LOGO.is_file():
         # (Darwin's own mark for a start that does not ask for the log on the screen: the loader draws it, with the
         # kernel's progress bar under it; Kernel > BootLogo names another)
@@ -168,6 +187,7 @@ def duet_of(efi: Path) -> bytes:
     if uefi['Driver'] == C.DUET and OcDuetLib.stale(driver):
         # (OpenDuet made again when its sources are newer, as opencore build does: a pack after a change to it
         # otherwise sent the one built before)
+        say(f'  OpenDuet sources are newer than {driver}: building it again')
         try:
             OcDuetLib.build(driver)
             say(f'  OpenDuet built again: {driver}')
@@ -176,12 +196,14 @@ def duet_of(efi: Path) -> bytes:
     return driver.read_bytes()
 
 
-def darwin_of(efi: Path, extra_args: list[str] | None = None) -> bytes:
+def darwin_of(efi: Path, extra_args: list[str] | None = None, darwin: Path | None = None,
+              squeeze: bool = False) -> bytes:
     """OpenDuet with the folder's payload behind it, without a boot image around them (Library/OcDualLib.py)."""
-    payload_blob = payload_of(efi, extra_args)
+    base, loader = chosen_loader(efi, darwin)
+    payload_blob = payload_of(efi, extra_args, loader=loader, base=base, squeeze=squeeze)
     config = C.load(efi)
     try:
-        return OcDuetLib.behind(duet_of(efi), payload_blob, screen_of(config), config['UEFI']['PayloadBase'])
+        return OcDuetLib.behind(duet_of(efi), payload_blob, screen_of(config), base)
     except OcDuetLib.DuetError as error:
         raise Stop(str(error))
 
@@ -215,17 +237,19 @@ def image_of(efi: Path, payload_blob: bytes, out: Path, base: int | None = None)
     return out
 
 
-def pack(efi: Path, out: Path, extra_args: list[str] | None = None) -> Path:
+def pack(efi: Path, out: Path, extra_args: list[str] | None = None, darwin: Path | None = None) -> Path:
     """The one image fastboot boot takes: the loader starts the kernel from it, once."""
-    return image_of(efi, payload_of(efi, extra_args), out)
+    base, loader = chosen_loader(efi, darwin)
+    return image_of(efi, payload_of(efi, extra_args, loader=loader, base=base), out, base)
 
 
-def pack_resident(efi: Path, out: Path) -> Path:
+def pack_resident(efi: Path, out: Path, darwin: Path | None = None) -> Path:
     """The loader alone, told to stay and take commands over USB (fastboot protocol): kernels are then sent to it and
     their logs fetched back, as Darwin's ./bench does."""
-    payload_of(efi)                                     # (the folder validated first, as for a boot)
-    loader = (efi / C.load(efi)['Booter']['Loader']['Path']).read_bytes()
-    return image_of(efi, OcBootImageLib.payload([('loader.efi', loader)], usb=True), out)
+    base, loader = chosen_loader(efi, darwin)           # (the folder validated first, as for a boot)
+    driver = OcUsbLib.entry(C.load(efi)['UEFI'].get('Usb', {}))
+    return image_of(efi, OcBootImageLib.payload(
+        [('loader.efi', loader), *([(OcUsbLib.ENTRY, driver)] if driver else [])], usb=True), out, base)
 
 
 def loaders_of(efi: Path, darwin: Path | None) -> list[tuple[int, bytes]]:
@@ -239,6 +263,23 @@ def loaders_of(efi: Path, darwin: Path | None) -> list[tuple[int, bytes]]:
     return found
 
 
+def chosen_loader(efi: Path, darwin: Path | None = None) -> tuple[int, bytes]:
+    """(where it looks for its payload, the loader) for an image with the kernel in it: the folder's own, or a kit's
+    prebuilt one where the phone's RAM is not free at the config's PayloadBase -- as uefi_alone chooses for the UEFI
+    alone. Without this, pack/install refused chenfeng (PayloadBase 0xf0000000 in trust_ui_vm_region) though
+    opencore uefi had already fallen back to prebuilt/loaders/d0000000.efi."""
+    why: list[str] = []
+    loaders = loaders_of(efi, darwin or OcDarwinLib.find(None))
+    for base, loader in loaders:
+        errors, _ = C.validate(efi, payload_at=base)
+        if not errors:
+            if base != loaders[0][0]:
+                say(f'  the loader for {base:#x}: the phone\'s RAM is not free at {loaders[0][0]:#x}')
+            return base, loader
+        why += [e for e in errors if e not in why]
+    raise Stop('The EFI folder is not ready:\n  ' + '\n  '.join(why or ['there is no loader (BOOT/BOOTAA64.EFI)']))
+
+
 def uefi_alone(efi: Path, darwin: Path | None = None, free=lambda base: True, cmdline: str = '') -> tuple[int, bytes]:
     """(its address, the payload) of OpenDuet and the loader with no kernel: for a phone Darwin's kernel does not run on,
     or while there is none. The loader shows itself and waits for a kernel over USB. FREE(address): whether the phone's
@@ -250,6 +291,14 @@ def uefi_alone(efi: Path, darwin: Path | None = None, free=lambda base: True, cm
         if not errors and free(base):
             if base != loaders[0][0]:
                 say(f'  the loader for {base:#x}: the phone\'s RAM is not free at {loaders[0][0]:#x}')
+            elif base != C.PAYLOAD_BASE:
+                # (the folder's own loader is built for PAYLOAD_BASE unless it was made otherwise: at another
+                # address it does not find the payload, and the UEFI sits on its logo answering nothing --
+                # chenfeng, where 0xf0000000 is reserved and the loader for 0xd0000000 is a kit's prebuilt one)
+                say(f'  warning: PayloadBase {base:#x} is not {C.PAYLOAD_BASE:#x}, where the folder\'s loader '
+                    'looks for its payload; if it was not built for this address, the UEFI will not answer adb. '
+                    'Leave PayloadBase at '
+                    f'{C.PAYLOAD_BASE:#x} and give a kit with prebuilt/loaders/{base:x}.efi (--darwin)')
             driver = OcUsbLib.entry(C.load(efi)['UEFI'].get('Usb', {}))
             return base, OcBootImageLib.payload([('loader.efi', loader), *([(OcUsbLib.ENTRY, driver)] if driver else [])],
                                                 cmdline, usb=True)
@@ -282,6 +331,60 @@ def for_place(efi: Path, target: str, stock: bytes, base: int | None, payload_bl
         return OcAvbLib.sealed(image, stock, target)
     except (OcDuetLib.DuetError, OcDualLib.DualError, OcAvbLib.AvbError, OcBootImageLib.ImageError, OcLkLib.LkError) as error:
         raise Stop(f'Nothing was written: {error}')
+
+
+def check_place(image: bytes, stock: bytes, target: str) -> list[str]:
+    """IMAGE, packed for TARGET's place, checked against STOCK before anything is written: the header the
+    bootloader reads (version, page, os_version, command line) unchanged, a kernel that decompresses to
+    OpenDuet, and an AVB hash footer whose digest is the image's. Stop on any of those; the lines returned
+    say what was packed. A ramdisk-only stock recovery (GKI: started with boot's kernel) is named, not
+    refused: the image puts OpenDuet in the recovery kernel slot with a dummy ramdisk, so a bootloader that
+    always takes the kernel from boot for a recovery start never runs it -- Linux boots with no init and the
+    phone drops to fastboot with the misc note still set (chenfeng, 2026-12-20, stock-format image included).
+    tools/verify-recovery-install.py compares the whole diff, vbmeta and vendor_boot included, off the phone."""
+    try:
+        was, now = OcBootImageLib.header_of(stock), OcBootImageLib.header_of(image)
+        parts = OcBootImageLib.parts_of(image)
+        packing, kernel = OcBootImageLib.unpack_kernel(OcLkLib.mtk_unwrap(parts.kernel))
+    except OcBootImageLib.ImageError as error:
+        raise Stop(f'Nothing was written: the packed image does not read back ({error})')
+    for field in ('version', 'page', 'os_version', 'cmdline'):
+        if was[field] != now[field]:
+            raise Stop(f'Nothing was written: the packed image changed the header {field} '
+                       f'({was[field]!r} to {now[field]!r})')
+    if kernel[OcDuetLib.CONFIG_AT:OcDuetLib.CONFIG_AT + 4] != b'ODCF':
+        raise Stop('Nothing was written: the packed kernel does not decompress to OpenDuet')
+    if len(image) > len(stock):
+        raise Stop(f'Nothing was written: {size_text(len(image))} does not fit in {size_text(len(stock))}')
+    lines = [f'header v{now["version"]}, kernel {size_text(now["kernel_size"])} '
+             f'({packing or "plain"}, {size_text(len(kernel))} unpacked), ramdisk {size_text(now["ramdisk_size"])}']
+    try:
+        footer = OcAvbLib.read_footer(image)
+    except OcAvbLib.AvbError as error:
+        raise Stop(f'Nothing was written: the AVB footer does not read back ({error})')
+    if footer:
+        original, offset, size = struct.unpack_from('>QQQ', image[-64 + 12:])
+        for tag, body in OcAvbLib.descriptors(image[offset:offset + size]):
+            if tag != OcAvbLib.HASH_TAG:
+                continue
+            image_size, algorithm, name_len, salt_len, digest_len, _ = struct.unpack_from('>Q32sIIII', body, 16)
+            at = 16 + 8 + 32 + 16 + 60
+            name = body[at:at + name_len].decode(errors='replace')
+            salt = body[at + name_len:at + name_len + salt_len]
+            digest = body[at + name_len + salt_len:at + name_len + salt_len + digest_len]
+            if algorithm.split(b'\0')[0] == b'sha256' and \
+                    hashlib.sha256(salt + image[:image_size]).digest() != digest:
+                raise Stop(f'Nothing was written: the AVB hash descriptor for {name!r} does not match the image')
+            lines.append(f'AVB footer: hash descriptor for {name!r}, image {size_text(original)}, digest checked')
+    else:
+        lines.append('AVB footer: none (the stock partition has none either)' if not OcAvbLib.read_footer(stock)
+                     else 'AVB footer: none, though the stock partition has one')
+    if target == 'recovery' and not was['kernel_size']:
+        lines.append('the stock recovery has no kernel of its own (GKI, started with boot\'s kernel): this image '
+                     'relies on the bootloader using a kernel placed in recovery. If it always takes boot\'s, '
+                     'OpenDuet never runs and the phone loops to fastboot; the copy in Download/Darwin-backup '
+                     'goes back with fastboot flash recovery. Compare first: tools/verify-recovery-install.py')
+    return lines
 
 
 def logs_of(efi: Path) -> Path:

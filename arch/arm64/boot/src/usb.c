@@ -125,17 +125,82 @@ usb_start(int adb)
 }
 
 /*
+ * A transfer that finished while the other endpoint was being waited for. handle_event() tells of
+ * each completion once and clears it, so a wait that only looks for its own endpoint throws the
+ * other's away: chenfeng dual 2026-12-20, the host's OKAY to a log chunk completed while the next
+ * chunk's IN transfer was waited for, adb_write() then waited for an OKAY that had already come,
+ * and the picker froze inside usb_poll_command() past its countdown. Kept here, one a way, for
+ * whoever waits for that endpoint next (the bytes are already in the buffer it was queued with).
+ */
+static int usb_rx_queued;       /* a receive is with the controller: usb_poll_command()'s, or a timed-out usb_rx_until()'s */
+
+static struct {
+	int done;
+	uint32_t status;
+	uint64_t bytes;
+} usb_pending[2];               /* [0] OUT, [1] IN */
+
+static unsigned
+usb_way_of(uint8_t endpoint)
+{
+	return endpoint == USB_EP_IN ? 1 : 0;
+}
+
+static void
+usb_stash(const usb_device_event_data *data)
+{
+	unsigned way = usb_way_of((uint8_t)data->transfer.endpoint_index);
+
+	usb_pending[way].done = 1;
+	usb_pending[way].status = data->transfer.status;
+	usb_pending[way].bytes = data->transfer.bytes_completed;
+}
+
+/* one event for usb_poll_command(): a stashed OUT completion first; an IN one is stashed, not told */
+static void
+usb_poll_event(uint32_t *msg, uint64_t *size, usb_device_event_data *data)
+{
+	*msg = UsbDeviceEventNoEvent;
+	*size = 0;
+	if (usb_pending[0].done) {
+		usb_pending[0].done = 0;
+		*msg = UsbDeviceEventTransferNotification;
+		*size = sizeof(data->transfer);
+		data->transfer.status = usb_pending[0].status;
+		data->transfer.endpoint_index = USB_EP_OUT;
+		data->transfer.bytes_completed = usb_pending[0].bytes;
+		data->transfer.data_buffer = usb_rx_buf;
+		return;
+	}
+	USB->handle_event(msg, size, data);
+	if (*msg == UsbDeviceEventDeviceStateChange) {
+		usb_pending[0].done = usb_pending[1].done = 0;
+		usb_rx_queued = 0;
+	} else if (*msg == UsbDeviceEventTransferNotification && data->transfer.endpoint_index == USB_EP_IN) {
+		usb_stash(data);
+		*msg = UsbDeviceEventNoEvent;
+		*size = 0;
+	}
+}
+
+/*
  * Pump controller events until a transfer on `endpoint` finishes.
- * Returns the byte count, or -1 if the transfer was cancelled or the cable
- * state changed. Keeps the watchdog fed while idle.
+ * Returns the byte count, or -1 if the transfer was cancelled, the cable
+ * state changed, or UNTIL (a counter reading, 0 for no limit) passed.
+ * Keeps the watchdog fed while idle.
  */
 static int64_t
-usb_wait(uint8_t endpoint)
+usb_wait_until(uint8_t endpoint, uint64_t until)
 {
 	/* static: a long transfer is many short waits, and the watchdog must be fed across them */
 	static uint64_t last_pet;
 	uint64_t freq = READ_SYSREG(CNTFRQ_EL0), began = READ_SYSREG(CNTVCT_EL0);
+	unsigned way = usb_way_of(endpoint);
 
+	if (usb_pending[way].done) {
+		usb_pending[way].done = 0;
+		return usb_pending[way].status == UsbDeviceTransferStatusCompleteOK ? (int64_t)usb_pending[way].bytes : -1;
+	}
 	for (;;) {
 		uint32_t msg = UsbDeviceEventNoEvent;
 		uint64_t size = 0;
@@ -150,14 +215,23 @@ usb_wait(uint8_t endpoint)
 		}
 		if (msg == UsbDeviceEventDeviceStateChange) {
 			usb_connected = (data.device_state == UsbDeviceStateConnected);
+			usb_pending[0].done = usb_pending[1].done = 0;
+			usb_rx_queued = 0;
 			return -1;
 		}
 		/* with a kernel running, a host that went away must not keep this core from watching it */
 		if (running_live != NULL && READ_SYSREG(CNTVCT_EL0) - began > 3 * freq) {
 			return -1;
 		}
-		if (msg == UsbDeviceEventTransferNotification && data.transfer.endpoint_index == endpoint) {
-			return data.transfer.status == UsbDeviceTransferStatusCompleteOK ? (int64_t)data.transfer.bytes_completed : -1;
+		if (msg == UsbDeviceEventTransferNotification) {
+			if (data.transfer.endpoint_index == endpoint) {
+				return data.transfer.status == UsbDeviceTransferStatusCompleteOK ?
+				    (int64_t)data.transfer.bytes_completed : -1;
+			}
+			usb_stash(&data);       /* the other way finished meanwhile: kept, not thrown away */
+		}
+		if (until != 0 && READ_SYSREG(CNTVCT_EL0) >= until) {
+			return -1;
 		}
 		if (READ_SYSREG(CNTVCT_EL0) - last_pet > freq) {
 			last_pet = READ_SYSREG(CNTVCT_EL0);
@@ -169,17 +243,39 @@ usb_wait(uint8_t endpoint)
 	}
 }
 
-static int usb_rx_queued;       /* usb_poll_command() has left the receive for the next command with the controller */
+static int64_t
+usb_wait(uint8_t endpoint)
+{
+	return usb_wait_until(endpoint, 0);
+}
+
+static int64_t
+usb_rx_until(uint8_t *buf, uint64_t len, uint64_t until)
+{
+	int64_t n;
+
+	if (usb_pending[0].done) {
+		usb_rx_queued = 0;
+		return usb_wait_until(USB_EP_OUT, until);       /* already here, in the buffer it was queued with */
+	}
+	if (!usb_rx_queued) {
+		if (EFI_ERROR(USB->send(USB_EP_OUT, len, buf))) {
+			return -1;
+		}
+		usb_rx_queued = 1;
+	}
+	n = usb_wait_until(USB_EP_OUT, until);
+	if (n >= 0 || !usb_connected) {
+		usb_rx_queued = 0;      /* done, or the cable went and the controller cancelled it */
+	}
+	/* a timeout leaves it queued: the next call waits on the same receive, not a second one */
+	return n;
+}
 
 static int64_t
 usb_rx(uint8_t *buf, uint64_t len)
 {
-	if (usb_rx_queued) {
-		usb_rx_queued = 0;      /* (every command is received the same way, into the same buffer) */
-	} else if (EFI_ERROR(USB->send(USB_EP_OUT, len, buf))) {
-		return -1;
-	}
-	return usb_wait(USB_EP_OUT);
+	return usb_rx_until(buf, len, 0);
 }
 
 static int64_t
@@ -188,6 +284,7 @@ usb_tx(const uint8_t *data, uint64_t len)
 	if (data != usb_tx_buf) {
 		memcpy(usb_tx_buf, data, len);
 	}
+	usb_pending[1].done = 0;        /* a completion stashed from before is not this transfer's */
 	if (EFI_ERROR(USB->send(USB_EP_IN, len, usb_tx_buf))) {
 		return -1;
 	}

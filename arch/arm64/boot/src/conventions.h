@@ -10,7 +10,8 @@
 #define PAYLOAD_MAGIC       0x50554E58u /* "XNUP" */
 
 struct payload_header { uint32_t magic; uint32_t size; };
-struct payload_entry { char name[16]; uint32_t size; uint32_t reserved; };
+struct payload_entry { char name[16]; uint32_t size; uint32_t reserved; }; /* reserved: 0, or the unpacked
+	size of an LZ4-squeezed ramdisk/resident entry (payload.c, run.c) */
 
 #define KERNEL_VIRT_BASE    0xFFFFFFF004000000ULL /* boot_args.virtBase */
 #define KERNEL_LINK_OFFSET  0x03000000ULL         /* kernel text sits 48 MB above the base */

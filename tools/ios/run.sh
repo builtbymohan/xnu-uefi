@@ -8,6 +8,9 @@
 #   tools/ios/run.sh check         the phone and what has been built; changes nothing
 #   tools/ios/run.sh system        the system image into the phone's RAM (some minutes over USB 2; in pieces under 4 GiB)
 #   tools/ios/run.sh run [SECS]    the kernel started; its log fetched as it runs, until it comes back (default 600 s)
+#                                  (ARGS with root_apfs=DEV: no system push -- the payload carries flashboot.apfs as
+#                                   its resident image, md0, the small image md1, and ufs=2 is added if absent, so
+#                                   the system is read from the phone's flash: the persistent boot, tested from RAM)
 #   tools/ios/run.sh log           the loader's log, and the kernel's so far
 #   tools/ios/run.sh screen [PNG]  a picture of the phone's screen
 #   tools/ios/run.sh stop          the kernel asked to come back to the loader
@@ -20,6 +23,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 LOGS=${LOGS:-$DK/logs}
 SYSTEM=${SYSTEM:-$IOS/system27-ram.apfs}
 SMALL=${SMALL:-$IOS/root26-darwin.apfs}
+FLASHBOOT=${FLASHBOOT:-$IOS/flashboot.apfs}
 IDENTITY=${IDENTITY:-$IOS/identity.bin}
 PROFILE=${PROFILE-phone_first}
 mkdir -p "$LOGS"
@@ -86,6 +90,24 @@ boot = found.get(sys.argv[1], {}).get('boot', {})
 print(' '.join(boot.get('bootargs', [])), f"cpus={boot['cpus']}" if boot.get('cpus') else '')
 PY
 ) || die "$BOARD: no package of it here (arch/arm64/boot/dts)"
+	# (PICKER=SECONDS: the loader's menu before Darwin, keys from the package: spmi { } + buttons { };
+	#  Misc > Boot > ShowPicker alone does nothing here -- that config feeds the dual image, and even there
+	#  LOADER_PICKER gates it; a RAM payload's arguments are these, so the picker is asked for here)
+	if [ -n "${PICKER:-}" ]; then
+		local pick
+		pick=$(cd "$OC_REPO" && "$PYTHON3" - "$BOARD" "$PICKER" <<'PYEOF'
+import sys
+sys.path.insert(0, 'tools')
+import boards
+socs, found = boards.usable(sys.argv[1], 'run.sh')
+board = found[sys.argv[1]]
+spmi, keys = socs[sys.argv[1]]['spmi'], board['buttons']
+values = (spmi['core'], spmi['cnfg'], spmi['observer'], spmi.get('ee', 0), keys['pon'], keys['volume_up'])
+print(f"picker={sys.argv[2]} pickerkeys=" + ','.join(f'0x{v:x}' for v in values))
+PYEOF
+) || die "$BOARD: no spmi/buttons for the picker"
+		own="$own $pick"
+	fi
 	[ -z "$PROFILE" ] || profile=$(cd "$KERNEL_TREE" && "$PYTHON3" tools/defconfig.py "$PROFILE")
 	# (one of each name, the last given: the profile's over the board's, ARGS and what run.sh adds over both)
 	# (and Bluetooth off, though its firmware is in the small image: bt=2 has not been tried on a phone this way. ARGS=bt=2)
@@ -153,15 +175,28 @@ run)
 	board
 	secs=${2:-600}
 	a=$(args "loader_return_after=$secs" "epoch=$(date +%s)")
+	# root_apfs=DEV: the system is on the phone's flash, not pushed. The payload then carries flashboot.apfs as its
+	# resident image (md0, stage0; the small image is md1, init switches root to /dev/DEV), as the flashed EFI does,
+	# and the kernel reads the flash through the loader, which only serves that with ufs=2 (run.c block_start).
+	resident=
+	case " $a " in
+	*" root_apfs="*)
+		[ -s "$FLASHBOOT" ] || die "no $FLASHBOOT: tools/ios/build.sh small $BOARD"
+		resident="resident=$FLASHBOOT"
+		case " $a " in *" ufs="*) ;; *) a="$a ufs=2" ;; esac
+		say "root on the flash: resident $(basename "$FLASHBOOT"), no system push" ;;
+	esac
 	say "$BOARD: $a"
 	# which of the phone's firmware the loader reads for the kernel, from the phone's partitions (fwread.c): the board
 	# package's own names; the loader adds what the phone's device tree says it has
 	fwlist "$DK/run-firmware.txt"
+	# shellcheck disable=SC2086  # (resident=FILE or nothing)
 	"$PYTHON3" "$KERNEL_TREE/arch/arm64/boot/mkpayload.py" -o "$DK/run-payload.bin" kernel="$KERNEL" ramdisk="$SMALL" \
-		identity="$IDENTITY" firmware="$DK/run-firmware.txt" --cmdline "$a" > /dev/null
+		$resident identity="$IDENTITY" firmware="$DK/run-firmware.txt" --cmdline "$a" > /dev/null
 	stamp=$(date +%H%M%S)
 	if [ -n "$SERIAL" ]; then
-		ua shell images | grep -q '^system *none' && die "no system in the phone's RAM: run.sh system first"
+		[ -n "$resident" ] || ! ua shell images | grep -q '^system *none' ||
+			die "no system in the phone's RAM: run.sh system first"
 		ua push "$DK/run-payload.bin" /ram/ > /dev/null || die "the push failed"
 		ua shell start
 		# (the loader stays on a core of its own and answers adb while the system runs: its log, as it grows)

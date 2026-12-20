@@ -7,6 +7,8 @@ struct payload_info {
 	uint32_t kernel_size;
 	const uint8_t *ramdisk;
 	uint32_t ramdisk_size;
+	uint32_t ramdisk_unpacked;      /* nonzero: the ramdisk entry is an LZ4 block of this many bytes (the
+	                                 * entry's reserved word), inflated where it is copied to (run.c) */
 	const char *cmdline;
 	uint64_t checkpoint;
 	uint64_t forced_base;
@@ -14,6 +16,7 @@ struct payload_info {
 	const uint8_t *resident;        /* a root image for the resident address carried in the payload itself, copied there by
 	                                 * the loader: what a UEFI with no USB for it (Darwin OpenCore's OpenDuet) cannot stage */
 	uint32_t resident_size;
+	uint32_t resident_unpacked;     /* as ramdisk_unpacked, for the resident image */
 	const char *firmware;           /* the phone's firmware to read for the kernel, a pattern a line (fwread.c) */
 	uint32_t firmware_size;
 	const uint8_t *identity;        /* which iPhone Darwin is told it runs on (identity_given.c), when the payload says */
@@ -208,6 +211,19 @@ parse_payload(struct payload_info *pi, int verbose)
 			print("payload entry '%s' says %x bytes, %x are left: the payload is damaged\n", name, (uint64_t)e->size, left);
 			return payload_damaged(pi);
 		}
+		/* The reserved word is the unpacked size of an LZ4-squeezed entry, and only the two images the
+		 * loader copies to a place of their own may be squeezed (run.c inflates them there): anywhere
+		 * else it is a payload this loader does not understand, said rather than read squeezed. (The
+		 * squeeze is how a plain dual pair fits its boot partition: chenfeng 2026-12-20.) */
+		if (e->reserved != 0 && !str_eq(name, "ramdisk") && !str_eq(name, "resident")) {
+			print("payload entry '%s' is squeezed and only ramdisk/resident may be: the payload is damaged\n", name);
+			return payload_damaged(pi);
+		}
+		if (e->reserved != 0 && (e->reserved <= e->size || (uint64_t)e->reserved > PAYLOAD_MAX_SIZE)) {
+			print("payload entry '%s' squeezed to %x of %x: the payload is damaged\n", name,
+			    (uint64_t)e->size, (uint64_t)e->reserved);
+			return payload_damaged(pi);
+		}
 		if ((str_eq(name, "cmdline") || str_eq(name, "physbase") || str_eq(name, "rdres") || str_eq(name, "checkpoint")) &&
 		    !payload_text(text, e->size)) {
 			print("payload entry '%s' has no end to its text: the payload is damaged\n", name);
@@ -216,6 +232,7 @@ parse_payload(struct payload_info *pi, int verbose)
 		if (str_eq(name, "ramdisk")) {
 			pi->ramdisk = p + sizeof(*e);             /* becomes /dev/md0, the root device */
 			pi->ramdisk_size = e->size;
+			pi->ramdisk_unpacked = e->reserved;
 		} else if (str_eq(name, "kernel")) {
 			pi->kernel = p + sizeof(*e);
 			pi->kernel_size = e->size;
@@ -230,6 +247,7 @@ parse_payload(struct payload_info *pi, int verbose)
 		} else if (str_eq(name, "resident")) {
 			pi->resident = p + sizeof(*e);           /* becomes /dev/md0, the payload's ramdisk md1 (run.c) */
 			pi->resident_size = e->size;
+			pi->resident_unpacked = e->reserved;
 		} else if (str_eq(name, "identity")) {
 			pi->identity = p + sizeof(*e);           /* made from the IPSW of whoever boots it: identity_given.c */
 			pi->identity_size = e->size;

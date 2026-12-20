@@ -1,0 +1,17 @@
+{
+  "family": "sm8xxx",
+  "soc": "sm8635",
+  "marketing_name": "Qualcomm Snapdragon 8s Gen 3 (cliffs)",
+  "gpu": "Adreno 735",
+  "cpus": 8,
+  "default_defconfig": "qcom_generic",
+  "bootargs": [
+    "-v",
+    "console_screen=1",
+    "console_scale=2",
+    "launchd_unsecure_cache=1",
+    "cpus=1",
+    "thermal=0"
+  ],
+  "notes": "First bring-up profile for cliffs: single core, no thermal control, no features. USB adb in the UEFI was seen working on chenfeng (2026-12-20); no Darwin boot yet."
+}

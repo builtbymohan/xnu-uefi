@@ -74,6 +74,9 @@ class LocalDevice(Device):
             pass
         return None
 
+    def stage(self, local: Path, say=None) -> str:
+        return str(local)          # this machine is the phone: the file is already there
+
     def pull(self, remote: str, local: Path, timeout: int = 1800) -> bool:
         local.parent.mkdir(parents=True, exist_ok=True)
         with open(local, 'wb') as out:

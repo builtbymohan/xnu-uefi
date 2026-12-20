@@ -21,6 +21,7 @@ from . import OcBootImageLib, OcDuetLib, OcLkLib
 SOURCE = Path(__file__).resolve().parents[1] / 'Platform/OpenPick/OpenPick.S'
 MARK = b'OPCK'                      # at 0x40 of a composed kernel
 CONFIG = struct.Struct('<4sIQQQ')   # OpenPick.S, from 0x40
+KEYS = struct.Struct('<6Q')         # config version 2, after CONFIG: pickerkeys= for the volume-up signal
 SLOT = 2 << 20                      # the alignment an arm64 kernel is placed by
 ANYWHERE = 8                        # an arm64 header's flag: the kernel runs wherever it is put (Linux 4.6)
 
@@ -84,7 +85,7 @@ def taken_apart(kernel: bytes) -> tuple[str, bytes]:
         packing, image = OcBootImageLib.unpack_kernel(OcLkLib.mtk_unwrap(kernel))
         if composed(image):
             _, version, at, _, size = CONFIG.unpack_from(image, 0x40)
-            if version != 1 or at + size > len(image):
+            if version not in (1, 2) or at + size > len(image):
                 raise DualError('the picker\'s config is not sound')
             image = OcBootImageLib.unpack_kernel(image[at:at + size])[1]
     except OcBootImageLib.ImageError as error:
@@ -93,10 +94,13 @@ def taken_apart(kernel: bytes) -> tuple[str, bytes]:
 
 
 def compose(pick: bytes, stock: bytes, darwin: bytes, cmdline: str = '', versions: tuple[int, ...] = (3,),
-            lk: bool = False) -> bytes:
+            lk: bool = False, pack: str | None = None, keys: tuple[int, ...] | None = None) -> bytes:
     """The phone's boot image STOCK with both. DARWIN is OpenDuet, configured, with the payload behind it. CMDLINE is added
     to the boot image's own. VERSIONS: the headers taken (3 alone where nobody has looked at how this phone tells the
-    picker what it starts). LK: its bootloader puts the parts where the header says."""
+    picker what it starts). LK: its bootloader puts the parts where the header says. KEYS: pickerkeys= (core, cnfg,
+    observer, ee, pon, volume-up) for a phone whose recovery has a partition of its own, where ABL marks no normal
+    start and volume up + power never reaches boot (chenfeng): OpenPick reads the keys itself, volume up held in
+    its window starts Darwin and anything else Android, the arguments not consulted (config version 2)."""
     if pick[0x40:0x44] != MARK:
         raise DualError('not an OpenPick image')
     if darwin[56:60] != b'ARMd' or darwin[0x40:0x44] != b'ODCF':
@@ -115,20 +119,34 @@ def compose(pick: bytes, stock: bytes, darwin: bytes, cmdline: str = '', version
         raise DualError('the Android kernel\'s header does not say how large it is in memory')
     if not flags & ANYWHERE:
         raise DualError('the Android kernel (older than Linux 4.6) has to be where the bootloader puts it, not behind another')
-    darwin_at = SLOT + len(android) + (-len(android) % SLOT)
+    android_span = max(len(android), image_size)
+    darwin_at = SLOT + android_span + (-android_span % SLOT)
     head = bytearray(pad(pick, 4096))
     if len(head) > SLOT // 2:
         raise DualError('OpenPick is too large')
     span = max(SLOT + image_size, darwin_at + struct.unpack_from('<Q', darwin, 16)[0])
     struct.pack_into('<QQQ', head, 8, text_offset, span, flags)
-    CONFIG.pack_into(head, 0x40, MARK, 1, SLOT, darwin_at, len(android))
-    kernel = pad(pad(bytes(head), SLOT) + android, SLOT) + darwin
+    if keys is not None and (len(keys) != 6 or not all(keys[:3]) or keys[3] >= 8 or not keys[4] or not keys[5]):
+        raise DualError('pickerkeys= for OpenPick is six values: core, cnfg, observer, ee, pon, volume-up')
+    CONFIG.pack_into(head, 0x40, MARK, 2 if keys else 1, SLOT, darwin_at, len(android))
+    if keys:
+        KEYS.pack_into(head, 0x40 + CONFIG.size, *keys)
+    kernel = (pad(bytes(head), SLOT) + android).ljust(darwin_at, b'\0') + darwin
     if lk:
         clash = OcLkLib.overlap(OcLkLib.addresses_of(stock), span, len(parts.ramdisk))
         if clash:
             raise DualError(f'where this phone\'s boot image is loaded: {clash}')
     # (header 3 and 4: plain where it was gzip, as it starts on the phone this was tried on)
     packing = '' if boot['version'] >= 3 and packing == 'gzip' else packing
+    if pack is not None:
+        # PACK says how the composed kernel is packed, whatever the stock one was. 'gzip' is how a pair that
+        # does not fit plain fits at all (chenfeng: OpenPick 2 MiB + Android 33.8 MiB plain + OpenDuet and its
+        # payload 61 MiB = 99 MiB in a 96 MiB boot partition; gzipped the pair is well under). Whether this
+        # phone's ABL inflates a boot kernel is not assumed: the image is made offline and tried from RAM
+        # (fastboot boot, darwin.pick=android / darwin.pick=darwin) before anything is written.
+        if pack not in ('', 'gzip'):
+            raise DualError(f'packing the pair as {pack!r} is not done here')
+        packing = pack
     image = bytearray(OcBootImageLib.with_parts(
         stock, OcLkLib.mtk_like(parts.kernel, OcBootImageLib.pack_kernel(packing, kernel, trees)), parts.ramdisk))
     if cmdline:

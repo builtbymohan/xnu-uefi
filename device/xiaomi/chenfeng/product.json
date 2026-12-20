@@ -1,0 +1,36 @@
+{
+  "codename": "chenfeng",
+  "vendor": "xiaomi",
+  "title": "Xiaomi 14 Civi",
+  "product": "darwin_chenfeng",
+  "soc": "sm8635",
+  "soc_family": "sm8xxx",
+  "cpus": 8,
+  "display": {
+    "width": 1236,
+    "height": 2750
+  },
+  "default_defconfig": "qcom_generic",
+  "boot": {
+    "fastboot_product": "chenfeng",
+    "header_version": 1,
+    "page": 4096,
+    "ab": true
+  },
+  "bootargs": [
+    "-v",
+    "cpus=1",
+    "console_screen=1",
+    "console_scale=2",
+    "launchd_unsecure_cache=1",
+    "thermal=0"
+  ],
+  "apple": {
+    "name": "iPhone 11",
+    "model": "iPhone12,1",
+    "system": "iOS",
+    "build": "24B119"
+  },
+  "gpu": "Adreno 735",
+  "framebuffer": "0xE3940000"
+}

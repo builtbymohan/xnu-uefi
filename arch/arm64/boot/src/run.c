@@ -73,6 +73,30 @@ show_boot_logo(const uint8_t *logo, uint32_t size)
 	flush_dcache(SCREEN.base, SCREEN.base + (uint64_t)SCREEN.stride * SCREEN.height);
 	return y0 + h + h / 3;
 }
+/*
+ * An image of the payload (ramdisk, resident) to where the kernel is told of it: copied, or inflated
+ * there when its entry is LZ4-squeezed (UNPACKED nonzero, payload.c). Inflating over the squeezed bytes
+ * themselves would eat what is still to read, so an overlap is refused, said, not started.
+ */
+static int
+place_image(uint8_t *at, const uint8_t *image, uint32_t size, uint32_t unpacked, const char *what)
+{
+	if (unpacked == 0) {
+		memcpy(at, image, size);
+		return 1;
+	}
+	if (at < image + size && image < at + unpacked) {
+		print("%s squeezed: where it inflates to overlaps the payload: not started\n", what);
+		return 0;
+	}
+	if (lz4_block(image, size, at, unpacked, unpacked) != (int64_t)unpacked) {
+		print("%s squeezed: it does not inflate to %x bytes: not started\n", what, (uint64_t)unpacked);
+		return 0;
+	}
+	print("%s inflated: %x squeezed, %x bytes\n", what, (uint64_t)size, (uint64_t)unpacked);
+	return 1;
+}
+
 static int
 run_kernel(int have_checkpoint, uint64_t checkpoint)
 {
@@ -93,10 +117,11 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 		checkpoint = pi.checkpoint;
 	}
 	platform_choose(&pi, firmware_fb_base);         /* (a payload sent over USB may describe the phone anew) */
-	if (picked_args[0] != 0) {                      /* what the picker added: behind the payload's own */
+	picker(pi.cmdline);                             /* the menu, if asked for: here, where every start passes (picker.c) */
+	if (picked_args[0] != 0 || picker_args[0] != 0) {      /* a USB start's, then the choice's: behind the payload's own */
 		static char line[4096];
 
-		format_into(line, sizeof(line), "%s %s", pi.cmdline, picked_args);
+		format_into(line, sizeof(line), "%s %s %s", pi.cmdline, picked_args, picker_args);
 		pi.cmdline = line;
 	}
 	const uint8_t *kernel = pi.kernel;
@@ -122,7 +147,8 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 	uint64_t kern_lo = vm_lo + slide, kern_hi = (vm_hi + slide + PAGE_SIZE_MAX - 1) & ~(PAGE_SIZE_MAX - 1);
 	/* The ramdisk must sit inside the kernel's static mapping, i.e. below topOfKernelData. */
 	uint64_t rd_pa = kern_hi;
-	uint64_t rd_size = (pi.ramdisk_size + PAGE_SIZE_MAX - 1) & ~(PAGE_SIZE_MAX - 1);
+	uint64_t rd_size = ((pi.ramdisk_unpacked ? pi.ramdisk_unpacked : pi.ramdisk_size) + PAGE_SIZE_MAX - 1) &
+	    ~(PAGE_SIZE_MAX - 1);
 	int rd_resident = 0;
 	/* A resident image next to a payload ramdisk: two disks (which is which is decided where the device tree is written). */
 	uint64_t rd1_pa = 0, rd1_size = 0;
@@ -143,15 +169,20 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 			print("a payload with both rdres and a resident image: not started\n");
 			return 0;
 		}
-		if (RESIDENT_RD_OFFSET + (uint64_t)pi.resident_size > win_size) {
+		uint32_t resident_whole = pi.resident_unpacked ? pi.resident_unpacked : pi.resident_size;
+
+		if (RESIDENT_RD_OFFSET + (uint64_t)resident_whole > win_size) {
 			print("resident image %x: past the RAM given to the kernel (%x bytes): not started\n",
-			    (uint64_t)pi.resident_size, win_size);
+			    (uint64_t)resident_whole, win_size);
 			return 0;
 		}
 		spilled = 0;
-		memcpy((void *)(phys_base + RESIDENT_RD_OFFSET), pi.resident, pi.resident_size);
-		resident_rd_size = pi.resident_size;
-		print("resident image from the payload: %x bytes\n", (uint64_t)pi.resident_size);
+		if (!place_image((uint8_t *)(phys_base + RESIDENT_RD_OFFSET), pi.resident, pi.resident_size,
+		    pi.resident_unpacked, "resident image")) {
+			return 0;
+		}
+		resident_rd_size = resident_whole;
+		print("resident image from the payload: %x bytes\n", (uint64_t)resident_whole);
 	}
 	if (resident_rd_size != 0) {
 		uint64_t res_pa = phys_base + RESIDENT_RD_OFFSET;
@@ -228,7 +259,9 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 		print("resident ramdisk at pa %x size %x\n", rd_pa, rd_size);
 	} else if (rd_size != 0) {
 		memset((void *)rd_pa, 0, rd_size);
-		memcpy((void *)rd_pa, pi.ramdisk, pi.ramdisk_size);
+		if (!place_image((uint8_t *)rd_pa, pi.ramdisk, pi.ramdisk_size, pi.ramdisk_unpacked, "ramdisk")) {
+			return 0;
+		}
 		print("ramdisk at pa %x size %x\n", rd_pa, rd_size);
 	}
 	if (rd1_size != 0) {
@@ -238,7 +271,7 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 	/* "bootcpu=N" among the kernel's arguments: run it on core N (see run_on_other_cpu) */
 	uint64_t this_mpidr = READ_SYSREG(MPIDR_EL1) & 0xFFFFFF, kernel_mpidr = this_mpidr;
 	/* "cpus=N" or "cpumask=M" there too: the kernel may have more cores than the one it starts on */
-	int more_cores = 0, battery_requested = 0, ufs_requested = 0;
+	int more_cores = 0, battery_requested = 0, ufs_requested = 0, bootcpu_given = 0, cpus_given = 0;
 	/* "torch=N" (not 0) there too: the phone's flashlight is the kernel's (bsd/dev/board/torch.c) */
 	int torch_requested = 0;
 	/* "cam=5" there too: the phone's wide camera is Darwin's (bsd/dev/board/camera.c) */
@@ -256,6 +289,10 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 	for (const char *c = pi.cmdline; *c; c++) {
 		if (starts_with(c, "bootcpu=") && (c == pi.cmdline || c[-1] == ' ') && c[8] >= '0' && c[8] <= '7') {
 			kernel_mpidr = (uint64_t)(c[8] - '0') << PLAT->core_shift;
+			bootcpu_given = 1;
+		}
+		if (starts_with(c, "cpus=") && (c == pi.cmdline || c[-1] == ' ') && c[5] >= '0' && c[5] <= '9') {
+			cpus_given = c[5] - '0';
 		}
 		more_cores |= (starts_with(c, "cpus=") || starts_with(c, "cpumask=")) && (c == pi.cmdline || c[-1] == ' ');
 		battery_requested |= starts_with(c, "battery=1") && (c == pi.cmdline || c[-1] == ' ') &&
@@ -281,6 +318,19 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 		}
 		hc_requested |= starts_with(c, "ufs_native=") && (c == pi.cmdline || c[-1] == ' ') && c[11] >= '1' &&
 		    c[11] <= '9';
+	}
+	/*
+	 * No bootcpu= named, but more than one core given: the kernel goes on the last of them, and
+	 * this core stays the loader's -- answering adb, polling the block mailbox (ufs=2), holding
+	 * the kernel's log for "adb shell log". On this core instead, all of that is gone the moment
+	 * the kernel starts (chenfeng dual 2026-12-20: cpus=8, no bootcpu, panic, adb log only the
+	 * picker snapshot; the RAM persistent boot with bootcpu=7 worked). Compose adds it too
+	 * (OcConfigurationLib.with_bootcpu); this covers images composed before that.
+	 */
+	if (!bootcpu_given && cpus_given >= 2) {
+		kernel_mpidr = (uint64_t)(cpus_given - 1) << PLAT->core_shift;
+		print("no bootcpu= given: the kernel runs on core %d, this core stays the loader's\n",
+		    (uint64_t)(cpus_given - 1));
 	}
 	if (battery_requested) {
 		charger_start();

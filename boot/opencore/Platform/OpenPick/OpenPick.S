@@ -14,6 +14,10 @@
  * tree, no androidboot. argument anywhere, charging while powered off.
  * darwin.pick=darwin and darwin.pick=android say which by name (a boot image's own command line: for a try with
  * "fastboot boot", which is a normal start).
+ * Config version 2 also carries pickerkeys= (core, cnfg, observer, ee, pon, volume-up): on a phone whose
+ * recovery has a partition of its own (chenfeng) ABL marks nothing and volume up + power never reaches boot,
+ * so OpenPick reads the keys itself for two and a half seconds (Bootconfig.c): volume up held once the logo
+ * is up starts Darwin, volume down or no key starts Android.
  *
  * The MMU is off here: memory is read a byte at a time. The stack is the end of this program's own 2 MiB. x0 to x3 reach the next program as ABL
  * gave them.
@@ -32,13 +36,15 @@ _head:
 
 	/* 0x40: filled in when the image is composed (OcDualLib.py) */
 	.ascii	"OPCK"
-	.long	1                       /* version */
+	.long	1                       /* version: 2 when pickerkeys follow */
 android_at:
 	.quad	0                       /* the Android kernel, from _head */
 darwin_at:
 	.quad	0                       /* OpenDuet, from _head */
 android_size:
 	.quad	0                       /* the Android kernel's bytes: to take it out again */
+pick_keys:
+	.quad	0, 0, 0, 0, 0, 0        /* version 2: pickerkeys=, for the volume-up signal */
 
 	.balign	0x80
 start:
@@ -129,6 +135,17 @@ at_d:
 	b	on
 
 looked:
+	adr	x4, _head
+	ldr	w5, [x4, #0x44]         /* the config's version */
+	cmp	w5, #2
+	b.ne	no_keys
+	add	x4, x4, #0x1f0, lsl #12
+	mov	sp, x4
+	adr	x0, pick_keys
+	bl	darwin_key_held
+	cbnz	w0, to_darwin
+	b	to_android              /* the keys were read: no volume up is Android, whatever the arguments say */
+no_keys:
 	tbnz	x26, #1, to_android
 	adr	x4, _head
 	add	x4, x4, #0x1f0, lsl #12

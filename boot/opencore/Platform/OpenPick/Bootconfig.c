@@ -125,3 +125,146 @@ int recovery_asked(const uint8_t *tree, const uint8_t *tree_end, int in_tree)
 	}
 	return seen || in_tree;
 }
+
+/*
+ * The key signal for a phone whose recovery has a partition of its own (chenfeng): ABL never marks a normal
+ * start and volume up + power goes to that recovery, never to boot, so force_normal_boot tells OpenPick
+ * nothing. Instead OpenPick itself reads the keys -- the same SPMI arbiter and PMIC peripherals, read-only,
+ * as the loader's picker (arch/arm64/boot/src/picker.c) -- for a short window after ABL starts it: volume up
+ * held in that window (pressed once the logo is up, so ABL has already chosen a normal start) means Darwin;
+ * volume down means Android at once; neither means Android when the window ends. KEYS is pickerkeys=
+ * (core, cnfg, observer, ee, pon, volume-up), composed into the config (OcDualLib, config version 2).
+ * The MMU is off: device memory is read and written as it is, with a barrier each way.
+ */
+static uint32_t key_rd(uint64_t at)
+{
+	uint32_t value = *(volatile uint32_t *)(uintptr_t)at;
+
+	__asm__ volatile ("dsb sy" ::: "memory");
+	return value;
+}
+
+static void key_wr(uint64_t at, uint32_t value)
+{
+	__asm__ volatile ("dsb sy" ::: "memory");
+	*(volatile uint32_t *)(uintptr_t)at = value;
+}
+
+static uint64_t ticks(void)
+{
+	uint64_t value;
+
+	__asm__ volatile ("mrs %0, cntvct_el0" : "=r" (value));
+	return value;
+}
+
+static uint64_t tick_rate(void)
+{
+	uint64_t value;
+
+	__asm__ volatile ("mrs %0, cntfrq_el0" : "=r" (value));
+	return value;
+}
+
+/* COUNT (1 to 8) registers from REG on, through CHANNEL: 1 when the arbiter says the transfer was made */
+static int key_read(uint64_t channel, uint8_t reg, uint8_t *bytes, unsigned count)
+{
+	uint64_t from = ticks(), rate = tick_rate();
+	uint32_t status, data[2];
+
+	key_wr(channel, 1u << 27 | (uint32_t)reg << 4 | (count - 1));
+	do {
+		status = key_rd(channel + 0x08);
+	} while ((status & 1) == 0 && ticks() - from < rate / 500);
+	if ((status & 1) == 0 || (status & 0xe) != 0) {
+		return 0;
+	}
+	data[0] = key_rd(channel + 0x18);
+	data[1] = count > 4 ? key_rd(channel + 0x1c) : 0;
+	for (unsigned i = 0; i < count; i++) {
+		bytes[i] = (uint8_t)(data[i / 4] >> (8 * (i % 4)));
+	}
+	return 1;
+}
+
+struct key_bus {
+	uint64_t core, cnfg, observer, ee;
+	int v7;
+};
+
+/* the channel of the peripheral ID (slave << 8 | peripheral) to read it through; 0 when none is */
+static uint64_t key_channel(const struct key_bus *bus, uint64_t id, unsigned channels)
+{
+	uint64_t found = 0;
+
+	for (unsigned n = 0; n < channels; n++) {
+		uint32_t map = key_rd(bus->core + (bus->v7 ? 0x2000 : 0x900) + 4 * n);
+
+		if (map == 0 || ((map >> 8) & 0xfff) != id) {
+			continue;
+		}
+		if (found == 0 || (key_rd(bus->cnfg + (bus->v7 ? 0 : 0x700) + 4 * n) & 7) == bus->ee) {
+			found = bus->v7 ? bus->observer + 0x8000 * bus->ee + 0x20 * n
+			    : bus->observer + 0x10000 * bus->ee + 0x80 * n;
+		}
+	}
+	return found;
+}
+
+/* 1: volume up was held in the window -- Darwin. 0: Android (volume down, no key, or the keys unreadable). */
+int darwin_key_held(const uint64_t *keys)
+{
+	struct key_bus bus = { keys[0], keys[1], keys[2], keys[3], 0 };
+	uint32_t version, channels;
+	uint64_t pon, up, rate, until;
+	uint8_t is[2] = { 0, 0 }, setup[8], status, down_bit;
+	int has_up, held = 0;
+
+	if (bus.core == 0 || bus.cnfg == 0 || bus.observer == 0 || bus.ee >= 8 || keys[4] == 0 || keys[5] == 0) {
+		return 0;
+	}
+	version = key_rd(bus.core);
+	channels = key_rd(bus.core + 4) & 0x7ff;
+	bus.v7 = version >= 0x70000000u && version < 0x80000000u;
+	if (version < 0x50000000u || version >= 0x80000000u || channels == 0 ||
+	    channels > (bus.v7 ? 1024u : 512u)) {
+		return 0;
+	}
+	pon = key_channel(&bus, keys[4], channels);
+	if (pon == 0 || !key_read(pon, 0x04, is, 2) || is[0] != 0x01) {
+		return 0;
+	}
+	if (is[1] == 0x09) {
+		down_bit = 0x40;
+	} else if (is[1] == 0x01 || is[1] == 0x04) {
+		down_bit = 0x02;
+	} else {
+		return 0;
+	}
+	/* volume up is believed only if its pin is an enabled input with a pull-up (picker.c) */
+	up = key_channel(&bus, keys[5], channels);
+	has_up = up != 0 && key_read(up, 0x04, is, 2) && is[0] == 0x10 && is[1] >= 0x10 && is[1] <= 0x13 &&
+	    key_read(up, 0x40, setup, 8) && (setup[0] & 3) == 0 && (setup[2] & 7) < 4 && (setup[6] & 0x80) != 0;
+	if (!has_up) {
+		return 0;
+	}
+	rate = tick_rate();
+	until = ticks() + rate * 5 / 2;                 /* two and a half seconds to press volume up */
+	while (ticks() < until) {
+		if (key_read(pon, 0x10, &status, 1) && (status & down_bit)) {
+			return 0;                       /* volume down: Android, no waiting */
+		}
+		if (key_read(up, 0x10, &status, 1) && (status & 1) == 0) {
+			if (++held >= 3) {              /* three looks in a row, not a glitch */
+				return 1;
+			}
+		} else {
+			held = 0;
+		}
+		uint64_t wait = ticks() + rate / 50;    /* a look every 20 ms */
+
+		while (ticks() < wait) {
+		}
+	}
+	return 0;
+}

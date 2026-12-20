@@ -139,6 +139,7 @@ def backup(device: Device, target: str, folder: str = BACKUPS, say=print) -> dic
     """The copy of TARGET as the phone came with it: made now, or the one made before the last write when the partition
     still holds what was written. {file, original, written}"""
     block = ready(device, target)
+    say(f'  checksumming {Path(block).name} as it is now')
     current = sha256(device, block)
     record = record_of(device, folder, block)
     # (boot may also hold the pair of Android and Darwin that a computer wrote: then its copy is the one before it)
@@ -151,6 +152,7 @@ def backup(device: Device, target: str, folder: str = BACKUPS, say=print) -> dic
     file = f'{folder}/{re.sub(r"[^A-Za-z0-9_.-]", "_", codename)}-{Path(block).name}-{current[:12]}.img'
     say(f'  copying {Path(block).name} to {file}')
     done(device, f'dd if={quoted(block)} of={quoted(file)} bs=1048576 && sync')
+    say('  verifying the copy')
     if sha256(device, file) != current:
         raise DeviceError('the copy is not the same as the partition: nothing was written')
     record = {'file': file, 'original': current, 'written': ''}
@@ -158,9 +160,11 @@ def backup(device: Device, target: str, folder: str = BACKUPS, say=print) -> dic
     return record
 
 
-def write(device: Device, file: str, block: str) -> bool:
+def write(device: Device, file: str, block: str, say=print) -> bool:
     size = int(done(device, f'wc -c < {quoted(file)}').strip())
+    say(f'  dd into {Path(block).name} ({size >> 20} MiB), then sync')
     done(device, f'dd if={quoted(file)} of={quoted(block)} bs=1048576 conv=notrunc && sync')
+    say(f'  reading {Path(block).name} back and checksumming it')
     return sha256(device, block, size) == sha256(device, file)
 
 
@@ -184,26 +188,31 @@ def header_version(device: Device, file: str) -> int:
     return int(said[0]) if said and said[0].isdigit() else 0
 
 
-def starts_from_boot(device: Device, image: str, block: str):
+def starts_from_boot(device: Device, image: str, block: str, target: str = 'boot'):
     """A phone whose boot is of header version 3 or 4 does not start an older one from it: OpenDuet's image (version 1)
-    written there left a POCO X5 Pro in fastboot. From RAM it starts; from boot only the pair does (opencore dual)."""
+    written there left a POCO X5 Pro in fastboot. From RAM it starts; from boot only the pair does (opencore dual).
+    Recovery is the same (chenfeng, 2026-12-20: the RAM image in recovery_a, ABL dropped to fastboot every start and
+    marked the slot unbootable) -- there the image must be packed in the stock recovery's place (for_place)."""
     if header_version(device, block) in (3, 4) and header_version(device, image) < 3:
-        raise DeviceError('this phone does not start Darwin\'s image from boot (it would stay in fastboot): put Darwin '
-                          'beside Android instead ("Put Darwin on the volume key", opencore dual)')
+        raise DeviceError(f'this phone does not start Darwin\'s image from {target} (it would stay in fastboot): '
+                          + ('put Darwin beside Android instead ("Put Darwin on the volume key", opencore dual)'
+                             if target == 'boot' else
+                             'the image must be packed in the stock recovery\'s own format, not the RAM one'))
 
 
 def put(device: Device, file: str, block: str, record: dict, folder: str, say):
     """FILE into BLOCK, whose copy RECORD names: read back, and the copy back if it is not what was written."""
+    say('  checksumming the image')
     record['written'] = sha256(device, file)
     # (the record first: a write that is cut short is still known to be ours)
     keep_record(device, folder, block, record)
     ok = False
     try:
-        ok = write(device, file, block)
+        ok = write(device, file, block, say)
     finally:
         if not ok:
             say('  not what was written: putting the copy back')
-            if not write(device, record['file'], block):
+            if not write(device, record['file'], block, say):
                 raise DeviceError(f'THE COPY DID NOT GO BACK. Do not restart the phone. Write it from a computer: '
                                   f'{record["file"]}')
     if not ok:
@@ -249,13 +258,14 @@ def once(device: Device, image: Path, products: list[str], copied: bool = False,
     written.write_bytes(padded)
     say('  the way back kept in logdump')
     seek = ONCE_AT // 4096
-    done(device, f'dd if={quoted(note)} of={quoted(logdump)} bs=4096 seek={seek} conv=notrunc && sync')
+    staged_note, staged_written = device.stage(note, say), device.stage(written, say)
+    done(device, f'dd if={quoted(staged_note)} of={quoted(logdump)} bs=4096 seek={seek} conv=notrunc && sync')
     kept = digest(device, f'dd if={quoted(logdump)} bs=4096 skip={seek} count={1 + length // 4096} 2>/dev/null | '
                           'sha256sum')
-    if kept != sha256(device, note):
+    if kept != sha256(device, staged_note):
         raise DeviceError('logdump did not keep the copy: boot was not written')
     say(f'  writing the start of {Path(block).name} ({length >> 20} MiB)')
-    put(device, str(written), block, record, folder, say)
+    put(device, staged_written, block, record, folder, say)
     say('  ready. The next restart starts Darwin; the one after it is Android again')
 
 
@@ -319,7 +329,7 @@ def dual(device: Device, pick: bytes, darwin: bytes, products: list[str], work: 
         raise DeviceError(f'Android and Darwin together are {len(image) >> 20} MiB, {Path(block).name} takes '
                           f'{room >> 20} MiB')
     say(f'  writing {Path(block).name} ({len(image) >> 20} MiB): Android\'s kernel and ramdisk as they were, Darwin beside')
-    put(device, str(file), block, record, folder, say)
+    put(device, device.stage(file, say), block, record, folder, say)
     file.unlink()
     say('  written. The phone starts Android as before. For Darwin: power it off, then hold volume up + power')
 
@@ -354,9 +364,11 @@ def install(device: Device, image: str, products: list[str], target: str, copied
             folder: str = BACKUPS, say=print):
     """IMAGE (made for PRODUCTS) into TARGET."""
     block = ready(device, target)
+    if Path(image).is_file():
+        image = device.stage(Path(image), say)   # made here; the phone's shell needs its own path for it
+    say(f'  checking the image is for this phone and fits in {Path(block).name}')
     size = check_image(device, image, products, block)
-    if target == 'boot':
-        starts_from_boot(device, image, block)
+    starts_from_boot(device, image, block, target)
     if target == 'boot' and not copied:
         raise DeviceError('writing boot: Android will not start until a computer writes the copy back. Make the copy '
                           '(opencore backup --target boot), take it off the phone, then say you have (--i-have-a-copy)')
@@ -388,7 +400,7 @@ def restore(device: Device, folder: str = BACKUPS, say=print):
         if sha256(device, record['file']) != record['original']:
             raise DeviceError(f'{record["file"]} is not the copy that was made any more: not written')
         say(f'  putting {Path(block).name} back from {record["file"]}')
-        if not write(device, record['file'], block):
+        if not write(device, record['file'], block, say):
             raise DeviceError(f'{Path(block).name} did not take it. Write {record["file"]} from a computer')
         record['written'] = ''
         keep_record(device, folder, block, record)

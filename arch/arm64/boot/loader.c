@@ -125,9 +125,8 @@ efi_main(efi_handle image, efi_system_table *st)
 
 	install_exception_hook();
 	wdt_arm();
-	if (have_payload) {
-		picker(pi.cmdline);
-	}
+	/* (no picker here: this payload is the loader alone where a kernel comes over USB later, and its arguments
+	 * carry no picker=; run_kernel() asks at every start, with the started payload's own arguments) */
 
 	/* ABL/U-Boot may start the loader without an XNUP payload. That is a
 	 * recoverable packaging or transfer error, not a reason to cold-reset the
@@ -175,7 +174,20 @@ efi_main(efi_handle image, efi_system_table *st)
 		}
 	}
 
-	/* One-shot mode: run the kernel that came with the image, then reset. */
+	/* One-shot mode: run the kernel that came with the image, then reset. Under OpenDuet the
+	 * port is started as adb's first: the picker and the kernel's watcher only poll a port
+	 * that is already up (usb_poll_command), and a payload with a kernel never went through
+	 * adb_loop -- chenfeng dual 2026-12-20, no adb at the menu, the logo or the end, where
+	 * the UEFI alone (kernel pushed over adb, then "start") had it all along. */
+	if (have_payload && duet_table() != NULL) {
+		usb_is_adb = 1;
+		if (usb_start(1)) {
+			adb_status(ADB_WAITING);
+		} else {
+			usb_is_adb = 0;
+			adb_status(ADB_NONE);
+		}
+	}
 	if (have_payload) {
 		run_kernel(0, 0);
 	}

@@ -14,7 +14,8 @@
 #   tools/ios/build.sh metal           the Metal driver (Arcturus Engine) CoreAnimation draws with on the GPU; fetches
 #                                      Mesa's release archive once (archive.mesa3d.org, its hash checked)
 #   tools/ios/build.sh small [BOARD]   the small image (/darwin) and the launchd jobs, with BOARD's firmware (fw/)
-#   tools/ios/build.sh system          the system image for RAM (under 4 GiB: the big user apps left out)
+#   tools/ios/build.sh system          the system image for RAM (under 4 GiB: the big user apps left out);
+#                                      APPS=IPA[:IPA...] puts decrypted IPAs in /Applications as system apps
 #   tools/ios/build.sh identity        which iPhone Darwin is told it is (identity.bin, from the IPSW's device tree)
 #   tools/ios/build.sh all IPSW        every step above, in order
 set -euo pipefail
@@ -63,6 +64,20 @@ focaltech() {
 	fi
 }
 
+# ath11k's WLFW message descriptions (wifi_step=15's exchange): generated from its sources
+# (kernel/lx/build.sh fetch) into drivers/board/wlfw_ath11k.h. Without the header the kernel
+# builds the "exchange is not built in" stub and step 15 fails on the phone, so a missing
+# header stops the build here instead, with the way out named.
+wlfw() {
+	local header=$KERNEL_TREE/drivers/board/wlfw_ath11k.h
+	if ! (cd "$KERNEL_TREE" && bash tools/mk-wlfw.sh); then
+		[ -s "$header" ] || die "no $header: wifi_step=15 would not be built in (cd $KERNEL_TREE && bash kernel/lx/build.sh fetch, then build again)"
+		say "ath11k sources not fetched; keeping the wlfw_ath11k.h already there"
+	fi
+	[ -s "$header" ] && grep -q 'WLFW_PIPES' "$header" ||
+		die "no usable $header: wifi_step=15 would not be built in (cd $KERNEL_TREE && bash kernel/lx/build.sh fetch, then build again)"
+}
+
 step() {
 	case $1 in
 	firmware)
@@ -76,6 +91,7 @@ step() {
 	kernel)
 		devices
 		focaltech
+		wlfw
 		# (the build's own status, not grep's: a failed build leaves the last kernel in place, which is no kernel of this)
 		{ (cd "$KERNEL_TREE" && "$BASH5" kernel/build.sh); echo "kernel/build.sh: $?" > "$DK/kernel-status"; } |
 			grep -E '^build.sh|error:|Error' || true
@@ -85,7 +101,11 @@ step() {
 	wifi)
 		# (after a first "kernel": the driver is linked with the kernel's own linker)
 		[ -s "$KERNEL" ] || die "wifi: the kernel first (tools/ios/build.sh kernel)"
-		(cd "$KERNEL_TREE" && "$BASH5" kernel/lx/build.sh) | tail -1
+		# (not tail -1: a failed ath11k build must say why, not just its last line;
+		# its own status is kept, as for the kernel above, grep's is not the build's)
+		{ (cd "$KERNEL_TREE" && "$BASH5" kernel/lx/build.sh); echo "lx/build.sh: $?" > "$DK/wifi-status"; } |
+			grep -E '^lx/build.sh|^---|error:' || true
+		grep -q ': 0$' "$DK/wifi-status" || die "ath11k did not build (above: its errors)"
 		step kernel ;;
 	unpack)
 		[ -f "${2:-}" ] || die "unpack IPSW: no IPSW given"
@@ -114,7 +134,8 @@ step() {
 		# (METAL=1: the shader libraries of MetalPerformanceShaders and RenderBox, without which SpringBoard stops as
 		# soon as the Metal driver gives it a GPU; 56 MB before compression)
 		(cd "$KERNEL_TREE" && METAL=1 RAM_APPS=0 LAUNCHDAEMONS=$IOS/jobs26 WORK=$IOS/image-tree-ram \
-			"$PYTHON3" darwin/tools/mkimage26.py --prune "$IOS/system27-ram.apfs") | tail -3 ;;
+			APPS=${APPS:-} LDID="$LDID" \
+			"$PYTHON3" darwin/tools/mkimage26.py --prune "$IOS/system27-ram.apfs") | tail -5 ;;
 	identity)
 		(cd "$KERNEL_TREE" && "$PYTHON3" arch/arm64/boot/mkidentity.py --blob "$IOS/identity.bin" "$IOS/DeviceTree.bin") ;;
 	*) sed -n '2,16p' "$0"; exit 1 ;;
