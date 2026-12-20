@@ -19,5 +19,5 @@ adb shell su -c 'dd if=/dev/block/by-name/boot_a bs=1048576 count=96 2>/dev/null
   adb shell su -c 'dd if=/data/local/tmp/boot_a-prev.img of=/dev/block/by-name/boot_a bs=1048576 && sync'
   exit 1
 }
-echo "boot_a updated + verified $SHA; rebooting (volume-up at logo for Darwin)"
+echo "boot_a updated + verified $SHA; rebooting (no key for Darwin menu, volume-up for Android)"
 adb reboot
