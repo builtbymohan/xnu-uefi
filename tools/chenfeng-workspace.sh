@@ -4,7 +4,7 @@
 #
 #   tools/chenfeng-workspace.sh init           create layout, clone kernel fork
 #   tools/chenfeng-workspace.sh status         what is present / missing
-#   tools/chenfeng-workspace.sh migrate-copy   copy legacy home folders in (no delete)
+#   tools/chenfeng-workspace.sh migrate-move   move legacy home folders in
 #
 # tools/ios/env.sh uses workspace-files/ automatically once it exists, and falls
 # back to the legacy home folders when it does not, so existing Macs are untouched.
@@ -51,22 +51,24 @@ status() {
 	echo "DK=$WS/darwin_kernel CHENFENG_BACKUP=$WS/chenfeng-backup CHENFENG_FW=$WS/chenfeng-fw"
 }
 
-migrate_copy() {
-	dirs
+migrate_move() {
+	mkdir -p "$WS"
 	for name in darwin_kernel chenfeng-backup chenfeng-fw; do
-		if [ -d "$HOME/$name" ]; then
-			echo "copying ~/$name -> $WS/$name (source kept)"
-			cp -a "$HOME/$name/." "$WS/$name/"
+		if [ -d "$HOME/$name" ] && [ ! -e "$WS/$name" ]; then
+			echo "moving ~/$name -> $WS/$name"
+			mv "$HOME/$name" "$WS/$name"
+		elif [ -d "$HOME/$name" ]; then
+			echo "$WS/$name exists, refusing to merge ~/$name" >&2; exit 1
 		else
 			echo "no ~/$name, skipped"
 		fi
 	done
-	echo "copied. Verify a dual boot, then delete the home folders yourself."
+	echo "moved."
 }
 
 case "${1:-status}" in
 init) init ;;
 status) status ;;
-migrate-copy) migrate_copy ;;
-*) echo "usage: $0 init|status|migrate-copy" >&2; exit 2 ;;
+migrate-move) migrate_move ;;
+*) echo "usage: $0 init|status|migrate-move" >&2; exit 2 ;;
 esac
