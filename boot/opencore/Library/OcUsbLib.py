@@ -70,10 +70,11 @@ QCOM_CLOCKS.update({'sm8550': QCOM_CLOCKS['kalama'], 'sm8450': QCOM_CLOCKS['waip
                     # cliffs (SM8635, the 8s Gen 3): gcc-cliffs.c has the USB block at kalama's offsets, register for register
                     'cliffs': QCOM_CLOCKS['kalama'], 'sm8635': QCOM_CLOCKS['kalama']})
 # the switch of the eUSB2 PHY's reference clock, in the unit its tree calls tcsrcc
-# (cliffs': no step. Its pineapple tcsrcc's USB2 clkref would be tcsrcc-sm8650.c's 0x31118, but reading
-# 0x1f71118 hangs a Xiaomi 14 Civi in OpenDuet until the watchdog resets it, so the switch stays as
-# the bootloader left it, as where it is not known)
-EUSB2_REFERENCE = {'kalama': 0x15118, 'sm8550': 0x15118}
+# (cliffs: chenfeng's own tcsrcc-pineapple.ko puts tcsr_usb2_clkref_en at 0xb1118 from 0x1f40000,
+# i.e. 0x1ff1118 -- the same physical register as upstream sm8650's 0x1fc0000 + 0x31118. Reading
+# 0x1f40000 + 0x31118 = 0x1f71118 was 0x80000 too low and hung the phone; skipping it left cold
+# boot from boot_a without eUSB2 ref_clk so DCTL_CSFTRST stayed stuck at 0x40f00000.)
+EUSB2_REFERENCE = {'kalama': 0x15118, 'sm8550': 0x15118, 'cliffs': 0xb1118, 'sm8635': 0xb1118}
 GPLL0_FIFTH = 0x109             # a source's settings: GPLL0 (600 MHz on all of them) / 5
 QSCRATCH = 0xf8800              # Qualcomm's own registers around the controller
 SNPS, QUSB, QUSB_V2 = 'qcom,usb-hsphy-snps-femto', 'qcom,qusb2phy', 'qcom,qusb2phy-v2'

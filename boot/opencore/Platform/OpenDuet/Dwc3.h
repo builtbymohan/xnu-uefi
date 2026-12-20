@@ -525,9 +525,20 @@ static efi_status dwc3_start(void)
 		return EFI_DEVICE_ERROR;
 	}
 	bs_stall(200000);                               /* (off the bus, long enough for the computer to see it go) */
+	/* On a cold boot (no fastboot before us), ABL never configured the controller: SUSPHY stays
+	 * on and GUCTL1 bit 26 (USB 2 clock for USB 3) stays off, so DCTL_CSFTRST never clears
+	 * (chenfeng boot_a 2026-12-20: stuck at 0x40f00000). Clear sleep and route the USB 2 clock
+	 * before resetting, then restore them after (CSFTRST resets them). */
+	d_wr(DWC3_GUSB3PIPECTL, d_rd(DWC3_GUSB3PIPECTL) & ~(1u << 17));
+	d_wr(DWC3_GUSB2PHYCFG, d_rd(DWC3_GUSB2PHYCFG) & ~(1u << 6 | 1u << 8));
+	d_wr(DWC3_GCTL, (d_rd(DWC3_GCTL) & ~(3u << 12 | 3u << 4)) | 2u << 12 | 1);
+	if (kind == 0x3331 || (kind == 0x5533 && (id & 0xffff) >= 0x290a)) {
+		d_wr(DWC3_GUCTL1, d_rd(DWC3_GUCTL1) | 1u << 26);
+	}
 	d_wr(DWC3_DCTL, (d_rd(DWC3_DCTL) & ~DCTL_RUN) | DCTL_CSFTRST);
-	if (!d_until(DWC3_DCTL, DCTL_CSFTRST, 0, 250000)) {
+	if (!d_until(DWC3_DCTL, DCTL_CSFTRST, 0, 500000)) {
 		say("USB: the controller stays in its reset", d_rd(DWC3_DCTL));
+		say("  GUSB2PHYCFG, GUCTL1", (uint64_t)d_rd(DWC3_GUSB2PHYCFG) << 32 | d_rd(DWC3_GUCTL1));
 		return EFI_DEVICE_ERROR;
 	}
 	if (kind != 0x5533) {

@@ -200,17 +200,18 @@ class Usb(unittest.TestCase):
         self.assertTrue(OcUsbLib.entry(config['UEFI']['Usb']))
 
     def test_the_eusb2_phy_on_cliffs(self):
-        """SM8635 (cliffs, a Xiaomi 14 Civi): kalama's USB clock offsets. Its reference clock's switch is not touched:
-        reading pineapple's tcsrcc at 0x1f40000 + 0x31118 hangs the phone in OpenDuet until the watchdog resets it,
-        so it stays as the bootloader left it."""
+        """SM8635 (cliffs, a Xiaomi 14 Civi): kalama's USB clock offsets, and tcsr_usb2_clkref_en at
+        0x1f40000 + 0xb1118 = 0x1ff1118 (from chenfeng's tcsrcc-pineapple.ko; same physical address
+        as upstream sm8650's 0x1fc0000 + 0x31118). Never 0x1f71118 (0x80000 too low, hangs)."""
         root = self.kalama(chip='cliffs')
         root.find('/soc/clock-controller@1fc0000').props['reg'] = cells(0x1F40000, 0xC0000)
         usb = self.profile(root, '')['usb']
         self.assertEqual((usb['controller'], usb['base'], usb['chip'], usb['clocks']), ('DWC3', 0xA600000, 'cliffs', True))
         steps = usb['steps']
         self.assertFalse([s for s in steps if ' 0x1f7' in s or ' 0x1f5' in s])
-        order = ['until 0x139004 0x80000000 0x80000000', 'change 0x112000 0x1 0x1',
-                 'change 0x112000 0x1 0x0', 'change 0x88e3050 0x2 0x0']
+        self.assertIn('change 0x1ff1118 0x1 0x1', steps)
+        order = ['until 0x139004 0x80000000 0x80000000', 'change 0x1ff1118 0x1 0x1',
+                 'change 0x112000 0x1 0x1', 'change 0x112000 0x1 0x0', 'change 0x88e3050 0x2 0x0']
         self.assertEqual([steps.index(step) for step in order], sorted(steps.index(step) for step in order))
 
     def test_the_eusb2_phys_clock(self):

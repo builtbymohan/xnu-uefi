@@ -268,7 +268,35 @@ usb_rx_until(uint8_t *buf, uint64_t len, uint64_t until)
 	if (n >= 0 || !usb_connected) {
 		usb_rx_queued = 0;      /* done, or the cable went and the controller cancelled it */
 	}
-	/* a timeout leaves it queued: the next call waits on the same receive, not a second one */
+	/* a timeout leaves it queued: the next call waits on the same receive, not a second one.
+	 * If a body read (buf != usb_rx_buf) timed out, abort it and drain the CANCELLED event so
+	 * the next header read never lands at a stale offset in usb_rx_buf and desyncs adb. */
+	if (n < 0 && usb_rx_queued && buf != usb_rx_buf) {
+		USB->abort_xfer(USB_EP_OUT);
+		for (int tries = 0; tries < 4; tries++) {
+			uint32_t msg = UsbDeviceEventNoEvent;
+			uint64_t size = 0;
+			usb_device_event_data data;
+
+			USB->handle_event(&msg, &size, &data);
+			if (msg == UsbDeviceEventNoEvent) {
+				break;
+			}
+			if (msg == UsbDeviceEventDeviceStateChange) {
+				usb_connected = (data.device_state == UsbDeviceStateConnected);
+				usb_pending[0].done = usb_pending[1].done = 0;
+				break;
+			}
+			if (msg == UsbDeviceEventTransferNotification) {
+				if (data.transfer.endpoint_index == USB_EP_OUT) {
+					break;
+				}
+				usb_stash(&data);
+			}
+		}
+		usb_pending[0].done = 0;
+		usb_rx_queued = 0;
+	}
 	return n;
 }
 

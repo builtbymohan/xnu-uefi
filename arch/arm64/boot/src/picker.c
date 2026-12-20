@@ -20,6 +20,9 @@
 #define KEY_DOWN        4u
 
 static void usb_poll_command(void);            /* commands.c: adb/fastboot stays alive while the menu waits */
+#ifndef PICKER_MODEL
+static const char *adb_trouble(void);          /* adb.c: last OpenDuet USB: line, visible even on cold boot */
+#endif
 static char picker_partition[40];               /* darwin_part=, shown with the entries */
 static const char *picked_args = "";            /* what a start over USB adds (adb.c: bootcpu=/cpus=); run.c merges */
 static const char *picker_args = "";            /* what the choice adds to the boot arguments (run.c merges both) */
@@ -251,12 +254,20 @@ picker_draw(unsigned chosen, uint64_t seconds)
 	}
 	uint32_t under = top + PICKS * (row + 4 * unit) + 10 * unit;
 
-	picker_fill(0, under, SCREEN.width, 40 * unit, PICKER_BG);
+	picker_fill(0, under, SCREEN.width, 52 * unit, PICKER_BG);
 	picker_text(margin, under, 7 * unit, "Volume: move  Power: start", PICKER_DIM);
 	if (seconds != 0) {
 		format_into(text, sizeof(text), "%s in %d", pick_names[chosen], seconds);
 		picker_text(margin, under + 14 * unit, 7 * unit, text, PICKER_DIM);
 	}
+#ifndef PICKER_MODEL
+	/* Show OpenDuet's last USB: line under the menu so cold-boot USB failures aren't hidden by picker_fill. */
+	const char *usb_line = adb_trouble();
+
+	if (usb_line[0] != '\0') {
+		picker_text(margin, under + 30 * unit, 5 * unit, usb_line, PICKER_DIM);
+	}
+#endif
 	flush_dcache(SCREEN.base, SCREEN.base + (uint64_t)SCREEN.stride * SCREEN.height);
 }
 

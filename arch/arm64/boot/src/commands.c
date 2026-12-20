@@ -426,7 +426,8 @@ usb_poll_command(void)
 		return;         /* this run was not started over USB */
 	}
 	watch_stage(WATCH_USB_RX, 0);
-	if (!usb_rx_queued && usb_connected && !EFI_ERROR(USB->send(USB_EP_OUT, usb_is_adb ? 512 : 511, usb_rx_buf))) {
+	if (!usb_rx_queued && !usb_pending[0].done && usb_connected &&
+	    !EFI_ERROR(USB->send(USB_EP_OUT, usb_is_adb ? 512 : 511, usb_rx_buf))) {
 		usb_rx_queued = 1;
 	}
 	watch_stage(WATCH_USB_EVENT, 0);
