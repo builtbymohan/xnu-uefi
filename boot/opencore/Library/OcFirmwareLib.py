@@ -790,7 +790,7 @@ def wants(board: dict | None, tree=None, modem: bool = False) -> list[Want]:
             own = tuple(x.lower() for x in (bt.get('patch'), bt.get('nvm')) if isinstance(x, str))
             out.append(Want('bt', own or BT.get(chip, BT['mediatek'] if chip.startswith('mt') else ()), why=f'{chip} Bluetooth'))
         if f == 'adsp':
-            out.append(Want('adsp', ('adsp.mdt', 'adsp.b??', 'aw882xx*.bin', 'adsp*.jsn'), why='the audio DSP'))
+            out.append(Want('adsp', ('adsp.mdt', 'adsp.b??', 'adsp_dtb.mdt', 'adsp_dtb.b??', 'aw882xx*.bin', 'adsp*.jsn'), why='the audio DSP'))
         if f.startswith('haptic-'):
             out.append(Want('haptic', ('aw8697_haptic.bin', 'aw86*_haptic.bin', '*_haptic.bin'), one=True,
                             why='the vibration motor'))
@@ -890,7 +890,7 @@ def tree_wants(tree) -> list[Want]:
         out.append(Want('bt', BT[chip] if chip else tuple(p for v in BT.values() for p in v if 'mediatek' not in v),
                         why=f"{hw['bt']} Bluetooth"))
     if hw['battery'] == 'pmic-glink':
-        out.append(Want('adsp', ('adsp.mdt', 'adsp.b??'), why='the battery (pmic-glink: the audio DSP measures it)'))
+        out.append(Want('adsp', ('adsp.mdt', 'adsp.b??', 'adsp_dtb.mdt', 'adsp_dtb.b??'), why='the battery (pmic-glink: the audio DSP measures it)'))
     if hw['haptic'] and 'awinic' in hw['haptic']:
         out.append(Want('haptic', ('aw86*_haptic.bin',), why='the vibration motor'))
     if hw['amplifier'] and 'aw882' in hw['amplifier']:
