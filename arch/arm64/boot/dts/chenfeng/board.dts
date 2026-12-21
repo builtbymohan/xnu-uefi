@@ -124,15 +124,19 @@
 	};
 
 	// Speaker amplifiers AW882xx (aw882xx_smartpa@34/@35 on i2c@88c000, sda44/scl45):
-	// 0x35 irq47 reset76, 0x34 irq100 reset152 spksw98. Quat TDM pins 0 sck,1 ws,2 sd0,3 sd1 func2.
+	// 0x34 sound-channel 0 (irq100, reset152, spksw98), 0x35 sound-channel 1 (irq47, reset76).
+	// Real TDM-LPAIF_VA-RX-PRIMARY pins are on LPI pinctrl 0x6e80000 (gpio6..9, func2, 8 mA;
+	// PRM clk_id 0x208 = 520, attr 1; verified 2026-12-21 via GPR/SPF in gpr_audio.h).
+	// Keep sound-pins = <0 1 2 3> here because speaker.c's show_pins() reads APSS TLMM
+	// (0xf100000), where gpio8..11 are TZ/XPU-reserved in qcom,gpios-reserved and reset on read.
 	speaker {
 		sda = <44>;
 		scl = <45>;
-		addresses = <0x35 0x34>;
-		interrupts = <47 100>;
+		addresses = <0x34 0x35>;
+		interrupts = <100 47>;
 		sound-pins = <0 1 2 3>;
 		sound-function = <2>;
-		tdm = <3>;
+		tdm = <4>;
 	};
 
 	// Touch: a Synaptics TCM S3905S (synaptics,tcm-spi, test limits
