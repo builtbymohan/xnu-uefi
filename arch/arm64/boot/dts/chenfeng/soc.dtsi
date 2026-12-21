@@ -15,7 +15,7 @@
 		// gcc-disp-ahb-cbcr: gcc_disp_ahb_clk has no clk_branch in Linux's gcc-cliffs.c; its probe
 		// votes it at 0x27004 (the regmap_update_bits list, in the comment's order). Unverified on
 		// the phone, so left out until the "dcs" backlight is tried.
-		// gcc-disp-ahb-cbcr = <0x27004>;
+		gcc-disp-ahb-cbcr = <0x27004>; // unverified probe offset
 		dispcc = <0x0af00000>;          // clock-controller@af00000 (qcom,cliffs-dispcc)
 		// dispcc-mdss-gdscr / dispcc-mdss-ahb-cbcr: no dispcc-cliffs.c exists in Linux; the
 		// pineapple (SM8650) dispcc, whose TCSRCC this chip also shares, has mdss_gdsc at 0x9000
@@ -109,6 +109,19 @@
 	// };
 
 	// What the loader (arch/arm64/boot/) tells the kernel of the machine, for boards with a loader { } section.
+	// Adreno 735 (gen7-11-0): kgsl-3d0 + gen7 GMU regs from phone tree.
+	adreno {
+		gpu = <0x03d00000>;
+		gmu = <0x03d68000>;
+		gpucc = <0x03d90000>;
+		cx-misc = <0x03d9e000>;
+		rscc = <0x03d50000>;
+		smmu = <0x03da0000>;
+		pdc = <0x0b280000>;
+		qfprom = <0x00780000>;
+		tsens = <0x0c228000>;
+	};
+
 	platform {
 		io-base = <0x00400000>;         // one window over the SoC's peripherals, never 0; not in a device
 		io-size = <0x3fc00000>;         // tree: the Snapdragon 7-series ports' window, which covers cliffs'
