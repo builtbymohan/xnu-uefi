@@ -112,7 +112,7 @@
 	// Adreno 735 (gen7-11-0): kgsl-3d0 + gen7 GMU regs from phone tree.
 	adreno {
 		gpu = <0x03d00000>;
-		gmu = <0x03d69000>;
+		gmu = <0x03d68000>;
 		gpucc = <0x03d90000>;
 		cx-misc = <0x03d9e000>;
 		rscc = <0x03d50000>;
