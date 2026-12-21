@@ -118,7 +118,7 @@
 		rscc = <0x03d50000>;
 		smmu = <0x03da0000>;
 		pdc = <0x0b280000>;
-		qfprom = <0x00780000>;
+		qfprom = <0x221c8000>; // cliffs qfprom, read-only
 		tsens = <0x0c228000>;
 	};
 
