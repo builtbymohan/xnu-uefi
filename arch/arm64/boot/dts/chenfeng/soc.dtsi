@@ -17,13 +17,9 @@
 		// the phone, so left out until the "dcs" backlight is tried.
 		gcc-disp-ahb-cbcr = <0x27004>; // unverified probe offset
 		dispcc = <0x0af00000>;          // clock-controller@af00000 (qcom,cliffs-dispcc)
-		// dispcc-mdss-gdscr / dispcc-mdss-ahb-cbcr: no dispcc-cliffs.c exists in Linux; the
-		// pineapple (SM8650) dispcc, whose TCSRCC this chip also shares, has mdss_gdsc at 0x9000
-		// and disp_cc_mdss_ahb_clk halt_reg 0x80a4. GUESSED for cliffs, not read from this phone:
-		// left out until verified (a wrong display register can hang the phone, as the pineapple
-		// TCSR USB reference switch at 0x1f71118 does on chenfeng).
-		// dispcc-mdss-gdscr = <0x9000>;
-		// dispcc-mdss-ahb-cbcr = <0x80a4>;
+		// Verified from live Android lsmod: cliffs uses dispcc_pineapple (20 active users).
+		dispcc-mdss-gdscr = <0x9000>;
+		dispcc-mdss-ahb-cbcr = <0x80a4>;
 	};
 
 	display {

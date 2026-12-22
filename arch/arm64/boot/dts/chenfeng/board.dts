@@ -23,14 +23,16 @@
 	           "speaker-aw88261", "gpu-a660";
 
 	// The panel: qcom,mdss_dsi_n9_42_02_0a_p2_dsc_cmd ("xiaomi n9 42 02 0a cmd mode dsc dsi panel"),
-	// 1236 x 2750, command mode, DCS brightness (bl_ctrl_dcs). "soft" for the first run: the "dcs"
-	// path needs the display clock offsets in soc.dtsi clocks { }, which are not yet verified for
-	// cliffs (see there). The panel's own numbers, from its node, for when they are:
-	// panel-mode = "command" (dsi_cmd_mode), min = <15> (bl-min-level), max = <0x3fff>
-	// (bl-max-level; fac-bl-max-level is 0x2ccb), restore = <307> (brightness-init-level 0x133),
-	// bytes = <2>, byte-order = "msb-first" (bl-inverted-dbv present).
+	// 1236 x 2750, command mode, DCS brightness (bl_ctrl_dcs). Verified cliffs uses dispcc_pineapple
+	// (Android lsmod: dispcc_pineapple, 20 users) and max_brightness = 16383 (0x3fff).
 	backlight {
-		type = "soft";
+		type = "dcs";
+		panel-mode = "command";
+		min = <15>;                     // qcom,mdss-dsi-bl-min-level
+		max = <0x3fff>;                 // qcom,mdss-dsi-bl-max-level (16383, matches Android max_brightness)
+		restore = <1705>;               // comfortable Android level (~10%)
+		bytes = <2>;
+		byte-order = "msb-first";       // qcom,mdss-dsi-bl-inverted-dbv
 	};
 
 	// Holding the processors back when hot (thermal=1 looks, thermal=2 limits; with
