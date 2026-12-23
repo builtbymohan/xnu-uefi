@@ -251,7 +251,7 @@
 		unique-guid = "295eaee0-eba8-4d62-97a8-71a48389891d";
 		first-lba = <76199680>;
 		last-lba = <128628479>;
-		write-first = <2042368>;
+		write-first = <3145728>;	// 12 GiB: the data volume starts here (UFS_VAR_FIRST)
 	};
 
 	boot {

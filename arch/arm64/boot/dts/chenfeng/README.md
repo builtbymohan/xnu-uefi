@@ -71,9 +71,10 @@ boot copied to `Download/Darwin-backup` and verified before, read back after, no
 switch; refuses if the phone has its own recovery partition or the bootloader does not mark
 a normal start). Persistent iOS data is a GPT partition named `darwin`: system image at its
 block 0 (`darwin/tools/darwin-write.py` in the kernel tree, identity in
-`firmware/chenfeng/darwin.json`), kernel writes only from block 2042368 (`write-first`,
-past system+cryptexes), var_store slots to block 3145728, var APFS from there to the end
-(~188 GiB of a 200 GiB partition). Boot arguments for the flash boot:
+`firmware/chenfeng/darwin.json`), system image may use blocks 0..3145727 (12 GiB,
+`write-first`), and var APFS starts at block 3145728 to the end (~188 GiB of a 200 GiB
+partition); the old var_store archive slots in 2042368..3145727 are unused while
+`var_apfs=1`. Boot arguments for the flash boot:
 `root_apfs=ufs_darwin var_apfs=1 ufs_write=1` plus `AllowFlashWrite` in the EFI config;
 the EFI payload carries kernel + small image (`RootImage`) + identity + `flashboot.apfs`
 (`Resident`), all from `tools/ios/build.sh kernel|wifi|small chenfeng`. The small image
@@ -121,8 +122,8 @@ on-phone-only: run on a Mac they took the Mac for the phone and died on its `su`
    `flashboot.apfs` in the payload as the resident image (md0, small image
    md1) and adds `ufs=2`, exactly the flashed boot, tested from RAM.
    Before any of it: recovery, format data, boot Android once, root + adb back.
-4. **Install the system**: full (not `--prune`) `mkimage26.py` image, under
-   2042368 blocks; `DARWIN_BOARD=chenfeng darwin/tools/darwin-write.py check`, then
+4. **Install the system**: full `tools/ios/build.sh system-full` image, under
+   3145728 blocks; `DARWIN_BOARD=chenfeng darwin/tools/darwin-write.py check`, then
    `plan IMAGE 0`, then `DARWIN_WRITE=yes ... write IMAGE 0` (read back + sha256).
 5. **Flash, separate step**: chenfeng has its own `recovery_a/b` (100 MiB) and its
    bootloader does not mark `androidboot.force_normal_boot=1`, so `opencore dual`

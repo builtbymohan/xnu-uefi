@@ -16,6 +16,8 @@
 #   tools/ios/build.sh small [BOARD]   the small image (/darwin) and the launchd jobs, with BOARD's firmware (fw/)
 #   tools/ios/build.sh system          the system image for RAM (under 4 GiB: the big user apps left out);
 #                                      APPS=IPA[:IPA...] puts decrypted IPAs in /Applications as system apps
+#   tools/ios/build.sh system-full     the full system image for the flash (everything but the data volume and
+#                                      original cache), including all sounds, models, languages and applications
 #   tools/ios/build.sh identity        which iPhone Darwin is told it is (identity.bin, from the IPSW's device tree)
 #   tools/ios/build.sh all IPSW        every step above, in order
 set -euo pipefail
@@ -136,6 +138,11 @@ step() {
 		(cd "$KERNEL_TREE" && METAL=1 RAM_APPS=0 LAUNCHDAEMONS=$IOS/jobs26 WORK=$IOS/image-tree-ram \
 			APPS=${APPS:-} LDID="$LDID" \
 			"$PYTHON3" darwin/tools/mkimage26.py --prune "$IOS/system27-ram.apfs") | tail -5 ;;
+	system-full)
+		rm -f "$IOS/system27-full.apfs"
+		(cd "$KERNEL_TREE" && METAL=1 RAM_APPS=0 LAUNCHDAEMONS=$IOS/jobs26 WORK=$IOS/image-tree-full \
+			APPS=${APPS:-} LDID="$LDID" \
+			"$PYTHON3" darwin/tools/mkimage26.py --full "$IOS/system27-full.apfs") | tail -5 ;;
 	identity)
 		(cd "$KERNEL_TREE" && "$PYTHON3" arch/arm64/boot/mkidentity.py --blob "$IOS/identity.bin" "$IOS/DeviceTree.bin") ;;
 	*) sed -n '2,16p' "$0"; exit 1 ;;
