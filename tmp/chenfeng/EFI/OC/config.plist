@@ -438,7 +438,7 @@
 			<key>7C436110-AB2A-4BBB-A880-FE41995C9F82</key>
 			<dict>
 				<key>boot-args</key>
-				<string>console_screen=1 console_scale=2 launchd_unsecure_cache=1 touchscreen=1 buttons=1 cpufreq=1 thermal=2 backlight=2 bl_trace=1 ddr=1 torch=3 torch_mask=9 wifi=1 cpus=8 bt=2 bt_delay=12000 root_apfs=ufs_darwin var_apfs=1 ufs_write=1 ufs=2 picker=3 pickerkeys=0xc400000,0xc42d000,0xc440000,0x0,0x13,0x18d adsp=1 speaker_probe=2 spk_reset=1 battmgr=1 gpr_sound=3 gpr_lpi=1 gpr_below=80 gpr_revote=1 adreno=21 adreno_skip=6148 adreno_stream1=0 adreno_pause=0 adreno_keep=1 metal=1 metal_gmem=0 metal_gmem_draws=0 metal_gmem_binning=0 metal_noubwc metal_ubwc_rt=0 metal_not=SpringBoard,iconservicesagent,WidgetRenderer_Default</string>
+				<string>console_screen=1 console_scale=2 launchd_unsecure_cache=1 touchscreen=1 buttons=1 cpufreq=1 thermal=2 backlight=2 bl_trace=1 ddr=1 torch=3 torch_mask=9 wifi=1 cpus=8 bt=2 bt_delay=12000 root_apfs=ufs_darwin var_apfs=1 ufs_write=1 ufs=2 picker=3 pickerkeys=0xc400000,0xc42d000,0xc440000,0x0,0x13,0x18d adsp=1 speaker_probe=2 spk_reset=1 battmgr=1 gpr_sound=3 gpr_lpi=1 gpr_below=80 gpr_revote=1 adreno=21 adreno_skip=6148 adreno_stream1=0 adreno_pause=0 adreno_keep=1 metal=1 metal_gmem=0 metal_gmem_draws=0 metal_gmem_binning=0 metal_gmem_off=4096 metal_noubwc metal_ubwc_rt=0 metal_not=SpringBoard,iconservicesagent gpulog=1 gpu_log=1 arcturus_hud=0</string>
 			</dict>
 		</dict>
 	</dict>

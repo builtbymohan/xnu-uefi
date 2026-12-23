@@ -1,0 +1,196 @@
+# Chenfeng GPU + DPU work tracker
+
+Device: Xiaomi 14 Civi (chenfeng, SM8635/cliffs), Adreno 735 (gen7-11-0,
+chip-id 0x43030b00), panel 1236x2750, iOS identity iPhone12,1 / 27.2.
+Heads at last update 2026-12-23: xnu-uefi `04781ce`, kernel `33c54c32`.
+Working boot-args include: `adreno=21 adreno_skip=6148 adreno_stream1=0
+adreno_keep=1 metal=1 metal_gmem=0 metal_noubwc metal_ubwc_rt=0
+metal_not=SpringBoard,iconservicesagent,WidgetRenderer_Default`.
+
+Current workings overview: README-CURRENT.md (same folder).
+
+Status key: [x] hardware-proven, [~] in code / partial / unverified,
+[ ] not done. A tile counts done only when tested on chenfeng hardware
+(AnyPS5 rule: denominator = declared tiles, grows as new ones are found).
+
+## Snapshot 2026-12-23 (baseline verified via adb + ssh)
+
+- Display presenting: 51-52 frames per 5 s window (10 Hz idle clock),
+  Metal/Adreno submissions past #2794, 0 SMMU refusals, 0 hangs, no panic.
+- Baseline GPU wait: ~4.5-4.7 ms/frame idle, ~30-60 ms/frame on wake (20-45 fps,
+  longest 84-89 ms). `adreno` clock 550 MHz, GPU temp 49.9-63.4 C.
+- Active Metal clients observed: `backboardd`, `MercuryPosterExtension`,
+  `Preferences` (device label currently says `Adreno 642L` for chip `0x43030b00`).
+- `CollectionsPoster` alive (PID 311) with no crash-loop.
+- SpringBoard + iconservicesagent + WidgetRenderer still excluded from
+  Metal (`metal_not`) — testing removal one at a time next.
+- GMEM and UBWC render targets OFF (`metal_gmem=0 metal_noubwc`).
+- Overall declared-tile estimate: 25 done / 9 in progress / 63 todo
+  (26% done of 97 declared). First-frame chain is complete; the long
+  tail is coverage, correctness, perf and power.
+
+## A. GPU bring-up (adreno.c steps 1-21)
+
+- [x] Step 1 GCC clocks + RPMh gfx/cx/mx votes
+- [~] Step 2 qfprom fuses / speed bin (hangs, skipped via adreno_skip)
+- [x] Step 3 gpucc (cliffs-gpucc 0x3d90000) register access
+- [x] Step 4 CX GDSC on (gen7 GDSCR offsets)
+- [x] Step 5 GPU clocks on (cxo, hub; cx_gmu status odd, RCGR skipped)
+- [x] Step 6 GMU register reads (base alive)
+- [x] Step 7 GMU RPMh channel
+- [x] Step 8/9 SMMU IDs + translation context
+- [x] Step 10/13 GMU memory + HFI queues memory
+- [x] Step 11 TrustZone PAS list check (look-only; skipped via `adreno_skip` bit 11 in normal boot)
+- [x] Step 12 Zap shader signature authenticate (look-only; skipped via `adreno_skip` bit 12; auth runs in step 19)
+- [x] Step 14 GMU firmware load (gen71100_gmu.bin) + version readback
+- [x] Step 15 GMU start / reset out
+- [x] Step 16 HFI message queues up
+- [x] Step 17 GX power + speed request (550 MHz seen in log)
+- [x] Step 18 Ring + SQE microcode (gen71100_sqe.fw), stream1 off
+- [x] Step 19 Zap shader load (TZ authenticated, PASS 2026-12-22)
+- [x] Step 20 Command processor start
+- [x] Step 21 Secure mode out / kept for system (`adreno_keep=1`)
+- [ ] qfprom offsets verified, adreno_skip bits removed one by one
+- [ ] RCGR clock rate control (sm8650 offsets hang on cliffs)
+- [ ] Full clock cluster enable (wider cluster crashed/restart-looped)
+- [ ] Stream 1 (second ring/context) enabled
+- [ ] GPU reset / hang recovery (watchdog, context kill, re-zap)
+- [ ] Clean GPU stop/start across sleep-wake and reboot
+
+## B. Metal / IOGPU translation (Apple-facing)
+
+- [x] Metal device creation for non-excluded processes
+- [x] Command buffer submit -> PM4 IBs (submits >2410 in a boot)
+- [x] IOSurface-backed render targets presented to framebuffer
+- [~] SpringBoard on Metal (excluded; cover sheet / wallpaper path)
+- [~] iconservicesagent on Metal (excluded; Settings Wi-Fi/BT/Battery/Camera icons blank)
+- [~] WidgetRenderer_Default on Metal (TEST 1 2026-12-23: removed from `metal_not`, 0 crashes / 0 SMMU / 0 hangs, Home Screen swipe 59.4-60.4 fps; Today View shows white cutouts with horizontal transparent band on top 2 widgets)
+- [~] CollectionsPoster on Metal (NOT excluded; alive as PID 311 with 0 crash-loops on 2026-12-23 boot)
+- [ ] Runtime-called extractor: log unimplemented Metal/IOGPU calls,
+      one tile per function with call count (coverage denominator)
+- [ ] Dyld-cache symbol extractor for full declared Metal API list
+- [~] Compute pipelines (kernels, threadgroups, barriers) — 2026-12-24 A735 `ST6_IBO` matrix proven via `slot_probe` + `gputest`: `SB6_CS_SHADER` + `SS6_INDIRECT` is the only working load (first write per slot PASS; second write to same slot stays latched across processes & rotating table VAs). Ruled out: `CACHE_INVALIDATE7 (51)`, `CACHE_RESET (48)` (discarded dirty UCHE lines), `HLSQ_INVALIDATE_CMD 0x01fffeff`, `WFI`, rotating table VA, `CP_SET_MODE(1)`, `SS6_BINDLESS` (0 writes), skipping preload (0 writes), `SB6_CS_IBO (0xf)` (0 writes). Fixed double-remap in `compute.cpp` (`stream_.appendWords`). Added `compute_ssbo_rebind`, `glass_backdrop_light`, `memoryless_rt_pair` to `gpu-test/main.m` (all UI scenes PASS).
+- [ ] Blit / copy / fill encoders full coverage
+- [ ] Render encoder state: depth/stencil, blending, MSAA resolve
+- [ ] Texture formats: ASTC, ETC2, BC, YUV/biplanar, sRGB, HDR10
+- [ ] Samplers, mipmaps, anisotropic filtering
+- [ ] Argument buffers, indirect command buffers
+- [ ] Fences/events/timeline sync semantics vs IOGPUCommandQueue
+- [ ] AGX shader ISA forms coverage (opcode tiles, Asahi/Mesa agx)
+- [ ] Shader compiler cache on disk (persist across boots, invalidation)
+- [ ] MetalFX upscaling, ray tracing (later)
+- [ ] VideoToolbox HW decode/encode surfaces (Venus codec, later)
+- [ ] Camera ISP -> GPU texture path (separate, later)
+
+## C. Adreno execution correctness + perf
+
+- [~] GMEM tiling/binning (`metal_gmem=0` today — sysmem rendering; TEST 2 faulted `SMMU REFUSED addr 0x80`; TEST 2c fixed `SMMU REFUSED` with `fd7_emit_static_binning_regs` + `CLEAR_MODE_GMEM`, hung at `1318-614=704`; TEST 2d added FD735 `RB_CCU_CNTL2` `EIGHTH @ 0x17a000`, 0 SMMU faults, still hung deterministically at `1320-616=704` inside tile 4/5 transition of 71-word tile loop; FD735 uses `gmem=1536 KiB`, `tile_align_w=96`, `tile_align_h=32`, `num_ccu=3`; reverted `config.plist` to `metal_gmem=0` for working boot)
+- [~] UBWC compression for render targets (`metal_noubwc` today)
+- [ ] UBWC for textures / scanout, UBWC metadata correctness
+- [ ] LRZ / early-Z, HSR hidden-surface removal
+- [ ] Tile binning correctness under complex scenes (checkerboards)
+- [ ] deferEnd / frame pacing at 60/90/120 Hz
+- [ ] GPU frequency scaling policy (idle 255 MHz, boost, thermal cap)
+- [ ] GPU power collapse / clock gating when idle (battery)
+- [ ] Bandwidth: DDR vote interaction, bus scaling (BCM votes)
+- [ ] Perf counters / profiling hooks (fps, submit latency, stalls)
+- [ ] Long-run stability: hours of UI, memory leak / surface churn
+- [ ] App coverage: Safari/WebKit GPU, Maps, Photos, games, BGMI-class
+- [ ] Benchmarks vs software rendering (must beat 60 fps software)
+
+## D. DPU / display pipeline
+
+- [x] Scanout framebuffer 828x1792 logical, panel lit, present path
+- [x] MIPI DSI panel init from bootloader handoff
+- [x] Software composition fallback (CoreAnimation render server)
+- [~] Backlight: MIPI DCS hardware brightness in code (`backlight.c`),
+      Control Center slider wiring, hardware verify pending
+- [~] Display mode / AlwaysOnLive / panel off-on transitions
+- [ ] Native resolution scanout 1236x2750 (no upscale)
+- [ ] DPU planes: multiple hardware layers, overlay composition
+- [ ] Hardware composer (HWC-equivalent) vs GPU composition decision
+- [ ] DSC (display stream compression) if panel link needs it
+- [ ] Refresh rate switching 60/90/120 Hz + VRR / LTPO behaviour
+- [ ] HDR / EDR, Display P3 wide colour, colour management pipeline
+- [ ] Gamma / colour correction LUTs, night shift / true tone hooks
+- [ ] AOD always-on display low-power mode
+- [ ] Tearing / vsync fence correctness, frame deadline misses = 0
+- [ ] Rotation / orientation change without glitch
+- [ ] Screenshot / screen recording capture path
+- [ ] External display / USB-C DP alt-mode (hardware permitting)
+- [ ] Panel self-refresh, partial update (dirty rects)
+- [ ] Brightness: auto-brightness ALS curve, PWM/DC dimming, HBM
+- [ ] Boot logo -> lock screen handoff without glitch strip
+- [ ] Display power sequencing on sleep/wake, ESD recovery
+
+## E. Power, thermal, system integration
+
+- [~] GPU thermal sensors read (45.5 C seen), thermal=2 policy
+- [ ] Thermal throttling curve for GPU + DPU under sustained load
+- [ ] Battery drain measurement: GPU UI vs software UI
+- [ ] Suspend/resume with GPU context preserved or rebuilt
+- [ ] Watchdog: GPU hang must not hang whole phone
+- [ ] SMMU fault handling + reporting (no silent refusals)
+- [ ] Memory pressure: surface allocation failure paths
+- [ ] Multi-process fairness: one app cannot starve SpringBoard
+- [ ] Upstream PRs for hardware-proven pieces only (user rule)
+
+## F. Missed / easy to forget
+
+- [ ] Firmware file provenance + version pinning (gmu/sqe/zap in repo?)
+- [x] `adreno_skip=6148` (`0x1804`) bit audit: bit 2 = step 2 (qfprom fuses, hangs on chenfeng), bit 11 = step 11 (TrustZone look-only), bit 12 = step 12 (zap sig look-only; real auth is step 19)
+- [ ] Config.plist is tracked now (04781ce) — keep GPU args documented
+- [ ] Crash logs: GPU fault dump to adb log for post-mortem
+- [ ] Deterministic compose hash (timestamps make hashes differ)
+- [ ] Test matrix script: boot, fps window, submit count, glitch check
+- [ ] iPhone14,5 identity switch impact on Metal feature set (later)
+- [ ] Accessibility: reduce motion / transparency fallback paths
+- [ ] Low Power Mode GPU caps
+
+## Next order (suggested)
+
+1. Remove SpringBoard/iconservices/WidgetRenderer from `metal_not`
+   one at a time, fps + glitch check each.
+2. GMEM binning on, then UBWC render targets, measure fps/power.
+3. Runtime-called extractor -> real coverage denominator.
+4. Backlight hardware verify + native-res scanout.
+5. Hang recovery + sleep/wake, then app coverage sweep.
+
+## Testing
+
+- Harness + call logger + guide: GPU-TESTING.md + gpu-test/. Expanded 2026-12-23 to 41 scenes, SSH run as /tmp/Games: 36 PASS (device, clear, triangle, varyings, rounded corners, opacity, shadow, blur, scrolling list, glyph atlas, YUV, HDR values, math, derivatives, texture sample, mipmaps, vertex/index/instancing, 8 formats, ASTC/ETC2 family, MSAA4, layers/blending, depth/stencil, viewport/scissor/cull, compute gradient texture, blit copy/fill, large 4096 texture, Safari layer tree, fence/shared event). FAIL: compute_buffer + compute_atomics (SSBO writes zero, submit ok), indirect_command_buffer (not implemented in plug-in), tessellation/raytracing support absent. GPUCALL submits ok, no fail in run.
+
+- SSBO fix 2026-12-23: first SSBO dispatch wrote, later dispatches wrote through stale IBO descriptor into first buffer (probe: sentinel buf0 overwritten, new buffers zero). Cause: descriptor table slab reused at same GPU address, CACHE_INVALIDATE was after CP_LOAD_STATE6 IBO load. Fix in kernel graphics/arcturus/src/compute.cpp: CACHE_INVALIDATE before state loads. Runtime rebuilt, small root SETUP=0+var tmpl, dual image 43654223... composed, flash pending Android volume-up, then iOS press nothing, rerun gputest compute_buffer/atomics.
+
+- SSBO rerun 2026-12-23 23:15 IST after flash 43654223: gputest SSH /tmp/Games 36 PASS / 5 FAIL same. compute_buffer FAIL v0/v100/v1023=0, compute_atomics FAIL count=0, indirect/tessellation/raytracing FAIL. GPUCALL 2496 ok / 0 fail. CACHE_INVALIDATE-before-load fix did NOT fix on hardware; stale descriptor hypothesis incomplete or runtime in image not updated. Next debug SSBO binding/visibility.
+
+- 2026-12-23 23:23: SSBO probe pattern first buffer(0) PASS / new buffer(0) FAIL / buffer(1) PASS;
+  direct-IBO fix + Arcturus dialog-off-by-default built in image a9126cd6..., flash pending.
+- 2026-12-23 23:30 rerun after flash a9126cd6: dialog off (arcturus_hud=0,
+  warmup auto-preloaded 1117 stages; visual confirm pending). SSBO direct-IBO
+  REGRESSED compute: gputest 35 PASS / 6 FAIL (compute_gradient now FAIL too),
+  ssbo-probe all zero incl first_sentinel + buffer_index1. GPUCALL 1746 ok/0 fail.
+  Next: revert/fix direct-IBO, restore stale-descriptor baseline, re-probe.
+
+- 2026-12-23 23:36 SSBO direct-IBO reverted to baseline indirect IBO +
+  CACHE_INVALIDATE-before-loads (compute.cpp diff now only that event).
+  Dialog-off kept (arcturus_hud=0, warmup auto). Investigation: slab/fence
+  recycling is sound (command.cpp finish(): slabs returned only after fence
+  wait, before handlers; piece tables 8 KiB from reused 256 KiB slab, first
+  table same GPU address across command buffers). HLSQ_INVALIDATE_CMD already
+  includes CS_IBO before loads; CACHE_INVALIDATE (A7XX event 51) before loads
+  did not fix slot0. Suspects, unproven: address/slot-keyed HLSQ descriptor
+  cache not dropped by CS_IBO bit, CP_LOAD_STATE6 ordering needs WFI after
+  HLSQ/CACHE invalidate (render batch-start does WFI, compute does not), or
+  SP_CS_IBO base must change to force reload. Next probes one at a time:
+  (1) WFI after invalidates, (2) full hlsqInvalidateCmdAll bindless bits,
+  (3) rotate compute table address/offset per dispatch. Do NOT retry direct
+  ST6_IBO (regressed compute all-zero). Baseline image bf9269f1... composed
+  (root fe358b0f... x3 EFI), flash pending Android volume-up, iOS press
+  nothing, expect back to 36 PASS / 5 FAIL + no dialog.
+- 2026-12-23 23:41 baseline bf9269f1 flashed+verified, iOS press
+  nothing, arcturus_hud=0 warmup 1178 stages auto, GPUCALL ok.
+  gputest SSH /tmp/Games 37 PASS / 5 FAIL of 42 (compute_gradient
+  PASS again; FAIL compute_buffer/atomics SSBO zero, indirect,
+  tessellation, raytracing). ssbo-probe baseline restored
+  (first/same/index1 write, new buffer(0) stale). SSBO tile open.
