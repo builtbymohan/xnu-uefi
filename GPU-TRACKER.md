@@ -84,7 +84,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 
 ## C. Adreno execution correctness + perf
 
-- [~] GMEM tiling (2026-12-24 on chenfeng: FD735 `96x32` + `1536 KiB` `0x17a000` + `48 KiB` `0xc000` 3-CCU align + A7xx sysmem exit restore runs **4,941+ backboardd/Mercury submits @ 60.8 fps, 0 hangs**, `gputest` **39/45 PASS**. **Open blocker:** RenderBox `words=12194, bos=25` (`WidgetRenderer_Default`, `fa17fipa4`) triggers `SMMU REFUSED` read fault `0x34e38000` (`syndrome 0x1f0003`) and `iconservicesagent` (`words=10320, bos=35`, `fa16dhipa4`) hangs (`0xe50007`) under `metal_gmem=1`; both pass cleanly under `metal_gmem=0`. Safe default reverted to `metal_gmem=0` while fixing RenderBox+GMEM. Hardware binning `metal_gmem_binning=1` still untested.)
+- [~] GMEM tiling (2026-12-24 on chenfeng: FD735 `96x32` + `1536 KiB` `0x17a000` + `48 KiB` `0xc000` 3-CCU align + A7xx sysmem exit restore runs **4,941+ backboardd/Mercury submits @ 60.8 fps, 0 hangs**, `gputest` **39/45 PASS**. **Corrected 2026-12-24:** RenderBox `WidgetRenderer_Default` (`fa17fipa4`, `words=12194, bos=25`) hits the **same** `SMMU REFUSED` read fault (`syndrome 0x1f0003`, `0x33968000` / `0x34e38000`, `0x18000` below descriptor slab at word `1951..2208`) under **BOTH** `metal_gmem=0` and `metal_gmem=1` — it is a RenderBox/SMMU bug, not GMEM! `iconservicesagent` (`fa16dhipa4`, `words=10320, bos=35`) also hangs (`0xe50007`). Safe default keeps `metal_not=SpringBoard,iconservicesagent,WidgetRenderer_Default` and `metal_gmem=0`.)
 - [~] UBWC compression for render targets (`metal_noubwc` today)
 - [ ] UBWC for textures / scanout, UBWC metadata correctness
 - [ ] LRZ / early-Z, HSR hidden-surface removal
