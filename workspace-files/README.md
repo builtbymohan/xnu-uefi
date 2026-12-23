@@ -38,3 +38,37 @@ Then copy from the old machine (or re-pull from phone): backups into
 `darwin_kernel/`. `tools/ios/env.sh` picks `workspace-files/` up
 automatically once it exists; without it, legacy `~/darwin_kernel` etc.
 keep working. Override anytime: `CHENFENG_WS=/path`, `DK=/path`.
+
+## Reproducing the working `chenfeng` boot state
+
+The tracked OpenCore configuration template (with the working `boot-args`,
+`metal_not=SpringBoard,iconservicesagent,WidgetRenderer_Default`, `adreno=21`,
+`backlight=2`, `gpr_sound=3`, `wifi=1`, `bt=2`, etc.) lives at
+`device/xiaomi/chenfeng/config.plist`:
+
+```sh
+cp device/xiaomi/chenfeng/config.plist tmp/chenfeng/EFI/OC/config.plist
+```
+
+And the `CMPhoto.framework` weak-link stub for `libdarwin-sb.dylib` /
+`libdarwin-statusbar.dylib` (needed on macOS Xcode SDKs that omit private
+frameworks) lives in `hakios-xnu-kernel` at
+`darwin/userland/stub/CMPhoto.framework/CMPhoto.tbd` and is used
+automatically by `darwin/userland/inj26.sh` (with ad-hoc `codesign`
+fallback when Linux `ldid` is absent).
+
+Rebuild and repack sequence:
+
+```sh
+tools/ios/build.sh kernel chenfeng
+cp workspace-files/darwin_kernel/xnu-12377-darwin/BUILD/obj/mach.development.bcm2837 tmp/chenfeng/EFI/OC/Kernel/kernel
+BUILD=24B119 bash workspace-files/darwin_kernel/kernel/darwin/userland/inj26.sh
+python3 tools/apfs/mkapfs.py -o workspace-files/darwin_kernel/ios27/root26-darwin.apfs -z --plain fw root=workspace-files/darwin_kernel/ios27/root26-darwin-tree
+cp workspace-files/darwin_kernel/ios27/root26-darwin.apfs tmp/chenfeng/EFI/OC/{RamDisk,Darwin,Kernel}/root.apfs
+boot/opencore/opencore dual tmp/chenfeng/EFI --boot workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img --arg darwin.keys=invert -o tmp/chenfeng/dual-flash.img
+```
+
+Intentionally **not** committed to GitHub: proprietary Xiaomi firmware
+(`chenfeng-fw/`), raw partition backups (`chenfeng-backup/`), Apple
+IPSW/system images (`ios27.sparsebundle`, `system27-full.apfs.spool`),
+private SSH keys (`darwin_kernel/ssh/`), and session chat logs.

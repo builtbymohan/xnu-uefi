@@ -1,0 +1,574 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>#Generated</key>
+	<dict>
+		<key>Config</key>
+		<dict>
+			<key>Booter</key>
+			<dict>
+				<key>Fastboot</key>
+				<dict>
+					<key>Avb</key>
+					<dict>
+						<key>Footer</key>
+						<true/>
+						<key>KernelCmdline</key>
+						<array/>
+						<key>PartitionSize</key>
+						<integer>100663296</integer>
+						<key>Properties</key>
+						<dict>
+							<key>com.android.build.boot.fingerprint</key>
+							<string>Xiaomi/chenfeng/chenfeng:14/UKQ1.240624.001/OS3.0.306.0.WNJCNXM:user/release-keys</string>
+							<key>com.android.build.boot.os_version</key>
+							<string>14</string>
+							<key>com.android.build.boot.security_patch</key>
+							<string>2026-02-01</string>
+						</dict>
+					</dict>
+					<key>Cmdline</key>
+					<string>opencore</string>
+					<key>HeaderVersion</key>
+					<integer>1</integer>
+					<key>OsVersion</key>
+					<integer>536871333</integer>
+					<key>PageSize</key>
+					<integer>2048</integer>
+					<key>Product</key>
+					<string>chenfeng</string>
+				</dict>
+				<key>Loader</key>
+				<dict>
+					<key>FramebufferBase</key>
+					<integer>3818127360</integer>
+					<key>Path</key>
+					<string>BOOT/BOOTAA64.EFI</string>
+				</dict>
+			</dict>
+			<key>DeviceTree</key>
+			<dict>
+				<key>Board</key>
+				<string>OC/DeviceTree/board.dts</string>
+				<key>SoC</key>
+				<string>OC/DeviceTree/soc.dtsi</string>
+			</dict>
+			<key>Kernel</key>
+			<dict>
+				<key>Add</key>
+				<array>
+					<dict>
+						<key>Comment</key>
+						<string>CPU frequency</string>
+						<key>Driver</key>
+						<string>cpufreq-epss</string>
+						<key>Enabled</key>
+						<false/>
+					</dict>
+					<dict>
+						<key>Comment</key>
+						<string>Power and volume keys</string>
+						<key>Driver</key>
+						<string>buttons-pmic</string>
+						<key>Enabled</key>
+						<false/>
+					</dict>
+				</array>
+				<key>Firmware</key>
+				<array/>
+				<key>Identity</key>
+				<string>OC/Darwin/identity.bin</string>
+				<key>ImportBoard</key>
+				<true/>
+				<key>Path</key>
+				<string>OC/Kernel/kernel</string>
+				<key>RamDisk</key>
+				<string>OC/RamDisk/root.img</string>
+				<key>Resident</key>
+				<string></string>
+				<key>RootImage</key>
+				<string>OC/Darwin/root.apfs</string>
+			</dict>
+			<key>Misc</key>
+			<dict>
+				<key>Boot</key>
+				<dict>
+					<key>HideAuxiliary</key>
+					<false/>
+					<key>PickerMode</key>
+					<string>Builtin</string>
+					<key>Screen</key>
+					<dict>
+						<key>Columns</key>
+						<integer>77</integer>
+						<key>Rows</key>
+						<integer>85</integer>
+					</dict>
+					<key>ShowPicker</key>
+					<true/>
+					<key>Timeout</key>
+					<integer>5</integer>
+				</dict>
+				<key>Debug</key>
+				<dict>
+					<key>Logs</key>
+					<string>OC/Logs</string>
+					<key>ReturnAfter</key>
+					<integer>0</integer>
+				</dict>
+				<key>Security</key>
+				<dict>
+					<key>AllowFlashWrite</key>
+					<false/>
+				</dict>
+				<key>Tools</key>
+				<array>
+					<dict>
+						<key>Comment</key>
+						<string>Commands run at every start</string>
+						<key>Enabled</key>
+						<true/>
+						<key>Path</key>
+						<string>OC/Tools/startup.sh</string>
+					</dict>
+				</array>
+			</dict>
+			<key>NVRAM</key>
+			<dict>
+				<key>Add</key>
+				<dict>
+					<key>7C436110-AB2A-4BBB-A880-FE41995C9F82</key>
+					<dict>
+						<key>boot-args</key>
+						<string>-v cpus=1 console_screen=1 console_scale=2 launchd_unsecure_cache=1 thermal=0 adsp=0</string>
+					</dict>
+				</dict>
+			</dict>
+			<key>PlatformInfo</key>
+			<dict>
+				<key>Generic</key>
+				<dict>
+					<key>Build</key>
+					<string>24B119</string>
+					<key>System</key>
+					<string>iOS</string>
+					<key>SystemName</key>
+					<string>iPhone 11</string>
+					<key>SystemProductName</key>
+					<string>iPhone12,1</string>
+				</dict>
+				<key>Phone</key>
+				<dict>
+					<key>Android</key>
+					<string>16</string>
+					<key>Codename</key>
+					<string>chenfeng</string>
+					<key>Fingerprint</key>
+					<string>Xiaomi/chenfeng/chenfeng:16/BP2A.250605.031.A3/OS3.0.306.0.WNJCNXM:user/release-keys</string>
+					<key>Maker</key>
+					<string>Xiaomi</string>
+					<key>MarketName</key>
+					<string></string>
+					<key>Model</key>
+					<string>civi 14 pro</string>
+					<key>SoC</key>
+					<string>sm8635</string>
+					<key>SoCName</key>
+					<string>Snapdragon 8s Gen 3</string>
+					<key>Vendor</key>
+					<string>qualcomm</string>
+				</dict>
+			</dict>
+			<key>UEFI</key>
+			<dict>
+				<key>DeviceTree</key>
+				<string>OC/UEFI/device-tree.dtb</string>
+				<key>DeviceTreeFrom</key>
+				<string>the stock boot image</string>
+				<key>Driver</key>
+				<string>OC/UEFI/OpenDuet.bin</string>
+				<key>Output</key>
+				<dict>
+					<key>Height</key>
+					<integer>2750</integer>
+					<key>Stride</key>
+					<integer>1236</integer>
+					<key>Width</key>
+					<integer>1236</integer>
+				</dict>
+				<key>PayloadBase</key>
+				<integer>4026531840</integer>
+				<key>Usb</key>
+				<dict>
+					<key>Base</key>
+					<integer>174063616</integer>
+					<key>Controller</key>
+					<string>DWC3</string>
+					<key>Iommu</key>
+					<integer>352321536</integer>
+					<key>Steps</key>
+					<array>
+						<string>change 0x139004 0x1 0x0</string>
+						<string>until 0x139004 0x80000000 0x80000000</string>
+						<string>change 0x139000 0x1 0x1</string>
+						<string>wait 200</string>
+						<string>change 0x139000 0x1 0x0</string>
+						<string>wait 200</string>
+						<string>change 0x139030 0x10371f 0x109</string>
+						<string>change 0x13902c 0x1 0x1</string>
+						<string>until 0x13902c 0x1 0x0</string>
+						<string>change 0x139048 0x10371f 0x1</string>
+						<string>change 0x139044 0x1 0x1</string>
+						<string>until 0x139044 0x1 0x0</string>
+						<string>change 0x139088 0x1 0x1</string>
+						<string>change 0x13908c 0x1 0x1</string>
+						<string>change 0x139018 0x1 0x1</string>
+						<string>change 0x139024 0x1 0x1</string>
+						<string>change 0x139028 0x1 0x1</string>
+						<string>until 0x139018 0x80000000 0x0</string>
+						<string>until 0x139028 0x80000000 0x0</string>
+						<string>change 0x112000 0x1 0x1</string>
+						<string>wait 150</string>
+						<string>change 0x112000 0x1 0x0</string>
+						<string>wait 100</string>
+						<string>change 0x88e3094 0x2 0x2</string>
+						<string>change 0x88e3050 0x2 0x2</string>
+						<string>wait 10</string>
+						<string>change 0x88e3054 0x9 0x9</string>
+						<string>change 0x88e3130 0x4 0x4</string>
+						<string>change 0x88e3098 0x40 0x0</string>
+						<string>change 0x88e30b8 0x1 0x1</string>
+						<string>change 0x88e3054 0x70 0x40</string>
+						<string>change 0x88e305c 0xff 0xc8</string>
+						<string>change 0x88e3060 0xff 0x0</string>
+						<string>change 0x88e3058 0xfe 0x2</string>
+						<string>change 0x88e3068 0xff 0x21</string>
+						<string>change 0x88e306c 0xdf 0x50</string>
+						<string>change 0x88e3070 0x7 0x0</string>
+						<string>change 0x88e3064 0x10 0x10</string>
+						<string>change 0x88e307c 0x7f 0x48</string>
+						<string>change 0x88e3078 0xf8 0x18</string>
+						<string>write 0x88e3058 0x0</string>
+						<string>change 0x88e3064 0xc 0xc</string>
+						<string>change 0x88e303c 0x1 0x1</string>
+						<string>change 0x88e3054 0x2 0x2</string>
+						<string>change 0x88e3054 0x4 0x0</string>
+						<string>change 0x88e3050 0x2 0x0</string>
+						<string>change 0x88e3064 0x8 0x0</string>
+						<string>wait 100</string>
+						<string>change 0xa6f8808 0x100 0x100</string>
+						<string>wait 200</string>
+						<string>change 0xa6f8808 0x9 0x9</string>
+						<string>wait 200</string>
+						<string>change 0xa6f8808 0x100 0x0</string>
+						<string>change 0xa6f8830 0x1000000 0x1000000</string>
+						<string>change 0xa6f8810 0x10100000 0x10100000</string>
+					</array>
+					<key>Stream</key>
+					<integer>64</integer>
+				</dict>
+			</dict>
+		</dict>
+		<key>Files</key>
+		<dict>
+			<key>BOOT/BOOTAA64.EFI</key>
+			<string>20b03b5b6af0366ecc362d61f42f45ea04a2801475f0ace351909ed5955ad937</string>
+			<key>OC/DeviceTree/README.md</key>
+			<string>6daa67e104bbbebdeacf511012ec6106adbd656792f6a5a8db4cfb1aac0bc8b8</string>
+			<key>OC/DeviceTree/board.dts</key>
+			<string>b2c773db8677056874bbd2ed46c05b42937e323257a4d8f58baa2daeafe62d1c</string>
+			<key>OC/DeviceTree/soc.dtsi</key>
+			<string>9a294b703428963994611643ab6a99028c591319c4ac6a5905bc708907612fbe</string>
+			<key>OC/RamDisk/launchd</key>
+			<string>481fd13a5bb269292e9a1c082aa0f96e70fdecfe40d7f48969ae072c8e7d24bb</string>
+			<key>OC/RamDisk/root.img</key>
+			<string>759b62ed5968991d770622d130c287c19bd2b30038c5206839dc46f1f8f5bad0</string>
+			<key>OC/Tools/startup.sh</key>
+			<string>98d269ec497f86bb0b1ba569fbf83268709ccd6902a15d22350d3e98e38833f1</string>
+			<key>OC/UEFI/OpenDuet.bin</key>
+			<string>dff5d4ed4f402cec9a71c819681b81e646a6ffe14782e4ccddbd815fe592bc4b</string>
+			<key>OC/UEFI/device-tree.dtb</key>
+			<string>501559a616ab274ecfb91ede7fb235b1cb6bdba5eba07973266a1df63659c1fe</string>
+		</dict>
+		<key>Made</key>
+		<string>2026-12-10T09:21:52</string>
+		<key>MadeFiles</key>
+		<dict>
+			<key>OC/DeviceTree/board.dts</key>
+			<string>b2c773db8677056874bbd2ed46c05b42937e323257a4d8f58baa2daeafe62d1c</string>
+			<key>OC/DeviceTree/soc.dtsi</key>
+			<string>9a294b703428963994611643ab6a99028c591319c4ac6a5905bc708907612fbe</string>
+		</dict>
+		<key>Version</key>
+		<string>0.8.0</string>
+	</dict>
+	<key>Booter</key>
+	<dict>
+		<key>Fastboot</key>
+		<dict>
+			<key>Avb</key>
+			<dict>
+				<key>Footer</key>
+				<true/>
+				<key>KernelCmdline</key>
+				<array/>
+				<key>PartitionSize</key>
+				<integer>100663296</integer>
+				<key>Properties</key>
+				<dict>
+					<key>com.android.build.boot.fingerprint</key>
+					<string>Xiaomi/chenfeng/chenfeng:14/UKQ1.240624.001/OS3.0.306.0.WNJCNXM:user/release-keys</string>
+					<key>com.android.build.boot.os_version</key>
+					<string>14</string>
+					<key>com.android.build.boot.security_patch</key>
+					<string>2026-02-01</string>
+				</dict>
+			</dict>
+			<key>Cmdline</key>
+			<string>opencore</string>
+			<key>HeaderVersion</key>
+			<integer>1</integer>
+			<key>OsVersion</key>
+			<integer>536871333</integer>
+			<key>PageSize</key>
+			<integer>2048</integer>
+			<key>Product</key>
+			<string>chenfeng</string>
+		</dict>
+		<key>Loader</key>
+		<dict>
+			<key>FramebufferBase</key>
+			<integer>3818127360</integer>
+			<key>Path</key>
+			<string>BOOT/BOOTAA64.EFI</string>
+		</dict>
+	</dict>
+	<key>DeviceTree</key>
+	<dict>
+		<key>Board</key>
+		<string>OC/DeviceTree/board.dts</string>
+		<key>SoC</key>
+		<string>OC/DeviceTree/soc.dtsi</string>
+	</dict>
+	<key>Kernel</key>
+	<dict>
+		<key>Add</key>
+		<array>
+			<dict>
+				<key>Comment</key>
+				<string>CPU frequency</string>
+				<key>Driver</key>
+				<string>cpufreq-epss</string>
+				<key>Enabled</key>
+				<false/>
+			</dict>
+			<dict>
+				<key>Comment</key>
+				<string>Power and volume keys</string>
+				<key>Driver</key>
+				<string>buttons-pmic</string>
+				<key>Enabled</key>
+				<false/>
+			</dict>
+		</array>
+		<key>Firmware</key>
+		<array/>
+		<key>Identity</key>
+		<string>OC/Darwin/identity.bin</string>
+		<key>ImportBoard</key>
+		<true/>
+		<key>Path</key>
+		<string>OC/Kernel/kernel</string>
+		<key>RamDisk</key>
+		<string>OC/RamDisk/root.img</string>
+		<key>Resident</key>
+		<string>OC/Darwin/resident.apfs</string>
+		<key>RootImage</key>
+		<string>OC/Darwin/root.apfs</string>
+	</dict>
+	<key>Misc</key>
+	<dict>
+		<key>Boot</key>
+		<dict>
+			<key>HideAuxiliary</key>
+			<false/>
+			<key>PickerMode</key>
+			<string>Builtin</string>
+			<key>Screen</key>
+			<dict>
+				<key>Columns</key>
+				<integer>77</integer>
+				<key>Rows</key>
+				<integer>85</integer>
+			</dict>
+			<key>ShowPicker</key>
+			<true/>
+			<key>Timeout</key>
+			<integer>10</integer>
+		</dict>
+		<key>Debug</key>
+		<dict>
+			<key>Logs</key>
+			<string>OC/Logs</string>
+			<key>ReturnAfter</key>
+			<integer>0</integer>
+		</dict>
+		<key>Security</key>
+		<dict>
+			<key>AllowFlashWrite</key>
+			<true/>
+		</dict>
+		<key>Tools</key>
+		<array>
+			<dict>
+				<key>Comment</key>
+				<string>Commands run at every start</string>
+				<key>Enabled</key>
+				<true/>
+				<key>Path</key>
+				<string>OC/Tools/startup.sh</string>
+			</dict>
+		</array>
+	</dict>
+	<key>NVRAM</key>
+	<dict>
+		<key>Add</key>
+		<dict>
+			<key>7C436110-AB2A-4BBB-A880-FE41995C9F82</key>
+			<dict>
+				<key>boot-args</key>
+				<string>console_screen=1 console_scale=2 launchd_unsecure_cache=1 touchscreen=1 buttons=1 cpufreq=1 thermal=2 backlight=2 bl_trace=1 ddr=1 torch=3 torch_mask=9 wifi=1 cpus=8 bt=2 bt_delay=12000 root_apfs=ufs_darwin var_apfs=1 ufs_write=1 ufs=2 picker=3 pickerkeys=0xc400000,0xc42d000,0xc440000,0x0,0x13,0x18d adsp=1 speaker_probe=2 spk_reset=1 battmgr=1 gpr_sound=3 gpr_lpi=1 gpr_below=80 gpr_revote=1 adreno=21 adreno_skip=6148 adreno_stream1=0 adreno_pause=0 adreno_keep=1 metal=1 metal_gmem=0 metal_gmem_draws=0 metal_gmem_binning=0 metal_noubwc metal_ubwc_rt=0 metal_not=SpringBoard,iconservicesagent,WidgetRenderer_Default</string>
+			</dict>
+		</dict>
+	</dict>
+	<key>PlatformInfo</key>
+	<dict>
+		<key>Generic</key>
+		<dict>
+			<key>Build</key>
+			<string>24B119</string>
+			<key>Seed</key>
+			<string>31472095786bab2c</string>
+			<key>System</key>
+			<string>iOS</string>
+			<key>SystemName</key>
+			<string>iPhone 11</string>
+			<key>SystemProductName</key>
+			<string>iPhone12,1</string>
+		</dict>
+		<key>Phone</key>
+		<dict>
+			<key>Android</key>
+			<string>16</string>
+			<key>Codename</key>
+			<string>chenfeng</string>
+			<key>Fingerprint</key>
+			<string>Xiaomi/chenfeng/chenfeng:16/BP2A.250605.031.A3/OS3.0.306.0.WNJCNXM:user/release-keys</string>
+			<key>Maker</key>
+			<string>Xiaomi</string>
+			<key>MarketName</key>
+			<string></string>
+			<key>Model</key>
+			<string>civi 14 pro</string>
+			<key>SoC</key>
+			<string>sm8635</string>
+			<key>SoCName</key>
+			<string>Snapdragon 8s Gen 3</string>
+			<key>Vendor</key>
+			<string>qualcomm</string>
+		</dict>
+	</dict>
+	<key>UEFI</key>
+	<dict>
+		<key>DeviceTree</key>
+		<string>OC/UEFI/device-tree.dtb</string>
+		<key>DeviceTreeFrom</key>
+		<string>the stock boot image</string>
+		<key>Driver</key>
+		<string>OC/UEFI/OpenDuet.bin</string>
+		<key>Output</key>
+		<dict>
+			<key>Height</key>
+			<integer>2750</integer>
+			<key>Stride</key>
+			<integer>1236</integer>
+			<key>Width</key>
+			<integer>1236</integer>
+		</dict>
+		<key>PayloadBase</key>
+		<integer>4026531840</integer>
+		<key>Usb</key>
+		<dict>
+			<key>Base</key>
+			<integer>174063616</integer>
+			<key>Controller</key>
+			<string>DWC3</string>
+			<key>Iommu</key>
+			<integer>352321536</integer>
+			<key>Steps</key>
+			<array>
+				<string>change 0x139004 0x1 0x0</string>
+				<string>until 0x139004 0x80000000 0x80000000</string>
+				<string>change 0x139000 0x1 0x1</string>
+				<string>wait 200</string>
+				<string>change 0x139000 0x1 0x0</string>
+				<string>wait 200</string>
+				<string>change 0x139030 0x10371f 0x109</string>
+				<string>change 0x13902c 0x1 0x1</string>
+				<string>until 0x13902c 0x1 0x0</string>
+				<string>change 0x139048 0x10371f 0x1</string>
+				<string>change 0x139044 0x1 0x1</string>
+				<string>until 0x139044 0x1 0x0</string>
+				<string>change 0x139088 0x1 0x1</string>
+				<string>change 0x13908c 0x1 0x1</string>
+				<string>change 0x139018 0x1 0x1</string>
+				<string>change 0x139024 0x1 0x1</string>
+				<string>change 0x139028 0x1 0x1</string>
+				<string>until 0x139018 0x80000000 0x0</string>
+				<string>until 0x139028 0x80000000 0x0</string>
+				<string>change 0x1ff1118 0x1 0x1</string>
+				<string>wait 10</string>
+				<string>change 0x112000 0x1 0x1</string>
+				<string>wait 150</string>
+				<string>change 0x112000 0x1 0x0</string>
+				<string>wait 100</string>
+				<string>change 0x88e3094 0x2 0x2</string>
+				<string>change 0x88e3050 0x2 0x2</string>
+				<string>wait 10</string>
+				<string>change 0x88e3054 0x9 0x9</string>
+				<string>change 0x88e3130 0x4 0x4</string>
+				<string>change 0x88e3098 0x40 0x0</string>
+				<string>change 0x88e30b8 0x1 0x1</string>
+				<string>change 0x88e3054 0x70 0x40</string>
+				<string>change 0x88e305c 0xff 0xc8</string>
+				<string>change 0x88e3060 0xff 0x0</string>
+				<string>change 0x88e3058 0xfe 0x2</string>
+				<string>change 0x88e3068 0xff 0x21</string>
+				<string>change 0x88e306c 0xdf 0x50</string>
+				<string>change 0x88e3070 0x7 0x0</string>
+				<string>change 0x88e3064 0x10 0x10</string>
+				<string>change 0x88e307c 0x7f 0x48</string>
+				<string>change 0x88e3078 0xf8 0x18</string>
+				<string>write 0x88e3058 0x0</string>
+				<string>change 0x88e3064 0xc 0xc</string>
+				<string>change 0x88e303c 0x1 0x1</string>
+				<string>change 0x88e3054 0x2 0x2</string>
+				<string>change 0x88e3054 0x4 0x0</string>
+				<string>change 0x88e3050 0x2 0x0</string>
+				<string>change 0x88e3064 0x8 0x0</string>
+				<string>wait 100</string>
+				<string>change 0xa6f8808 0x100 0x100</string>
+				<string>wait 200</string>
+				<string>change 0xa6f8808 0x9 0x9</string>
+				<string>wait 200</string>
+				<string>change 0xa6f8808 0x100 0x0</string>
+				<string>change 0xa6f8830 0x1000000 0x1000000</string>
+				<string>change 0xa6f8810 0x10100000 0x10100000</string>
+			</array>
+			<key>Stream</key>
+			<integer>64</integer>
+		</dict>
+	</dict>
+</dict>
+</plist>
