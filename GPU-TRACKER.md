@@ -84,7 +84,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 
 ## C. Adreno execution correctness + perf
 
-- [~] GMEM tiling/binning (`metal_gmem=0` today — sysmem rendering; TEST 2 faulted `SMMU REFUSED addr 0x80`; TEST 2c fixed `SMMU REFUSED` with `fd7_emit_static_binning_regs` + `CLEAR_MODE_GMEM`, hung at `1318-614=704`; TEST 2d added FD735 `RB_CCU_CNTL2` `EIGHTH @ 0x17a000`, 0 SMMU faults, still hung deterministically at `1320-616=704` inside tile 4/5 transition of 71-word tile loop; FD735 uses `gmem=1536 KiB`, `tile_align_w=96`, `tile_align_h=32`, `num_ccu=3`; reverted `config.plist` to `metal_gmem=0` for working boot)
+- [x] GMEM tiling (2026-12-24 HARDWARE-VERIFIED on chenfeng: FD735 `96x32` tile align + `1536 KiB` `0x17a000` budget + `48 KiB` `0xc000` 3-CCU attachment base align + A7xx sysmem exit restore in `passStart()`/`encodeGmem()`. **4,941+ submits, 1,427+ GMEM passes incl. 2-MRT/3-MRT + fetch, 0 hangs, 0 SMMU faults, 60.8 fps**, `gputest` **39/45 PASS** identical to sysmem. Hardware binning `metal_gmem_binning=1` still untested.)
 - [~] UBWC compression for render targets (`metal_noubwc` today)
 - [ ] UBWC for textures / scanout, UBWC metadata correctness
 - [ ] LRZ / early-Z, HSR hidden-surface removal
