@@ -6,7 +6,17 @@
 /boot/opencore/out/
 __pycache__/
 .DS_Store
-/tmp/
+/tmp/*
+!/tmp/chenfeng/
+/tmp/chenfeng/*
+!/tmp/chenfeng/EFI/
+/tmp/chenfeng/EFI/*
+!/tmp/chenfeng/EFI/OC/
+/tmp/chenfeng/EFI/OC/*
+!/tmp/chenfeng/EFI/OC/config.plist
+!/tmp/chenfeng/EFI/OC/Tools/
+/tmp/chenfeng/EFI/OC/Tools/*
+!/tmp/chenfeng/EFI/OC/Tools/startup.sh
 # chenfeng local workspace: backups, firmware, IPSW work tree, keys -- never pushed
 /workspace-files/*
 !/workspace-files/README.md

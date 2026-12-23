@@ -41,14 +41,11 @@ keep working. Override anytime: `CHENFENG_WS=/path`, `DK=/path`.
 
 ## Reproducing the working `chenfeng` boot state
 
-The tracked OpenCore configuration template (with the working `boot-args`,
-`metal_not=SpringBoard,iconservicesagent,WidgetRenderer_Default`, `adreno=21`,
-`backlight=2`, `gpr_sound=3`, `wifi=1`, `bt=2`, etc.) lives at
-`device/xiaomi/chenfeng/config.plist`:
+The live OpenCore config and startup script are whitelisted directly in
+`.gitignore` (no duplicate backup copies):
 
-```sh
-cp device/xiaomi/chenfeng/config.plist tmp/chenfeng/EFI/OC/config.plist
-```
+- `tmp/chenfeng/EFI/OC/config.plist` (`metal_not=SpringBoard,iconservicesagent,WidgetRenderer_Default`, `adreno=21`, `backlight=2`, `gpr_sound=3`, `wifi=1`, `bt=2`, etc.)
+- `tmp/chenfeng/EFI/OC/Tools/startup.sh`
 
 And the `CMPhoto.framework` weak-link stub for `libdarwin-sb.dylib` /
 `libdarwin-statusbar.dylib` (needed on macOS Xcode SDKs that omit private
@@ -57,9 +54,10 @@ frameworks) lives in `hakios-xnu-kernel` at
 automatically by `darwin/userland/inj26.sh` (with ad-hoc `codesign`
 fallback when Linux `ldid` is absent).
 
-Rebuild and repack sequence:
+Setup, rebuild, and repack sequence:
 
 ```sh
+tools/chenfeng-workspace.sh init
 tools/ios/build.sh kernel chenfeng
 cp workspace-files/darwin_kernel/xnu-12377-darwin/BUILD/obj/mach.development.bcm2837 tmp/chenfeng/EFI/OC/Kernel/kernel
 BUILD=24B119 bash workspace-files/darwin_kernel/kernel/darwin/userland/inj26.sh
