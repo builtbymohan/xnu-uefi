@@ -2,16 +2,43 @@
 
 Device: Xiaomi 14 Civi (chenfeng, SM8635/cliffs), Adreno 735 (gen7-11-0,
 chip-id 0x43030b00), panel 1236x2750, iOS identity iPhone12,1 / 27.2.
-Heads at last update 2026-12-23: xnu-uefi `04781ce`, kernel `33c54c32`.
+Heads at last update 2026-12-26: xnu-uefi `5237ce4`, kernel `661a76bb`.
 Working boot-args include: `adreno=21 adreno_skip=6148 adreno_stream1=0
-adreno_keep=1 metal=1 metal_gmem=0 metal_noubwc metal_ubwc_rt=0
-metal_not=SpringBoard,iconservicesagent,WidgetRenderer_Default`.
+adreno_pause=0 adreno_keep=1 metal=1 metal_gmem=0 metal_gmem_off=4096
+metal_noubwc metal_ubwc_rt=0 metal_not=WidgetRenderer_Default
+gpulog=1 gpu_log=1 gpu_recover=1 arcturus_hud=0`.
 
 Current workings overview: README-CURRENT.md (same folder).
 
 Status key: [x] hardware-proven, [~] in code / partial / unverified,
 [ ] not done. A tile counts done only when tested on chenfeng hardware
 (AnyPS5 rule: denominator = declared tiles, grows as new ones are found).
+
+## Snapshot 2026-12-26 (iconservicesagent + SpringBoard on Metal; gpu_recover proven)
+
+- `gpu_recover=1` hardware-proven: a hung iconservicesagent submission (fence 403, the
+  GMEM=1 run) was reset and the run went on (`THE 3D CORE IS RECOVERED (1 time in this
+  run)`, later submits ok). A second hang in that same run was NOT recoverable (below).
+- iconservicesagent on Metal (out of `metal_not`): 51 submits all ok, 0 hangs, and 0 of the
+  `Failed to create a flatten representation` aborts -- those aborts only happen when it has
+  NO device. Yet Settings' Wi-Fi, Bluetooth, Battery, Camera, Control Center rows are still
+  blank, the same rows every boot, while Airplane Mode, General, Accessibility, Appearance,
+  Display & Brightness, Search, Siri, Wallpaper, Notifications and Game Center have icons.
+  So the blank rows are neither a device-grant nor a flatten problem.
+- `metal_gmem=1` (with `metal_gmem_off=69632`) is a regression: iconservicesagent stalls the
+  CP (fence 403, recovered) then faults the SMMU at 0x265f8740 syndrome 0x1f0013 in its own
+  live buf 18 `base=0x265e0000 mapped=0x18000 span=0x20000 off=0x18740` -- the access is past
+  the buffer's mapped size but inside its 64 KiB-rounded VA span: `darwin_gpu_address()`
+  reserves `gpu_address_span(size)` while BoardGPU.cpp's map loop maps only `size`, so every
+  span's tail is reserved but unmapped. Recovery then failed (`THE 3D CORE DOES NOT TAKE
+  COMMANDS AGAIN`, a second refusal at 0x62af35480) and the GPU was given up for the run.
+  Kept OFF (`metal_gmem=0`) until the mapping covers the span.
+- None of the three documented icon conditions explains the blank rows yet: sysmem coverage
+  ordering is unconditional on a7xx (render.cpp takes FLUSH_PER_OVERLAP_AND_OVERWRITE for
+  isA7xx() before orderedSysmem), linked functions were not dropped (cap 16, no "was not
+  taken"), and no stitched library was ever requested in any of these runs.
+- SpringBoard on Metal: TEST 2026-12-26, this boot -- unlock animation, App Library and the
+  keyboard background to be judged on hardware.
 
 ## Snapshot 2026-12-23 (baseline verified via adb + ssh)
 
