@@ -90,13 +90,17 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] Command buffer submit -> PM4 IBs (submits >2410 in a boot)
 - [x] IOSurface-backed render targets presented to framebuffer
 - [~] SpringBoard on Metal (excluded; cover sheet / wallpaper path)
-- [~] iconservicesagent on Metal (excluded; Settings Wi-Fi/BT/Battery/Camera icons blank)
+- [~] iconservicesagent on Metal (2026-12-26: **IN** `metal` — 0 hangs, 0 recoveries, 0 SMMU faults after `pm4.cpp` `SP_CS_IBO` remap `0xa9f2 -> 0xa9f8` + `BoardGPU.cpp` VA-span tail fix; previously hung twice on `words: 10637, bos: 30, status 0xe50007`. Settings Wi-Fi/BT/Battery/Camera icon rows still need verification.)
 - [~] WidgetRenderer_Default on Metal (TEST 1 2026-12-23: removed from `metal_not`, 0 crashes / 0 SMMU / 0 hangs, Home Screen swipe 59.4-60.4 fps; Today View shows white cutouts with horizontal transparent band on top 2 widgets)
 - [~] CollectionsPoster on Metal (NOT excluded; alive as PID 311 with 0 crash-loops on 2026-12-23 boot)
 - [ ] Runtime-called extractor: log unimplemented Metal/IOGPU calls,
       one tile per function with call count (coverage denominator)
 - [ ] Dyld-cache symbol extractor for full declared Metal API list
-- [~] Compute pipelines (kernels, threadgroups, barriers) — 2026-12-24 A735 `ST6_IBO` matrix proven via `slot_probe` + `gputest`: `SB6_CS_SHADER` + `SS6_INDIRECT` is the only working load (first write per slot PASS; second write to same slot stays latched across processes & rotating table VAs). Ruled out: `CACHE_INVALIDATE7 (51)`, `CACHE_RESET (48)` (discarded dirty UCHE lines), `HLSQ_INVALIDATE_CMD 0x01fffeff`, `WFI`, rotating table VA, `CP_SET_MODE(1)`, `SS6_BINDLESS` (0 writes), skipping preload (0 writes), `SB6_CS_IBO (0xf)` (0 writes). Fixed double-remap in `compute.cpp` (`stream_.appendWords`). Added `compute_ssbo_rebind`, `glass_backdrop_light`, `memoryless_rt_pair` to `gpu-test/main.m` (all UI scenes PASS).
+- [~] Compute pipelines (kernels, threadgroups, barriers) — 2026-12-26 (`cf0c4562` verified on chenfeng):
+  - **REAL FIX (`pm4.cpp`):** remapped A735 `REG_A6XX_SP_CS_IBO` `0xa9f2 -> 0xa9f8`, `0xa9f3 -> 0xa9f9` (A7xx/A8xx has 8 bindless bases at `0xa9e8..0xa9f7`, matching `gen8_regs.h:1112` `G8_SP_CS_UAV_BASE=0x0a9f8` and Mesa `freedreno/a6xx: Fix SP_CS_IBO address on a7xx`). Result: **`compute_gradient` PASS (`39/45`)** and **`iconservicesagent` `10637`-word CP hang eliminated** (0 hangs, 0 recoveries, 0 SMMU faults).
+  - **Confirmed `ssbo-probe` signature:** `first_sentinel` (slot 0, `b`) PASS; `same_buffer_again` (slot 0, `b`) PASS; `new_buffer` (slot 0, `b2`) writes into `b` (`b2` stays 0); `buffer_index1` (slot 1, `b2`) PASS.
+  - **Ruled out for A735 `ST6_IBO` slot rebind (all reverted if ineffective):** `CACHE_INVALIDATE7 (51)`, `CACHE_RESET (48)`, `HLSQ_INVALIDATE_CMD 0x01fffeff`, `WFI`, rotating table VA, `CP_SET_MODE(1)`, `SS6_BINDLESS` (without `SP_CS_BINDLESS_BASE`), `SS6_DIRECT`, `SB6_CS_IBO (0xf)`, `SP_CS_BINDLESS_INVALIDATE (0xa9c0)`, `CP_CCHE_INVALIDATE (0x3a)`.
+  - **Next concrete path (no more invalidation guesses):** wire A7xx bindless descriptor sets (`SP_CS_BINDLESS_BASE[0]` at `0xa9e8`) or lower compute SSBOs to 64-bit `ldg`/`stg` pointers.
 - [ ] Blit / copy / fill encoders full coverage
 - [ ] Render encoder state: depth/stencil, blending, MSAA resolve
 - [ ] Texture formats: ASTC, ETC2, BC, YUV/biplanar, sRGB, HDR10
@@ -221,3 +225,20 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
   PASS again; FAIL compute_buffer/atomics SSBO zero, indirect,
   tessellation, raytracing). ssbo-probe baseline restored
   (first/same/index1 write, new buffer(0) stale). SSBO tile open.
+
+- 2026-12-26 Session Handoff (commits: `hakios-xnu-kernel` `cf0c4562`, `xnu-uefi` `0d17e88`):
+  - **Coverage map (AnyPS5-style):** `tools/gpu-coverage.py` -> `tmp/gpu-coverage.json` + `tmp/gpu-coverage.html`. Note: `Pixel Formats (texture.cpp)` extractor currently reports `0/0` and needs regex update so the denominator includes all pixel formats.
+  - **Device SSH toolkit:** `tools/ios-sh-tools/main.c` compiled to `/private/var/darwin/dsh-tools` with 32 applets symlinked in `/private/var/darwin/bin` (`ls`, `cat`, `cp`, `mv`, `rm`, `mkdir`, `ln`, `chmod`, `head`, `tail`, `wc`, `grep`, `find`, `df`, `stat`, `kill`, etc.; `/var/root/.profile` updates `PATH`). Persistent on `/private/var` (181 GB free), zero change to `dual-flash.img`.
+  - **Verified fixes (`cf0c4562`):**
+    1. `drivers/iokit/BoardGPU.cpp`: VA-span tail fix (`gpuVaSpan` 64 KiB round-up + shared zeroed 4 KiB read-only tail page + unmap `gpuVaSpan`). Result: **0 SMMU faults**.
+    2. `graphics/arcturus/src/pm4.cpp`: A735 `SP_CS_IBO` remap `0xa9f2 -> 0xa9f8`, `0xa9f3 -> 0xa9f9` (8 bindless bases on A7xx/A8xx). Result: **`compute_gradient` PASS (`39/45`)** and **`iconservicesagent` `10637`-word CP hang gone** (0 hangs, 0 recoveries).
+    3. `PerfPowerServices` re-enabled in `0006-bsd-process.patch` (`exec_deny` default `""`), `mkjobs.py`, and `root26-darwin.sh`. Manual run over SSH verified `0.0% CPU` (`0:00.02` in 5s, thermal `52.7 C`). Pending next `ufs_darwin` rootfs rebuild to restore `/System/Library/LaunchDaemons/com.apple.PerfPowerServices.plist` (currently RO on booted device).
+  - **Boot-args:** trimmed unused `soc_mpss_*` / `modem_ipa_fw=0` while `modem_step=0` -> **`713` chars** (~`891/1023` after loader append, 132 chars headroom). Includes `metal_procs=gputest exec_deny=`.
+  - **Wi-Fi auto-join finding:** flipped `Enable5GhzAutoJoinScan: False -> True` in `/var/preferences/SystemConfiguration/com.apple.wifi.plist` (preserved by `wifid`), yet cold-boot auto-join still fails on **both 5 GHz and 2.4 GHz**. Next clue: `wifid` logs `Invalid driver cache[...]` and `err -3903` capability ioctls.
+  - **Next immediate tasks (in order):**
+    1. Fix `Pixel Formats (texture.cpp)` extractor in `tools/gpu-coverage.py` so the full coverage map has zero blind spots.
+    2. Wire A7xx compute bindless descriptor sets (`SP_CS_BINDLESS_BASE[0]` at `0xa9e8`) or lower compute SSBOs to 64-bit `ldg`/`stg` pointers to fix the last 3 `gputest` SSBO failures (`compute_buffer`, `compute_atomics`, `compute_ssbo_rebind`).
+    3. Test `metal_gmem=1` (should no longer fault at VA-span tail) and pulling `WidgetRenderer_Default` out of `metal_not`.
+    4. Diagnose blank Settings icon rows and `spaceattributiond` crash-loop (`SASupport` duplicate class).
+    5. Fix `wifid` `Invalid driver cache[...]` / cold-boot auto-join.
+    6. Rebuild `ufs_darwin` rootfs to restore `com.apple.PerfPowerServices.plist` and confirm ~0% idle CPU under live `com.apple.powerlog.*` XPC traffic.
