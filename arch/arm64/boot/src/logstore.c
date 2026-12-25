@@ -2,12 +2,13 @@
 /* ------------------------------------------------------------------------ */
 /* Log persistence: raw write to a GPT partition (phone only)               */
 
+static int log_at_end;         /* fallback partition: keep the last 2 MiB free of its data */
+
 static efi_block_io *
-find_log_partition(void)
+find_partition_named(const char16 *want)
 {
 	static const efi_guid part_guid = EFI_PARTITION_INFO_GUID;
 	static const efi_guid blk_guid = EFI_BLOCK_IO_GUID;
-	static const char16 want[] = LOG_PARTITION;
 	efi_handle *handles;
 	uint64_t count;
 
@@ -22,9 +23,12 @@ find_log_partition(void)
 		if (EFI_ERROR(BS->handle_protocol(handles[i], &part_guid, (void **)&info)) || info->type != 2) {
 			continue;
 		}
-		for (unsigned k = 0; k < sizeof(want) / sizeof(want[0]); k++) {
+		for (unsigned k = 0; k < 36; k++) {
 			if (info->name[k] != want[k]) {
 				match = 0;
+				break;
+			}
+			if (want[k] == 0) {
 				break;
 			}
 		}
@@ -35,6 +39,20 @@ find_log_partition(void)
 	}
 	BS->free_pool(handles);
 	return NULL;
+}
+
+static efi_block_io *
+find_log_partition(void)
+{
+	static const char16 fallback[] = u"rawdump";
+	efi_block_io *bio = find_partition_named(LOG_PARTITION);
+
+	log_at_end = 0;
+	if (bio == NULL) {
+		bio = find_partition_named(fallback);
+		log_at_end = bio != NULL;
+	}
+	return bio;
 }
 
 /*
@@ -150,7 +168,13 @@ write_logs(const char *klog, uint64_t klog_len)
 		compose_logs(klog, klog_len);
 		return;
 	}
-	ws = bio->write_blocks(bio, bio->media->media_id, 0, len, out_buf);
+	uint64_t at = 0;
+	uint64_t total_blocks = bio->media->last_block + 1;
+	uint64_t room_blocks = (2ULL << 20) / bs;
+	if (log_at_end && room_blocks != 0 && room_blocks <= total_blocks) {
+		at = total_blocks - room_blocks;
+	}
+	ws = bio->write_blocks(bio, bio->media->media_id, at, len, out_buf);
 
 	if (!EFI_ERROR(ws)) {
 		/*
@@ -166,7 +190,7 @@ write_logs(const char *klog, uint64_t klog_len)
 		 * the copy the host fetches over USB, not into the partition, which already has the rest.
 		 */
 		if (len <= sizeof(block_buffer)) {
-			rs = bio->read_blocks(bio, bio->media->media_id, 0, len, block_buffer);
+			rs = bio->read_blocks(bio, bio->media->media_id, at, len, block_buffer);
 			same = !EFI_ERROR(rs) && memcmp(block_buffer, out_buf, len) == 0;
 		}
 	}
