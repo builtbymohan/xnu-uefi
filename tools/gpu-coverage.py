@@ -117,6 +117,12 @@ def scan_pixel_formats(path: pathlib.Path):
     """Extract MTLPixelFormat cases in texture.cpp."""
     text = read(path)
     hits = {}
+    for m in re.finditer(r"\{PixelFormat::k([A-Za-z0-9_]+),\s*(FMT6_[A-Za-z0-9_]+)", text):
+        name, fmt = m.group(1), m.group(2)
+        if name in hits:
+            continue
+        line_no = text.count("\n", 0, m.start()) + 1
+        hits[name] = {"name": name, "line": line_no, "status": "done", "note": fmt}
     for m in re.finditer(r"\b(MTLPixelFormat[A-Za-z0-9_]+)\b", text):
         name = m.group(1)
         if name in hits or name in ("MTLPixelFormat", "MTLPixelFormatInvalid"):
@@ -129,7 +135,7 @@ def scan_pixel_formats(path: pathlib.Path):
 def scan_pm4_packets(path: pathlib.Path):
     """Extract CP_* / PM4 packet enums/macros from pm4.cpp & headers."""
     text = read(path)
-    inc = read(ARCTURUS / "include/arcturus/pm4.hpp")
+    inc = read(ARCTURUS / "include/arcturus-engine/pm4.hpp") + "\n" + read(ARCTURUS / "include/arcturus-engine/a6xx.hpp")
     combined = inc + "\n" + text
     hits = {}
     for m in re.finditer(r"\b(CP_[A-Z0-9_]+)\b", combined):
@@ -195,12 +201,16 @@ def scan_gputest():
 
 def scan_known_bugs():
     return [
-        {"name": "VA span tail unmapped (BoardGPU.cpp:1571)", "status": "missing", "note": "Maps size, reserves 64 KiB span — causes iconservicesagent & WidgetRenderer SMMU faults"},
-        {"name": "A735 ST6_IBO compute SSBO latching", "status": "missing", "note": "3 gputest failures; CP_LOAD_STATE6(0x36) regressed compute_gradient"},
-        {"name": "Settings blank icons (Wi-Fi/BT/Battery/Cam/CC)", "status": "partial", "note": "iconservicesagent on Metal ok (51 submits, 0 flatten aborts), still blank"},
-        {"name": "metal_gmem=1 regression on iconservicesagent", "status": "missing", "note": "Blocked by VA span tail bug (fence 403 -> 0x265f8740 off=0x18740)"},
-        {"name": "SpringBoard on Metal (unlock/AppLib/keyboard)", "status": "partial", "note": "Testing on hardware in 2026-12-26 snapshot"},
+        {"name": "VA span tail unmapped (BoardGPU.cpp)", "status": "done", "note": "FIXED cf0c4562: 64 KiB gpuVaSpan + shared RO zero tail page (0 SMMU faults)"},
+        {"name": "A735 SP_CS_IBO remap (pm4.cpp)", "status": "done", "note": "FIXED cf0c4562: 0xa9f2->0xa9f8, 0xa9f3->0xa9f9 (compute_gradient PASS, iconservicesagent 10637-word hang gone)"},
+        {"name": "A735 ST6_IBO compute SSBO latching", "status": "missing", "note": "3 gputest failures (compute_buffer/atomics/ssbo_rebind); need SP_CS_BINDLESS_BASE[0] or ldg/stg"},
+        {"name": "Settings blank icons (Wi-Fi/BT/Battery/Cam/CC)", "status": "partial", "note": "iconservicesagent on Metal ok (0 hangs, 0 SMMU faults); verify icon rows"},
+        {"name": "metal_gmem=1 re-test with VA-span fix", "status": "partial", "note": "Ready to re-test now that VA-span tail fix eliminated off=0x18740 fault"},
+        {"name": "SpringBoard on Metal (unlock/AppLib/keyboard)", "status": "partial", "note": "Currently in metal_not"},
         {"name": "Adreno 735 device label", "status": "partial", "note": "Reports Adreno 642L for chip-id 0x43030b00"},
+        {"name": "PerfPowerServices (global Preferences 0x8badf00d)", "status": "partial", "note": "Re-enabled in cf0c4562 (0.0% CPU manual); needs ufs_darwin rootfs rebuild for plist"},
+        {"name": "spaceattributiond crash loop (SASupport)", "status": "missing", "note": "Respawns every ~6s adding background CPU/heat"},
+        {"name": "Wi-Fi cold-boot auto-join (wifid Invalid driver cache)", "status": "missing", "note": "Fails on both 5 GHz and 2.4 GHz; Enable5GhzAutoJoinScan=True preserved"},
     ]
 
 
