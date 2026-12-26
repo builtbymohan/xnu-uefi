@@ -402,12 +402,14 @@ picker(const char *args)
 	screen_quiet = quiet;
 	if (chosen == PICK_ANDROID || chosen == PICK_FASTBOOT || chosen == PICK_RECOVERY || chosen == PICK_OFF) {
 		static char now_please[4] = "now";
+		static uint16_t rs_fastboot[] = { 'b','o','o','t','l','o','a','d','e','r', 0 };
+		static uint16_t rs_recovery[] = { 'r','e','c','o','v','e','r','y', 0 };
 
 		if (chosen != PICK_OFF && keys.v7 && keys.core != 0) {
 			/* PMK8550 sdam@7100 (slave 0, periph 0x71, EE-0 owned):
 			 *   0x7e = 0xA5: OpenPick one-shot Android boot marker
-			 *   0x48 = 0x02: Qualcomm reboot_reason bootloader (fastboot)
-			 *   0x48 = 0x01: Qualcomm reboot_reason recovery */
+			 *   0x48 = 0x02: Qualcomm qcom-reboot-reason 'bootloader' (fastboot)
+			 *   0x48 = 0x01: Qualcomm qcom-reboot-reason 'recovery' */
 			uint8_t reg = chosen == PICK_ANDROID ? 0x7eu : 0x48u;
 			uint8_t val = chosen == PICK_ANDROID ? 0xa5u : chosen == PICK_FASTBOOT ? 0x02u : 0x01u;
 			uint32_t channels = key_rd(keys.core + 4) & 0x7ffu;
@@ -428,8 +430,14 @@ picker(const char *args)
 			}
 		}
 		flush_log();
-		ST->rt->reset_system(chosen == PICK_OFF ? 2 /* EfiResetShutdown */ : 0 /* EfiResetCold */, 0, sizeof(now_please),
-		    now_please);
+		if (chosen == PICK_FASTBOOT) {
+			ST->rt->reset_system(1 /* EfiResetWarm */, 0, sizeof(rs_fastboot), rs_fastboot);
+		} else if (chosen == PICK_RECOVERY) {
+			ST->rt->reset_system(1 /* EfiResetWarm */, 0, sizeof(rs_recovery), rs_recovery);
+		} else {
+			ST->rt->reset_system(chosen == PICK_OFF ? 2 /* EfiResetShutdown */ : 0 /* EfiResetCold */, 0, sizeof(now_please),
+			    now_please);
+		}
 		for (;;) {
 		}
 	}
