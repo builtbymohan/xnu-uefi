@@ -27,8 +27,9 @@ int main(){@autoreleasepool{D=MTLCreateSystemDefaultDevice();if(!D){printf("SSBO
  for(int i=0;i<1024;i++)v[i]=0xbeef0000+i; run("same_buffer_again",p0,b,0,0,16,64,0);
  // 3 new buffer
  id<MTLBuffer>b2=[D newBufferWithLength:4096 options:MTLResourceStorageModeShared];memset(b2.contents,0,4096);
+ for(int i=0;i<1024;i++)v[i]=0xcafe0000+i;
  run("new_buffer",p0,b2,0,0,16,64,0);
- printf("SSBOPROBE check_first_again v0=%u v100=%u\n",v[0],v[100]);
+ printf("SSBOPROBE check_first_again v0=0x%x v100=0x%x\n",v[0],v[100]);
  // 4 dispatchThreads
  memset(b2.contents,0,4096); run("dispatch_threads",p0,b2,0,0,16,64,1);
  // 5 buffer index 1
