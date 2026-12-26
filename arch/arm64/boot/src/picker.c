@@ -402,8 +402,6 @@ picker(const char *args)
 	screen_quiet = quiet;
 	if (chosen == PICK_ANDROID || chosen == PICK_FASTBOOT || chosen == PICK_RECOVERY || chosen == PICK_OFF) {
 		static char now_please[4] = "now";
-		static uint16_t rs_fastboot[] = { 'b','o','o','t','l','o','a','d','e','r', 0 };
-		static uint16_t rs_recovery[] = { 'r','e','c','o','v','e','r','y', 0 };
 
 		if (chosen != PICK_OFF && keys.v7 && keys.core != 0) {
 			/* PMK8550 sdam@7100 (slave 0, periph 0x71, EE-0 owned):
@@ -419,6 +417,13 @@ picker(const char *args)
 					uint64_t ch_wr = 0x0c500000ULL + 0x1000ULL * n;
 					uint64_t from = READ_SYSREG(CNTVCT_EL0), rate = READ_SYSREG(CNTFRQ_EL0);
 					uint32_t st;
+					/* Clear the opposite marker so Android/Fastboot/Recovery never collide */
+					key_wr(ch_wr + 0x10, 0x00u);
+					key_wr(ch_wr + 0x00, (uint32_t)(chosen == PICK_ANDROID ? 0x48u : 0x7eu) << 4);
+					do {
+						st = key_rd(ch_wr + 0x08);
+					} while ((st & 1u) == 0 && READ_SYSREG(CNTVCT_EL0) - from < rate / 500);
+					from = READ_SYSREG(CNTVCT_EL0);
 					key_wr(ch_wr + 0x10, val);
 					key_wr(ch_wr + 0x00, (uint32_t)reg << 4);
 					do {
@@ -430,14 +435,9 @@ picker(const char *args)
 			}
 		}
 		flush_log();
-		if (chosen == PICK_FASTBOOT) {
-			ST->rt->reset_system(1 /* EfiResetWarm */, 0, sizeof(rs_fastboot), rs_fastboot);
-		} else if (chosen == PICK_RECOVERY) {
-			ST->rt->reset_system(1 /* EfiResetWarm */, 0, sizeof(rs_recovery), rs_recovery);
-		} else {
-			ST->rt->reset_system(chosen == PICK_OFF ? 2 /* EfiResetShutdown */ : 0 /* EfiResetCold */, 0, sizeof(now_please),
-			    now_please);
-		}
+		/* Always pass "now" so OpenDuet skips the 60s "The loader asked for a restart" debug hold. */
+		ST->rt->reset_system(chosen == PICK_OFF ? 2 /* EfiResetShutdown */ : 0 /* EfiResetCold */, 0, sizeof(now_please),
+		    now_please);
 		for (;;) {
 		}
 	}
