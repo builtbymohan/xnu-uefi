@@ -2355,8 +2355,10 @@ static void rt_reset_system(int type, efi_status status, uint64_t size, const vo
 		}
 	}
 	if (psci_hvc) {
+		if (type == 1) duet_hvc(0xc4000012 /* SYSTEM_RESET2 warm */, 0, 0, 0);
 		duet_hvc(fn, 0, 0, 0);
 	} else {
+		if (type == 1) duet_smc(0xc4000012 /* SYSTEM_RESET2 warm */, 0, 0, 0);
 		duet_smc(fn, 0, 0, 0);
 	}
 	/* The firmware came back: a phone from before PSCI. Then as Linux did it there: the register that keeps the power on

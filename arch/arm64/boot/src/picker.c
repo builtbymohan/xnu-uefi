@@ -435,9 +435,10 @@ picker(const char *args)
 			}
 		}
 		flush_log();
-		/* Always pass "now" so OpenDuet skips the 60s "The loader asked for a restart" debug hold. */
-		ST->rt->reset_system(chosen == PICK_OFF ? 2 /* EfiResetShutdown */ : 0 /* EfiResetCold */, 0, sizeof(now_please),
-		    now_please);
+		/* Always pass "now" so OpenDuet skips the 60s debug hold; Fastboot/Recovery use EfiResetWarm (SYSTEM_RESET2). */
+		ST->rt->reset_system(chosen == PICK_OFF ? 2 /* EfiResetShutdown */ :
+		    (chosen == PICK_FASTBOOT || chosen == PICK_RECOVERY) ? 1 /* EfiResetWarm */ : 0 /* EfiResetCold */,
+		    0, sizeof(now_please), now_please);
 		for (;;) {
 		}
 	}
