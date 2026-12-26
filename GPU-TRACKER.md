@@ -3,10 +3,10 @@
 Device: Xiaomi 14 Civi (chenfeng, SM8635/cliffs), Adreno 735 (gen7-11-0,
 chip-id 0x43030b00), panel 1236x2750, iOS identity iPhone12,1 / 27.2.
 Heads at last update 2026-12-26: xnu-uefi `4730471` (+binning=0 baseline), kernel `83be6df0`.
-Working boot-args include: `adreno=21 adreno_skip=6148 adreno_stream1=0
+Working boot-args include: `adreno=21 adreno_speed=3 adreno_skip=6148 adreno_stream1=0
 adreno_pause=0 adreno_keep=1 metal=1 metal_gmem=1 metal_gmem_draws=0
 metal_gmem_binning=0 metal_gmem_off=4096 metal_not=
-gpulog=1 gpu_log=1 gpu_recover=1 arcturus_hud=0 island_px=33,282,82` (`670` chars).
+gpulog=1 gpu_log=1 gpu_recover=1 arcturus_hud=0 island_px=33,282,82` (`685` chars).
 
 Current workings overview: README-CURRENT.md (same folder).
 
@@ -124,7 +124,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] Indirect Command Buffer (`ArcturusIndirectCommandBuffer` in `83be6df0`, `gputest`: **`43 / 45 PASS`**, only `tessellation_support` and `raytracing_support` remain).
 - [~] Lock screen minor line flicker/glitch (reported 2026-12-26, present for last 3-4 builds before UBWC; parked to investigate after GPU perf)
 - [ ] deferEnd / frame pacing at 60/90/120 Hz
-- [ ] GPU frequency scaling policy (idle 255 MHz, boost, thermal cap)
+- [~] GPU frequency scaling policy (`adreno_speed=3` = **850 MHz** verified 2026-12-26 on `67966d0b...`, GMU accepted `0xc00404`, +55% over 550 MHz default; dynamic idle/boost/thermal scaling still TODO)
 - [ ] GPU power collapse / clock gating when idle (battery)
 - [ ] Bandwidth: DDR vote interaction, bus scaling (BCM votes)
 - [ ] Perf counters / profiling hooks (fps, submit latency, stalls)
