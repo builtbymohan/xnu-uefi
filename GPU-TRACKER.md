@@ -90,7 +90,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] Command buffer submit -> PM4 IBs (submits >2410 in a boot)
 - [x] IOSurface-backed render targets presented to framebuffer
 - [~] SpringBoard on Metal (excluded; cover sheet / wallpaper path)
-- [~] iconservicesagent on Metal (2026-12-26: **IN** `metal` — 0 hangs, 0 recoveries, 0 SMMU faults after `pm4.cpp` `SP_CS_IBO` remap `0xa9f2 -> 0xa9f8` + `BoardGPU.cpp` VA-span tail fix; previously hung twice on `words: 10637, bos: 30, status 0xe50007`. Settings Wi-Fi/BT/Battery/Camera icon rows still need verification.)
+- [x] iconservicesagent on Metal (2026-12-26: **FIXED & VERIFIED** on `c5fae0ba...` — `CommandQueue::privateMemory()` hardcoded A635's `kSpCores = 2` (`0x400000`), overflowing on A735's 3+ SP cores into adjacent/unmapped VA (`SMMU 0x80000402/0x80000408, WNR=1`). Raising to `6` SP cores on A7xx + zeroing `+0x8000` shader tail eliminated ALL early-boot `iconservicesagent` hangs (`fence 7`–`410` clean, 0 hangs, 0 recoveries, 0 SMMU faults).)
 - [~] WidgetRenderer_Default on Metal (TEST 1 2026-12-23: removed from `metal_not`, 0 crashes / 0 SMMU / 0 hangs, Home Screen swipe 59.4-60.4 fps; Today View shows white cutouts with horizontal transparent band on top 2 widgets)
 - [~] CollectionsPoster on Metal (NOT excluded; alive as PID 311 with 0 crash-loops on 2026-12-23 boot)
 - [ ] Runtime-called extractor: log unimplemented Metal/IOGPU calls,
