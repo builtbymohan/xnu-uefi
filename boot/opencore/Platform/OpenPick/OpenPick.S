@@ -151,6 +151,7 @@ read_keys:
 	adr	x0, pick_keys
 	bl	android_boot_requested  /* 1 = marker was 0xA5 (now cleared) -> jump straight to Android */
 	cbnz	w0, to_android
+	b	to_darwin               /* menu-only Android selection: no 2.5s Vol Up wait */
 check_keys:
 	adr	x0, pick_keys
 	bl	darwin_key_held         /* 1 = vol up held, 0 = no key / vol down, -1 = keys unreadable */
