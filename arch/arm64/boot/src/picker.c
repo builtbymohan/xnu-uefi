@@ -401,9 +401,27 @@ picker(const char *args)
 	flush_dcache(SCREEN.base, SCREEN.base + (uint64_t)SCREEN.stride * SCREEN.height);
 	screen_quiet = quiet;
 	if (chosen == PICK_ANDROID || chosen == PICK_OFF) {
-		/* (the next start is Android: the note that asked for recovery is cleared already) */
+		/* (the next start is Android: write one-shot marker 0xA5 to PMK8550 sdam@7100 reg 0x7e so OpenPick skips Vol Up) */
 		static char now_please[4] = "now";
 
+		if (chosen == PICK_ANDROID && keys.v7 && keys.core != 0) {
+			uint32_t channels = key_rd(keys.core + 4) & 0x7ffu;
+			for (uint32_t n = 0; n < channels && n < 1024u; n++) {
+				uint32_t map = key_rd(keys.core + 0x2000 + 4 * n);
+				if (map != 0 && ((map >> 8) & 0xfffu) == 0x071u && (key_rd(keys.cnfg + 4 * n) & 7u) == keys.ee) {
+					uint64_t ch_wr = 0x0c500000ULL + 0x1000ULL * n;
+					uint64_t from = READ_SYSREG(CNTVCT_EL0), rate = READ_SYSREG(CNTFRQ_EL0);
+					uint32_t st;
+					key_wr(ch_wr + 0x10, 0xa5u);
+					key_wr(ch_wr + 0x00, 0x7eu << 4);
+					do {
+						st = key_rd(ch_wr + 0x08);
+					} while ((st & 1u) == 0 && READ_SYSREG(CNTVCT_EL0) - from < rate / 500);
+					print("picker: android marker sdam@7100[0x7e]=0xa5 ch %d st %x\n", n, st);
+					break;
+				}
+			}
+		}
 		flush_log();
 		ST->rt->reset_system(chosen == PICK_OFF ? 2 /* EfiResetShutdown */ : 0 /* EfiResetCold */, 0, sizeof(now_please),
 		    now_please);

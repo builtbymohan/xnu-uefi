@@ -211,6 +211,65 @@ static uint64_t key_channel(const struct key_bus *bus, uint64_t id, unsigned cha
 	return found;
 }
 
+/*
+ * One-shot Android boot marker in PMK8550 sdam@7100 (slave 0, peripheral 0x71), unused byte 0x7e.
+ * Survives cold and warm resets across XBL/ABL. If 0xA5, clears it to 0x00 and returns 1.
+ */
+#define SDAM_BOOT_ID     0x071u
+#define SDAM_BOOT_REG    0x7eu
+#define SDAM_BOOT_MAGIC  0xa5u
+#define SPMI_V7_CHNLS    0x0c500000ULL
+
+static int sdam_write1(uint64_t ch_wr, uint8_t reg, uint8_t value)
+{
+	uint64_t from = ticks(), rate = tick_rate();
+	uint32_t status;
+
+	key_wr(ch_wr + 0x10, value);
+	key_wr(ch_wr + 0x00, (uint32_t)reg << 4);
+	do {
+		status = key_rd(ch_wr + 0x08);
+	} while ((status & 1) == 0 && ticks() - from < rate / 500);
+	return (status & 1) != 0 && (status & 0xe) == 0;
+}
+
+int android_boot_requested(const uint64_t *keys)
+{
+	struct key_bus bus = { keys[0], keys[1], keys[2], keys[3], 0 };
+	uint32_t version, channels;
+	uint8_t val = 0;
+
+	if (bus.core == 0 || bus.cnfg == 0 || bus.observer == 0 || bus.ee >= 8) {
+		return 0;
+	}
+	version = key_rd(bus.core);
+	bus.v7 = version >= 0x70000000u && version < 0x80000000u;
+	if (!bus.v7) {
+		return 0;
+	}
+	channels = key_rd(bus.core + 4) & 0x7ff;
+	if (channels == 0 || channels > 1024) {
+		return 0;
+	}
+	for (unsigned n = 0; n < channels; n++) {
+		uint32_t map = key_rd(bus.core + 0x2000 + 4 * n);
+		if (map == 0 || ((map >> 8) & 0xfff) != SDAM_BOOT_ID) {
+			continue;
+		}
+		uint64_t ch_rd = bus.observer + 0x8000 * bus.ee + 0x20 * n;
+		if (!key_read(ch_rd, SDAM_BOOT_REG, &val, 1)) {
+			return 0;
+		}
+		if (val == SDAM_BOOT_MAGIC) {
+			uint64_t ch_wr = SPMI_V7_CHNLS + 0x1000 * n;
+			(void)sdam_write1(ch_wr, SDAM_BOOT_REG, 0x00);
+			return 1;
+		}
+		return 0;
+	}
+	return 0;
+}
+
 /* 1: volume up held in the window; 0: volume down or timeout; -1: the keys could not be read. */
 int darwin_key_held(const uint64_t *keys)
 {

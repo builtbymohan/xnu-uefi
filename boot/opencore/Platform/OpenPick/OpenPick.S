@@ -145,6 +145,13 @@ read_keys:
 	mov	w27, w5                 /* remember 2 (vol up = Darwin) vs 3 (no key = Darwin) */
 	add	x4, x4, #0x1f0, lsl #12
 	mov	sp, x4
+	cmp	w27, #3
+	b.ne	check_keys
+	/* One-shot Android boot marker in PMK8550 sdam@7100 reg 0x7e (written by Darwin's picker=3 menu). */
+	adr	x0, pick_keys
+	bl	android_boot_requested  /* 1 = marker was 0xA5 (now cleared) -> jump straight to Android */
+	cbnz	w0, to_android
+check_keys:
 	adr	x0, pick_keys
 	bl	darwin_key_held         /* 1 = vol up held, 0 = no key / vol down, -1 = keys unreadable */
 	cmp	w27, #3
