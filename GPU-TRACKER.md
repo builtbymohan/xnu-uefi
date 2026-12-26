@@ -248,3 +248,17 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
     4. Diagnose blank Settings icon rows and `spaceattributiond` crash-loop (`SASupport` duplicate class).
     5. Fix `wifid` `Invalid driver cache[...]` / cold-boot auto-join.
     6. Rebuild `ufs_darwin` rootfs to restore `com.apple.PerfPowerServices.plist` and confirm ~0% idle CPU under live `com.apple.powerlog.*` XPC traffic.
+
+- 2026-12-27 Liquid Glass / Ghosting / Widget Bisect Update (kernel `d6a3acc9`, image `d90448295e4cf1f4564305c51c99ffb9b9ab2cb93ffb27817658e88ef5067806`):
+  - **Fixed & pushed (`hakios-xnu-kernel` `d6a3acc9`):** `src/render.cpp` `programRegister()` now matches A7xx remapped offsets (`0xab1f`, `0xa827`, `0xa83f`, `0xa867`, `0xa898`, `0xab03`) so `appendDeduped()`/`programPart()`/`drawGroupOf()`/`mirror` handle `HLSQ_INVALIDATE_CMD` and `HLSQ_xS_CNTL` properly; removed dead duplicate `if (isA7xx())` branch inside `else`. Host tests: `324 tests, 0 failed checks`. Device `gputest`: **`43 / 45 PASS`**, `0` hangs, `0` SMMU faults, `0` refusals, `0` unsynced swaps.
+  - **Additional ruled-out suspects (soft glass unchanged on ALL):**
+    - `d6a3acc9` (A7xx `programRegister` offsets + `metal_not=` empty)
+    - Live `/private/var/tmp/arcturus-engine-depth` = `1` (61 serialized waits, 15–30 ms each) → rules out inter-command-buffer overlap.
+    - Live `/private/var/tmp/arcturus-engine-canary` → **`0 changed of 83,536 checked`**, `0` out-of-order completions, **`0 of 23,579`** pool reuse races → rules out CPU/GPU buffer mutation & pool reuse races.
+    - Live `/private/var/tmp/darwin-gmem-off` = `18428931` (`WholeArea | EveryAtt | HeavyBarrier | StoreMemoryless | NoShare | NoLikely | UncondLoadStore | InlineState | UncondDraws`) → rules out all GMEM refinements & draw-state grouping.
+  - **Only remaining untested areas for `backboardd` soft glass:**
+    1. `dedupRegs = false` (not yet toggleable at runtime)
+    2. Actual `QuartzCore` Liquid Glass / `CASDFLayer` / `glassBackground` shader lowering in `air_to_nir.c` / `ir3` (note `gputest` `glass_backdrop_light` passes)
+    3. Targeted pass/shader logging while opening Control Center → Connectivity popup
+  - **Note on macOS `CASyncFix`:** targets Intel iGPU FPS stalls in macOS Tahoe (not transparency/glass correctness).
+
