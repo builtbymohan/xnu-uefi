@@ -96,11 +96,12 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [ ] Runtime-called extractor: log unimplemented Metal/IOGPU calls,
       one tile per function with call count (coverage denominator)
 - [ ] Dyld-cache symbol extractor for full declared Metal API list
-- [~] Compute pipelines (kernels, threadgroups, barriers) — 2026-12-26 (`cf0c4562` verified on chenfeng):
-  - **REAL FIX (`pm4.cpp`):** remapped A735 `REG_A6XX_SP_CS_IBO` `0xa9f2 -> 0xa9f8`, `0xa9f3 -> 0xa9f9` (A7xx/A8xx has 8 bindless bases at `0xa9e8..0xa9f7`, matching `gen8_regs.h:1112` `G8_SP_CS_UAV_BASE=0x0a9f8` and Mesa `freedreno/a6xx: Fix SP_CS_IBO address on a7xx`). Result: **`compute_gradient` PASS (`39/45`)** and **`iconservicesagent` `10637`-word CP hang eliminated** (0 hangs, 0 recoveries, 0 SMMU faults).
-  - **Confirmed `ssbo-probe` signature:** `first_sentinel` (slot 0, `b`) PASS; `same_buffer_again` (slot 0, `b`) PASS; `new_buffer` (slot 0, `b2`) writes into `b` (`b2` stays 0); `buffer_index1` (slot 1, `b2`) PASS.
-  - **Ruled out for A735 `ST6_IBO` slot rebind (all reverted if ineffective):** `CACHE_INVALIDATE7 (51)`, `CACHE_RESET (48)`, `HLSQ_INVALIDATE_CMD 0x01fffeff`, `WFI`, rotating table VA, `CP_SET_MODE(1)`, `SS6_BINDLESS` (without `SP_CS_BINDLESS_BASE`), `SS6_DIRECT`, `SB6_CS_IBO (0xf)`, `SP_CS_BINDLESS_INVALIDATE (0xa9c0)`, `CP_CCHE_INVALIDATE (0x3a)`.
-  - **Next concrete path (no more invalidation guesses):** wire A7xx bindless descriptor sets (`SP_CS_BINDLESS_BASE[0]` at `0xa9e8`) or lower compute SSBOs to 64-bit `ldg`/`stg` pointers.
+- [x] Compute pipelines (kernels, threadgroups, barriers) — 2026-12-26 **FIXED & HARDWARE-VERIFIED (`42/45 gputest PASS`, `9/9 ssbo-probe PASS`, 0 hangs, 0 SMMU faults)!**
+  - **Root cause #1 (`pm4.cpp`):** remapped A735 `REG_A6XX_SP_CS_IBO` `0xa9f2 -> 0xa9f8`, `0xa9f3 -> 0xa9f9` (8 bindless bases on A7xx/A8xx).
+  - **Root cause #2 (`compiler.cpp` + `compute.cpp` + `kernel.hpp` + `compute.hpp`):** lowered A7xx compute SSBO `load_ssbo`/`store_ssbo`/`ssbo_atomic`/`ssbo_atomic_swap` to 64-bit `ldg`/`stg`/`atomic.g` reading each buffer's GPU VA from a dedicated `ssboAddrsUbo` (`kTableSsboAddrsAt = 7168`), completely bypassing latched `ST6_IBO` slots!
+  - **Verified `gputest`:** `compute_gradient` **PASS**, `compute_buffer` **PASS** (`v0=1 v100=301 v1023=3070`), `compute_atomics` **PASS** (`count=256`), `compute_ssbo_rebind` **PASS** (`b2[0]=1 b2[100]=301 b1[0]=deadbeef`). Also ran real iOS `compute_average_luma` and `compute_sum_luma` cleanly!
+  - **Verified `ssbo-probe`:** **9/9 PASS** (`first_sentinel`, `same_buffer_again`, `new_buffer`, `check_first_again=0xcafe0000` untouched, `dispatch_threads`, `buffer_index1`, `offset256`, `small_1x64`, `atomics_new=256`, `private_blit`).
+  - **CRITICAL PACKAGING TRAP FIXED:** `tmp/chenfeng/EFI/OC/` has **THREE** copies of `root.apfs` (`Kernel/root.apfs`, `RamDisk/root.apfs`, `Darwin/root.apfs`). Always copy fresh `root26-darwin.apfs` to **all three** before running `opencore dual`!
 - [ ] Blit / copy / fill encoders full coverage
 - [ ] Render encoder state: depth/stencil, blending, MSAA resolve
 - [ ] Texture formats: ASTC, ETC2, BC, YUV/biplanar, sRGB, HDR10

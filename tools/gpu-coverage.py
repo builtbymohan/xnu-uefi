@@ -203,7 +203,7 @@ def scan_known_bugs():
     return [
         {"name": "VA span tail unmapped (BoardGPU.cpp)", "status": "done", "note": "FIXED cf0c4562: 64 KiB gpuVaSpan + shared RO zero tail page (0 SMMU faults)"},
         {"name": "A735 SP_CS_IBO remap (pm4.cpp)", "status": "done", "note": "FIXED cf0c4562: 0xa9f2->0xa9f8, 0xa9f3->0xa9f9 (compute_gradient PASS, iconservicesagent 10637-word hang gone)"},
-        {"name": "A735 ST6_IBO compute SSBO latching", "status": "missing", "note": "3 gputest failures (compute_buffer/atomics/ssbo_rebind); need SP_CS_BINDLESS_BASE[0] or ldg/stg"},
+        {"name": "A735 ST6_IBO compute SSBO latching", "status": "done", "note": "FIXED via 64-bit ldg/stg/atomic.g + ssboAddrsUbo (42/45 gputest PASS, 9/9 ssbo-probe PASS)"},
         {"name": "Settings blank icons (Wi-Fi/BT/Battery/Cam/CC)", "status": "partial", "note": "iconservicesagent on Metal ok (0 hangs, 0 SMMU faults); verify icon rows"},
         {"name": "metal_gmem=1 re-test with VA-span fix", "status": "partial", "note": "Ready to re-test now that VA-span tail fix eliminated off=0x18740 fault"},
         {"name": "SpringBoard on Metal (unlock/AppLib/keyboard)", "status": "partial", "note": "Currently in metal_not"},
