@@ -91,7 +91,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] IOSurface-backed render targets presented to framebuffer
 - [~] SpringBoard on Metal (excluded; cover sheet / wallpaper path)
 - [x] iconservicesagent on Metal (2026-12-26: **FIXED & VERIFIED** on `c5fae0ba...` — `CommandQueue::privateMemory()` hardcoded A635's `kSpCores = 2` (`0x400000`), overflowing on A735's 3+ SP cores into adjacent/unmapped VA (`SMMU 0x80000402/0x80000408, WNR=1`). Raising to `6` SP cores on A7xx + zeroing `+0x8000` shader tail eliminated ALL early-boot `iconservicesagent` hangs (`fence 7`–`410` clean, 0 hangs, 0 recoveries, 0 SMMU faults).)
-- [~] WidgetRenderer_Default on Metal (TEST 1 2026-12-23: removed from `metal_not`, 0 crashes / 0 SMMU / 0 hangs, Home Screen swipe 59.4-60.4 fps; Today View shows white cutouts with horizontal transparent band on top 2 widgets)
+- [x] WidgetRenderer_Default on Metal (2026-12-26: **FIXED & VERIFIED** on `14c0a7db...` with `metal_gmem=1` + 6-SP `privateMemory` fix — `fence 514`–`582` clean, 0 hangs, 0 recoveries, 0 SMMU faults!)
 - [~] CollectionsPoster on Metal (NOT excluded; alive as PID 311 with 0 crash-loops on 2026-12-23 boot)
 - [ ] Runtime-called extractor: log unimplemented Metal/IOGPU calls,
       one tile per function with call count (coverage denominator)
@@ -116,7 +116,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 
 ## C. Adreno execution correctness + perf
 
-- [~] GMEM tiling (2026-12-24 on chenfeng: FD735 `96x32` + `1536 KiB` `0x17a000` + `48 KiB` `0xc000` 3-CCU align + A7xx sysmem exit restore runs **4,941+ backboardd/Mercury submits @ 60.8 fps, 0 hangs**, `gputest` **39/45 PASS**. **SMMU fault WIP (no proper fix yet):** `saysFar()` caught `WidgetRenderer_Default` (`fa17fipa4`) reading off the end of `SP_FS_OBJ_START` (`far=0x38048000`, `base=0x38030000`, `mapped=0x18000`, `off=0x18000`, `syndrome 0x1f0003`) even with an experimental `+0x8000` zeroed tail in `command.cpp` (0x0 is NOP on Adreno; `last_nz` probe armed in `BoardGPU.cpp`). Also tested & reverted `CP_LOAD_STATE6 (0x36)` for compute `ST6_IBO` (regressed `compute_gradient` PASS->FAIL). `metal_gmem=0` default, `WidgetRenderer_Default` temporarily un-excluded for WIP testing.)
+- [x] GMEM tiling (2026-12-26: **ENABLED DEFAULT (`metal_gmem=1`) & VERIFIED** on `14c0a7db...` with 6-SP `privateMemory` (`754b1832`) + VA-span tail fix (`cf0c4562`) + zeroed `+0x8000` shader tail (`de1f8b48`). `backboardd`, `iconservicesagent` (`fence 6`–`699`), and `WidgetRenderer_Default` (`fence 514`–`582`) all run cleanly with **0 hangs, 0 recoveries, 0 SMMU faults**!)
 - [~] UBWC compression for render targets (`metal_noubwc` today)
 - [ ] UBWC for textures / scanout, UBWC metadata correctness
 - [ ] LRZ / early-Z, HSR hidden-surface removal
