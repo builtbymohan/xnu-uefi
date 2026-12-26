@@ -188,8 +188,8 @@ picker_text(uint32_t x, uint32_t y, uint32_t size, const char *text, uint32_t rg
 	}
 }
 
-enum { PICK_DARWIN, PICK_VERBOSE, PICK_SAFE, PICK_ANDROID, PICK_OFF, PICKS };
-static const char *const pick_names[PICKS] = { "Darwin", "Darwin verbose", "Darwin safe mode", "Android", "Power off" };
+enum { PICK_DARWIN, PICK_VERBOSE, PICK_SAFE, PICK_ANDROID, PICK_FASTBOOT, PICK_RECOVERY, PICK_OFF, PICKS };
+static const char *const pick_names[PICKS] = { "Darwin", "Darwin verbose", "Darwin safe mode", "Android", "Fastboot", "Recovery", "Power off" };
 
 /* the entry's words: Darwin's three say which partition they start (when darwin_part= names one) */
 static void
@@ -400,11 +400,16 @@ picker(const char *args)
 	picker_fill(0, 0, SCREEN.width, SCREEN.height, 0);
 	flush_dcache(SCREEN.base, SCREEN.base + (uint64_t)SCREEN.stride * SCREEN.height);
 	screen_quiet = quiet;
-	if (chosen == PICK_ANDROID || chosen == PICK_OFF) {
-		/* (the next start is Android: write one-shot marker 0xA5 to PMK8550 sdam@7100 reg 0x7e so OpenPick skips Vol Up) */
+	if (chosen == PICK_ANDROID || chosen == PICK_FASTBOOT || chosen == PICK_RECOVERY || chosen == PICK_OFF) {
 		static char now_please[4] = "now";
 
-		if (chosen == PICK_ANDROID && keys.v7 && keys.core != 0) {
+		if (chosen != PICK_OFF && keys.v7 && keys.core != 0) {
+			/* PMK8550 sdam@7100 (slave 0, periph 0x71, EE-0 owned):
+			 *   0x7e = 0xA5: OpenPick one-shot Android boot marker
+			 *   0x48 = 0x02: Qualcomm reboot_reason bootloader (fastboot)
+			 *   0x48 = 0x01: Qualcomm reboot_reason recovery */
+			uint8_t reg = chosen == PICK_ANDROID ? 0x7eu : 0x48u;
+			uint8_t val = chosen == PICK_ANDROID ? 0xa5u : chosen == PICK_FASTBOOT ? 0x02u : 0x01u;
 			uint32_t channels = key_rd(keys.core + 4) & 0x7ffu;
 			for (uint32_t n = 0; n < channels && n < 1024u; n++) {
 				uint32_t map = key_rd(keys.core + 0x2000 + 4 * n);
@@ -412,12 +417,12 @@ picker(const char *args)
 					uint64_t ch_wr = 0x0c500000ULL + 0x1000ULL * n;
 					uint64_t from = READ_SYSREG(CNTVCT_EL0), rate = READ_SYSREG(CNTFRQ_EL0);
 					uint32_t st;
-					key_wr(ch_wr + 0x10, 0xa5u);
-					key_wr(ch_wr + 0x00, 0x7eu << 4);
+					key_wr(ch_wr + 0x10, val);
+					key_wr(ch_wr + 0x00, (uint32_t)reg << 4);
 					do {
 						st = key_rd(ch_wr + 0x08);
 					} while ((st & 1u) == 0 && READ_SYSREG(CNTVCT_EL0) - from < rate / 500);
-					print("picker: android marker sdam@7100[0x7e]=0xa5 ch %d st %x\n", n, st);
+					print("picker: %s marker sdam@7100[%x]=%x ch %d st %x\n", pick_names[chosen], (uint32_t)reg, (uint32_t)val, n, st);
 					break;
 				}
 			}
