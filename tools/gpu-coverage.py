@@ -207,7 +207,7 @@ def scan_known_bugs():
         {"name": "Settings blank icons (Wi-Fi/BT/Battery/Cam/CC)", "status": "partial", "note": "iconservicesagent fence 7/12 SMMU hang FIXED by 6-SP privateMemory; verify icon rows on device"},
         {"name": "metal_gmem=1 re-test with VA-span fix", "status": "done", "note": "FIXED & VERIFIED on 14c0a7db (6-SP privateMemory + VA-span tail): 0 hangs, 0 SMMU faults"},
         {"name": "WidgetRenderer_Default on Metal", "status": "done", "note": "VERIFIED on 14c0a7db (fence 514-582 clean, 0 hangs, 0 SMMU faults)"},
-        {"name": "SpringBoard on Metal (unlock/AppLib/keyboard)", "status": "partial", "note": "Currently in metal_not"},
+        {"name": "SpringBoard on Metal (unlock/AppLib/keyboard)", "status": "done", "note": "VERIFIED on 886f2a2d with metal_gmem=1 + 6-SP privateMemory: 1033+ submits, 0 hangs, 0 SMMU faults"},
         {"name": "Adreno 735 device label", "status": "partial", "note": "Reports Adreno 642L for chip-id 0x43030b00"},
         {"name": "PerfPowerServices (global Preferences 0x8badf00d)", "status": "partial", "note": "Re-enabled in cf0c4562 (0.0% CPU manual); needs ufs_darwin rootfs rebuild for plist"},
         {"name": "spaceattributiond crash loop (SASupport)", "status": "missing", "note": "Respawns every ~6s adding background CPU/heat"},

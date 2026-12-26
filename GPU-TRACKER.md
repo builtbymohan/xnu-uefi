@@ -89,7 +89,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] Metal device creation for non-excluded processes
 - [x] Command buffer submit -> PM4 IBs (submits >2410 in a boot)
 - [x] IOSurface-backed render targets presented to framebuffer
-- [~] SpringBoard on Metal (excluded; cover sheet / wallpaper path)
+- [x] SpringBoard on Metal (2026-12-26: **ENABLED (`metal_not=` empty) & VERIFIED** on `886f2a2d...` with `metal_gmem=1` + 6-SP `privateMemory` — `SpringBoard[30]` (`fence 556`–`643`), `WidgetRenderer_Default[276]` (`fence 768`–`1033`), `iconservicesagent[196]` (`fence 357`–`932`), and `backboardd` all clean: **0 hangs, 0 recoveries, 0 SMMU faults**!)
 - [x] iconservicesagent on Metal (2026-12-26: **FIXED & VERIFIED** on `c5fae0ba...` — `CommandQueue::privateMemory()` hardcoded A635's `kSpCores = 2` (`0x400000`), overflowing on A735's 3+ SP cores into adjacent/unmapped VA (`SMMU 0x80000402/0x80000408, WNR=1`). Raising to `6` SP cores on A7xx + zeroing `+0x8000` shader tail eliminated ALL early-boot `iconservicesagent` hangs (`fence 7`–`410` clean, 0 hangs, 0 recoveries, 0 SMMU faults).)
 - [x] WidgetRenderer_Default on Metal (2026-12-26: **FIXED & VERIFIED** on `14c0a7db...` with `metal_gmem=1` + 6-SP `privateMemory` fix — `fence 514`–`582` clean, 0 hangs, 0 recoveries, 0 SMMU faults!)
 - [~] CollectionsPoster on Metal (NOT excluded; alive as PID 311 with 0 crash-loops on 2026-12-23 boot)
