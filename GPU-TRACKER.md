@@ -2,11 +2,11 @@
 
 Device: Xiaomi 14 Civi (chenfeng, SM8635/cliffs), Adreno 735 (gen7-11-0,
 chip-id 0x43030b00), panel 1236x2750, iOS identity iPhone12,1 / 27.2.
-Heads at last update 2026-12-26: xnu-uefi `bc338b3` (+HW binning), kernel `754b1832` (+VSC binning).
+Heads at last update 2026-12-26: xnu-uefi `4730471` (+binning=0 baseline), kernel `83be6df0`.
 Working boot-args include: `adreno=21 adreno_skip=6148 adreno_stream1=0
 adreno_pause=0 adreno_keep=1 metal=1 metal_gmem=1 metal_gmem_draws=0
-metal_gmem_off=4096 metal_not=
-gpulog=1 gpu_log=1 gpu_recover=1 arcturus_hud=0 island_px=33,282,82` (`649` chars).
+metal_gmem_binning=0 metal_gmem_off=4096 metal_not=
+gpulog=1 gpu_log=1 gpu_recover=1 arcturus_hud=0 island_px=33,282,82` (`670` chars).
 
 Current workings overview: README-CURRENT.md (same folder).
 
@@ -120,7 +120,8 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] UBWC compression for render targets (2026-12-26: **ENABLED & VERIFIED** on `1b1b5c05...` by dropping `metal_ubwc_rt=0`; **719+ GPU fences** across `backboardd` up to 50k words / 85 MB, `SpringBoard`, and `WidgetRenderer_Default` with **0 hangs, 0 recoveries, 0 SMMU faults**.)
 - [x] UBWC for shared read-only textures (2026-12-26: **ENABLED & VERIFIED** on `e1a91cab...` / `85dd9c5` by dropping `metal_noubwc`; **394+ GPU fences**, 0 hangs, 0 recoveries, 0 SMMU faults. Scanout UBWC still separate.)
 - [ ] LRZ / early-Z, HSR hidden-surface removal
-- [x] Tile binning correctness (2026-12-26: **HW VISIBILITY-STREAM BINNING ENABLED & VERIFIED** on `bfed9783...`! Fixed A735 `CP_SET_BIN_DATA5_OFFSET` `address 0, syndrome 0x1f0002` SMMU fault in `backboardd fence 2` by switching A7xx to `CP_SET_BIN_DATA5` explicit 64-bit VAs, emitting `A7XX_VSC_UNKNOWN_0D08(0)`, and guarding A6xx-only `PC_POWER_CNTL`/`VFD_POWER_CNTL`.)
+- [~] Tile binning correctness (2026-12-26: `CP_SET_BIN_DATA5` + `A7XX_VSC_UNKNOWN_0D08(0)` in `789e91e1` fixed the A735 `address 0, syndrome 0x1f0002` SMMU fault, **but** bisected heavy Control Center / Dynamic Island / Settings-icon-bg flicker to `metal_gmem_binning=1`'s `USE_VISIBILITY` stream culling — still flickered with `metal_gmem_off=528384` (`kGmemUncondLoadStore`), vanished completely with `metal_gmem_binning=0` on `37484fe8...`. Keep `metal_gmem_binning=0` until A735 `USE_VISIBILITY`/VSC pipe layout is fixed.)
+- [x] Indirect Command Buffer (`ArcturusIndirectCommandBuffer` in `83be6df0`, `gputest`: **`43 / 45 PASS`**, only `tessellation_support` and `raytracing_support` remain).
 - [~] Lock screen minor line flicker/glitch (reported 2026-12-26, present for last 3-4 builds before UBWC; parked to investigate after GPU perf)
 - [ ] deferEnd / frame pacing at 60/90/120 Hz
 - [ ] GPU frequency scaling policy (idle 255 MHz, boost, thermal cap)
