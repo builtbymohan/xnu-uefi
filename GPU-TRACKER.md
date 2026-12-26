@@ -2,7 +2,7 @@
 
 Device: Xiaomi 14 Civi (chenfeng, SM8635/cliffs), Adreno 735 (gen7-11-0,
 chip-id 0x43030b00), panel 1236x2750, iOS identity iPhone12,1 / 27.2.
-Heads at last update 2026-12-26: xnu-uefi `4730471` (+binning=0 baseline), kernel `83be6df0`.
+Heads at last update 2026-12-26: xnu-uefi `5ec3d82` (+tracker), kernel `132632f4`.
 Working boot-args include: `adreno=21 adreno_speed=3 adreno_skip=6148 adreno_stream1=0
 adreno_pause=0 adreno_keep=1 metal=1 metal_gmem=1 metal_gmem_draws=0
 metal_gmem_binning=0 metal_gmem_off=4096 metal_not=
@@ -121,7 +121,9 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] UBWC for shared read-only textures (2026-12-26: **ENABLED & VERIFIED** on `e1a91cab...` / `85dd9c5` by dropping `metal_noubwc`; **394+ GPU fences**, 0 hangs, 0 recoveries, 0 SMMU faults. Scanout UBWC still separate.)
 - [ ] LRZ / early-Z, HSR hidden-surface removal
 - [~] Tile binning correctness (2026-12-26: A7xx `CP_SET_PSEUDO_REG` (`0x56`) + `CP_SET_BIN_DATA5_OFFSET` (`0x2e`) + `A7XX_VSC_UNKNOWN_0D08(0)` + `CP_THREAD_CONTROL` (`0x17`, `BR | CONCURRENT_BIN_DISABLE`) + binning end markers all run with **0 hangs / 0 SMMU faults**, **but** heavy Control Center / Dynamic Island / Settings flicker still reproduces with `metal_gmem_binning=1` (`CP_REG_TEST` off and concurrent binning off both ruled out). Next suspect when revisiting: `CP_EVENT_WRITE7` / `USE_VISIBILITY` / `RM6_BIN_VISIBILITY` draw state. Keep `metal_gmem_binning=0` as default.)
-- [x] Indirect Command Buffer (`ArcturusIndirectCommandBuffer` in `83be6df0`, `gputest`: **`43 / 45 PASS`**, only `tessellation_support` and `raytracing_support` remain).
+- [x] Indirect Command Buffer (render + compute: `ArcturusIndirectCommandBuffer`, `ArcturusIndirectRenderCommand`, `ArcturusIndirectComputeCommand`, indirect-range `executeCommandsInBuffer:` in `83be6df0`/`ab263839`/`132632f4`; **`gputest: 43 / 45 PASS`** verified over SSH on `2eee6069...`).
+- [x] `ArcturusTexture` & `ArcturusBuffer` backing getters (`isCompressed`, `isShareable`, `numFaces` in `44fd1e34`; `buffer`/`bufferOffset`/`rootResource` in `ab263839`; `heap`/`heapOffset` in `a59f361f`; `responsibleProcess` in `132632f4`). Coverage: `A735/A7xx Branches` **`80/80`**, `PM4/CP` **`154/154`**, `Pixel Formats` **`115/115`**, `ArcturusIndirectCommandBuffer` **`12/12`**, `ArcturusBuffer` **`26/28` (92.9%)**, `ArcturusTexture` **`78/92` (84.8%)**.
+- [~] Visual polish queue (parked per user, from 2026-12-26 photos): Control Center Liquid Glass frosted fill transparent (rim draws OK), Lock Rotation icon blue/green triangle artifact, Notes widget missing middle horizontal band, App Library A–Z list composited over grid & keyboard. First suspect to test: `metal_ubwc_rt=0` (`RGBA16Float` RT UBWC).
 - [~] Lock screen minor line flicker/glitch (reported 2026-12-26, present for last 3-4 builds before UBWC; parked to investigate after GPU perf)
 - [ ] deferEnd / frame pacing at 60/90/120 Hz
 - [~] GPU frequency scaling policy (`adreno_speed=3` = **850 MHz** verified 2026-12-26 on `67966d0b...`, GMU accepted `0xc00404`, +55% over 550 MHz default; dynamic idle/boost/thermal scaling still TODO)
