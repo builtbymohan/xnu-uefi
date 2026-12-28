@@ -20,3 +20,10 @@ __pycache__/
 # chenfeng local workspace: backups, firmware, IPSW work tree, keys -- never pushed
 /workspace-files/*
 !/workspace-files/README.md
+!/workspace-files/chenfeng-backup/
+!/workspace-files/chenfeng-backup/Darwin-backup/
+!/workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img
+/workspace-files/chenfeng-backup/*
+!/workspace-files/chenfeng-backup/Darwin-backup/
+/workspace-files/chenfeng-backup/Darwin-backup/*
+!/workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img
