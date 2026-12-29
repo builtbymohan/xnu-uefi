@@ -205,12 +205,12 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
   - **Verified `gputest`:** `compute_gradient` **PASS**, `compute_buffer` **PASS** (`v0=1 v100=301 v1023=3070`), `compute_atomics` **PASS** (`count=256`), `compute_ssbo_rebind` **PASS** (`b2[0]=1 b2[100]=301 b1[0]=deadbeef`). Also ran real iOS `compute_average_luma` and `compute_sum_luma` cleanly!
   - **Verified `ssbo-probe`:** **9/9 PASS** (`first_sentinel`, `same_buffer_again`, `new_buffer`, `check_first_again=0xcafe0000` untouched, `dispatch_threads`, `buffer_index1`, `offset256`, `small_1x64`, `atomics_new=256`, `private_blit`).
   - **CRITICAL PACKAGING TRAP FIXED:** `tmp/chenfeng/EFI/OC/` has **THREE** copies of `root.apfs` (`Kernel/root.apfs`, `RamDisk/root.apfs`, `Darwin/root.apfs`). Always copy fresh `root26-darwin.apfs` to **all three** before running `opencore dual`!
-- [ ] Blit / copy / fill encoders full coverage
-- [ ] Render encoder state: depth/stencil, blending, MSAA resolve
-- [ ] Texture formats: ASTC, ETC2, BC, YUV/biplanar, sRGB, HDR10
-- [ ] Samplers, mipmaps, anisotropic filtering
-- [ ] Argument buffers, indirect command buffers
-- [ ] Fences/events/timeline sync semantics vs IOGPUCommandQueue
+- [~] Blit / copy / fill encoders full coverage (`blit_copy`, `blit_fill_buffer`, `mipmap_generate` PASS on `60d8c9bd0ebb...`; `optimizeContentsForGPUAccess:` missing)
+- [x] Render encoder state: depth/stencil, blending, MSAA resolve (`msaa4_resolve`, `layers_composite_blending`, `depth_stencil_state`, `viewport_scissor_cull` all PASS on `60d8c9bd0ebb...`)
+- [~] Texture formats: ASTC, ETC2, BC, YUV/biplanar, sRGB, HDR10 (RGBA8/BGRA8/RGBA16F/R8/RG8/RGB10A2/sRGB/Depth32F + ASTC/ETC2 family + YUV + HDR PASS on `60d8c9bd0ebb...`; BC/HDR10 unverified)
+- [x] Samplers, mipmaps, anisotropic filtering (`texture_sample`, `mipmap_generate`, `blur_kernel`, `derivatives` PASS on `60d8c9bd0ebb...`)
+- [~] Argument buffers, indirect command buffers (`indirect_command_buffer` PASS on `60d8c9bd0ebb...`; argument encoder from function nil)
+- [x] Fences/events/timeline sync semantics vs IOGPUCommandQueue (`fence_shared_event` PASS on `60d8c9bd0ebb...`)
 - [ ] AGX shader ISA forms coverage (opcode tiles, Asahi/Mesa agx)
 - [ ] Shader compiler cache on disk (persist across boots, invalidation)
 - [ ] MetalFX upscaling, ray tracing (later)
@@ -223,13 +223,13 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] UBWC compression for render targets (2026-12-26: **ENABLED & VERIFIED** on `1b1b5c05...` by dropping `metal_ubwc_rt=0`; **719+ GPU fences** across `backboardd` up to 50k words / 85 MB, `SpringBoard`, and `WidgetRenderer_Default` with **0 hangs, 0 recoveries, 0 SMMU faults**.)
 - [x] UBWC for shared read-only textures (2026-12-26: **ENABLED & VERIFIED** on `e1a91cab...` / `85dd9c5` by dropping `metal_noubwc`; **394+ GPU fences**, 0 hangs, 0 recoveries, 0 SMMU faults. Scanout UBWC still separate.)
 - [ ] LRZ / early-Z, HSR hidden-surface removal
-- [~] Tile binning correctness (2026-12-26: A7xx `CP_SET_PSEUDO_REG` (`0x56`) + `CP_SET_BIN_DATA5_OFFSET` (`0x2e`) + `A7XX_VSC_UNKNOWN_0D08(0)` + `CP_THREAD_CONTROL` (`0x17`, `BR | CONCURRENT_BIN_DISABLE`) + binning end markers all run with **0 hangs / 0 SMMU faults**, **but** heavy Control Center / Dynamic Island / Settings flicker still reproduces with `metal_gmem_binning=1` (`CP_REG_TEST` off and concurrent binning off both ruled out). Next suspect when revisiting: `CP_EVENT_WRITE7` / `USE_VISIBILITY` / `RM6_BIN_VISIBILITY` draw state. Keep `metal_gmem_binning=0` as default.)
+- [x] Tile binning correctness (2026-12-29: **ENABLED (`metal_gmem_binning=1`) & VERIFIED** on `fba21e30c128...` and `60d8c9bd0ebb...` on top of `77392c4a` (`A7XX_RB_CCU_CNTL=0x69u`) + `PC_MODE_CNTL=0x1f1f` + DVFS + UBWC: `gputest` `GPUTEST_DONE` (43/45, **`41–171 µs`**), **`56.7–61.6 fps`**, thermal **`55.9 C`**, **0 hangs, 0 SMMU faults, 0 binning fallbacks, no new glitches or flickering**.)
 - [x] Indirect Command Buffer (render + compute: `ArcturusIndirectCommandBuffer`, `ArcturusIndirectRenderCommand`, `ArcturusIndirectComputeCommand`, indirect-range `executeCommandsInBuffer:` in `83be6df0`/`ab263839`/`132632f4`; **`gputest: 43 / 45 PASS`** verified over SSH on `2eee6069...`).
 - [x] `ArcturusTexture` & `ArcturusBuffer` backing getters (`isCompressed`, `isShareable`, `numFaces` in `44fd1e34`; `buffer`/`bufferOffset`/`rootResource` in `ab263839`; `heap`/`heapOffset` in `a59f361f`; `responsibleProcess` in `132632f4`). Coverage: `A735/A7xx Branches` **`80/80`**, `PM4/CP` **`154/154`**, `Pixel Formats` **`115/115`**, `ArcturusIndirectCommandBuffer` **`12/12`**, `ArcturusBuffer` **`26/28` (92.9%)**, `ArcturusTexture` **`78/92` (84.8%)**.
 - [~] Visual polish queue (parked per user, from 2026-12-26 photos + 2:08 video `VID-20261226-WA0008.mp4`): Control Center Liquid Glass fluctuates frosted ↔ 100% transparent (rims stay crisp) when Wi-Fi popup opens; Wi-Fi popup & Settings scroll double-draw mid-motion; App Library A–Z list bleeds over keyboard & grid; Today View/Home Screen widgets show blank cutout bars (snap clean on lock/wake). **7 controlled tests all ruled out (same symptom in all 7):** `metal_gmem_binning=0` (fixed CC/Island flicker, kept `0`), `metal_ubwc_rt=0`, `metal_gmem=0` (pure sysmem), `metal_nospec`, `metal_noubwc`, `metal_gmem_off=4352` (`metal_paths=0`), and disabling `hm_memoryless_take()` pool recycling. `MiniIOMobileFramebuffer` reports **`0` swaps before GPU work**. Fixed `PC_CCU_RESOLVE_TS` 4-word barrier (`5d636ed1`, locked `59.8–60.1 FPS`, `0 over 34 ms`). Next diagnostic: compare `metal_not=SpringBoard,Preferences` (CPU vs Metal) or capture exact shader/pass dump of the Control Center Wi-Fi popup frame.
-- [~] Lock screen minor line flicker/glitch (reported 2026-12-26, present for last 3-4 builds before UBWC; parked to investigate after GPU perf)
+- [x] Lock screen minor line flicker/glitch (2026-12-29: **FIXED & VERIFIED** by `77392c4a` (`A7XX_RB_CCU_CNTL=0x69u`, `RB_UNKNOWN_8E09=0x7u`) + `d07be418` (`gmemShare` underflow fix) + `38b80690` (`CACHE_CLEAN`+`WAIT_MEM_WRITES`); confirmed clean on `metal_gmem=1` + `metal_gmem_binning=1` + UBWC + `PC_MODE_CNTL=0x1f1f`.)
 - [ ] deferEnd / frame pacing at 60/90/120 Hz
-- [~] GPU frequency scaling policy (`adreno_speed=3` = **850 MHz** verified 2026-12-26 on `67966d0b...`, GMU accepted `0xc00404`, +55% over 550 MHz default; dynamic idle/boost/thermal scaling still TODO)
+- [x] GPU frequency scaling policy (2026-12-29: **VERIFIED** on `56863545979a...` / `1daba4dd` — GMU `HFI_GX_BW_PERF_VOTE` live switching (`220/550/850 MHz`) + zero-poll `thread_call_t` automatic DVFS (`kern.darwin.gpu_dvfs=1`, `kern.darwin.gpu_idle_ms=150`, live `220 ↔ 850 MHz` transitions on idle/submit))
 - [ ] GPU power collapse / clock gating when idle (battery)
 - [ ] Bandwidth: DDR vote interaction, bus scaling (BCM votes)
 - [ ] Perf counters / profiling hooks (fps, submit latency, stalls)
@@ -264,7 +264,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 
 ## E. Power, thermal, system integration
 
-- [~] GPU thermal sensors read (45.5 C seen), thermal=2 policy
+- [x] GPU thermal sensors read (`adreno: tsens1 is at 0xc228000`, `55.9–65.0 C` live readings), `thermal=2` active policy (`held back 3 of 14` verified on `60d8c9bd0ebb...`)
 - [ ] Thermal throttling curve for GPU + DPU under sustained load
 - [ ] Battery drain measurement: GPU UI vs software UI
 - [ ] Suspend/resume with GPU context preserved or rebuilt
@@ -278,7 +278,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 
 - [ ] Firmware file provenance + version pinning (gmu/sqe/zap in repo?)
 - [x] `adreno_skip=6148` (`0x1804`) bit audit: bit 2 = step 2 (qfprom fuses, hangs on chenfeng), bit 11 = step 11 (TrustZone look-only), bit 12 = step 12 (zap sig look-only; real auth is step 19)
-- [ ] Config.plist is tracked now (04781ce) — keep GPU args documented
+- [x] Config.plist is tracked now (`04781ce` / `d81b25c`) — GPU args verified & documented in `GPU-TESTING.md` and `GPU-TRACKER.md`
 - [ ] Crash logs: GPU fault dump to adb log for post-mortem
 - [ ] Deterministic compose hash (timestamps make hashes differ)
 - [ ] Test matrix script: boot, fps window, submit count, glitch check
