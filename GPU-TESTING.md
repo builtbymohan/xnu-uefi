@@ -666,3 +666,16 @@ Untestable from userspace (not counted above):
 ## LRZ layout helper host test 2026-12-29
 - Added `Texture::LrzLayout` + `Texture::computeLrzLayout()` (`texture.hpp`/`texture.cpp`, matching `fdl6_lrz_layout_init` for 1x/2x/4x/8x MSAA depth targets).
 - Verified via host test `make -C graphics/arcturus test`: **`ok lrz_layout_matches_fdl6`** (324/325 pass; 1 pre-existing unrelated failure in `a_gmem_pass_split_by_a_draw_stores_what_dontcare_would_drop`). `o.lrzOff` remains `true` until buffer allocation + per-pass LRZ direction/clear tracking are wired and tested on hardware.
+
+## Verified exact Gen7 IFPC (`HFI_FEATURE_IFPC`) 2026-12-29 (Fastboot `06b51a53ea2e...`)
+- Pulled `chenfeng`'s live `/vendor_dlkm/lib/modules/msm_kgsl.ko` read-only from Android (`hwcg=1`, `ifpc=1`, `ifpc_count` `0x4E3 → 0x525`).
+- Disassembled `gen7_hfi_send_ifpc_feature_ctrl` (`0x7e944`) & `a6xx_gmu_probe` (`0x51fc4`): Gen7 enables IFPC via `HFI_FEATURE_CTRL` (`msg=11`), `feature=9` (`HFI_FEATURE_IFPC`), `enable=1`, `hysteresis=0x1680` (`5760` ticks @ 19.2 MHz = `300 µs`) — NOT via `GMU_PWR_COL_INTER_FRAME_CTRL` (`0x50c0`).
+- *(Also recorded Android `gpu_available_frequencies`: `255/353/500/633/684/736/835/900/950/1000/1100 MHz`.)*
+- Wired into `adreno.c` with `adreno_ifpc=0` kill switch (`darwin_gpu_recover()` already holds `GMU_PWR_COL_KEEPALIVE=1`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `adreno: 17: about to send the GMU enable IFPC: message 11, 4 words, number 6`
+  - `adreno: 17: the GMU accepts enable IFPC`
+  - `adreno: 17: Gen7 IFPC enabled (feature 9, hyst 0x1680 ticks)`
+  - `kern.darwin.gpu_stats`: `submits=4060 done_fence=4060 recoveries=0 dvfs_switches=94 mhz=850 bw=3 bw_levels=4`, `61.0 C`.
+  - `100%` zero-copy scanout (`230/230`, `142/142`, `98/98`, `88/88`, `65/65`, `51/51`), **`0` missed flushes, `0` underruns, `0` GPUFAULTs, `0` recoveries**.
+  - User visual check: **no new issues**.

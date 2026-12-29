@@ -366,3 +366,7 @@ Log `logs/quick-run/now.log` (baseline `4096`), `logs/quick-run/live.48` (last s
 - 45-scene `gputest`: **`43/45 PASS`**, 30 timed CBs total **`3.495 ms`** (`54–484 µs`, median `87 µs`), `51.1 C`, `0` recoveries.
 - Live Metal app coverage sweep (`edd8cb82f68e...`): `backboardd` (`1192`), `MercuryPosterExtension` (`117`), `Games` (`83`), `iconservicesagent` (`49`), `SpringBoard` (`11`) `GPUCALL ok:true` (`0` failures); 30+ system/poster/widget processes alive with `0` crash-loops (interactive Safari/Maps/Photos/game sweep still pending).
 - Added `Texture::LrzLayout` + `Texture::computeLrzLayout()` (`fdl6_lrz_layout_init` math for 1x–8x MSAA depth targets); host test `lrz_layout_matches_fdl6` PASS (`o.lrzOff` stays `true` pending per-pass state wiring & device test).
+
+## Exact Gen7 IFPC (`HFI_FEATURE_IFPC`) 2026-12-29 (`06b51a53ea2e...`)
+- Disassembled `chenfeng`'s live Android `msm_kgsl.ko` (`hwcg=1`, `ifpc=1`, `ifpc_count` `0x4E3 → 0x525`, max OPP `1100 MHz`) and wired exact `HFI_FEATURE_CTRL` (`msg=11`, `feature=9`, `enable=1`, `hyst=0x1680` / `300 µs`) into `adreno.c` (`adreno_ifpc=0` kill switch).
+- Verified live on `chenfeng`: **`the GMU accepts enable IFPC`**, `submits=4060 done_fence=4060`, `94` DVFS+BW switches, `230/230` scanout, **`0` faults, `0` underruns, `0` recoveries**, `61.0 C`, no new issues.
