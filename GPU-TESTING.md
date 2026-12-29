@@ -37,13 +37,13 @@ cd ~/Desktop/xnu-uefi/gpu-test && ./build.sh   # Mac, Xcode iPhoneOS SDK -> ./gp
 ```
 Kernel: `cd ~/Desktop/xnu-uefi && export DK=$PWD/workspace-files/darwin_kernel && tools/ios/build.sh kernel chenfeng`
 then copy kernel to `tmp/chenfeng/EFI/OC/Kernel/kernel`, compose:
-`boot/opencore/opencore dual tmp/chenfeng/EFI --boot workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img --arg darwin.keys=invert -o tmp/chenfeng/dual-flash.img`
+`boot/opencore/opencore dual tmp/chenfeng/EFI --boot workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img --arg darwin.keys=menu -o tmp/chenfeng/dual-flash.img`
 Add `gpulog=1 gpu_log=1` to boot-args in `tmp/chenfeng/EFI/OC/config.plist`.
 Working metal_not: `SpringBoard,iconservicesagent,WidgetRenderer_Default`
 (no CollectionsPoster — that config stuck at logo 2026-12-23).
 
 ## Flash + run (exact order)
-1. Reboot, **hold volume-up -> Android**. Flash boot_a from Android
+1. Reboot, **choose Android in boot menu**. Flash boot_a from Android
    (backup, push, sha256 verify, dd, readback verify).
 2. Reboot, **press nothing -> iOS**.
 3. Run harness on phone (SSH over Wi-Fi). Sign first with workspace-files/darwin_kernel/bin/ldid -S gpu-test/gputest (ldid not on PATH). IMPORTANT: Metal device hidden from non-whitelisted process names (no_metal_device; ArcturusEngine log lists them; fix = boot-arg metal_procs=gputest or metal_all=1 next flash). Without reflash scp under whitelisted name /tmp/Games and run that.
@@ -74,7 +74,7 @@ Working metal_not: `SpringBoard,iconservicesagent,WidgetRenderer_Default`
 ## Rules for the next AI
 - One tracker tile at a time; PASS = harness/log evidence on hardware.
 - Update GPU-TRACKER.md counts + snapshot after each verified tile.
-- Never flash without Android (volume-up); iOS boot = press nothing.
+- Never flash without Android (choose in boot menu); iOS boot = choose in boot menu.
 - Report after every flash: what changed, verify hash, log result.
 - Do not reapply init/init.c var-rename (discarded by user 2026-12-23).
 - IPA installer commits were deleted from history; kernel ends GPR audio
@@ -98,7 +98,7 @@ tessellation_support + raytracing_support absent (feature profile Apple1/2/Commo
 Next fix tile: compute SSBO buffer write visibility/binding in arcturus.
 
 ## SSBO stale-descriptor fix 2026-12-23
-Probe: repeated fill0 dispatch, first buffer PASS, new buffers zero, sentinel in first buffer overwritten = stale IBO descriptor. Fix compute.cpp CACHE_INVALIDATE before CP_LOAD_STATE6 loads (table slab reused same address). Image 43654223798f284896600745ad7b1af03d1e90cc59ef35ac5194e987b60e48ac ready; flash Android volume-up, iOS press nothing, Wi-Fi SSH run /tmp/Games gputest, expect compute_buffer+atomics PASS.
+Probe: repeated fill0 dispatch, first buffer PASS, new buffers zero, sentinel in first buffer overwritten = stale IBO descriptor. Fix compute.cpp CACHE_INVALIDATE before CP_LOAD_STATE6 loads (table slab reused same address). Image 43654223798f284896600745ad7b1af03d1e90cc59ef35ac5194e987b60e48ac ready; flash from Android chosen in boot menu, iOS chosen in boot menu, Wi-Fi SSH run /tmp/Games gputest, expect compute_buffer+atomics PASS.
 
 ## SSBO rerun 2026-12-23 23:15 IST
 Flashed 43654223, Wi-Fi SSH /tmp/Games: 36 PASS / 5 FAIL, compute_buffer v0/v100/v1023=0, atomics count=0. GPUCALL 2496 ok / 0 fail. Fix not verified; do not mark SSBO tile done.
@@ -112,7 +112,7 @@ Next fix built: compute IBO descriptors loadDirect inline instead of loadIndirec
 table (compute.cpp). Arcturus dialog off by default: inject_shader_hud.m + ArcturusEngineCA.m
 only show/wait with arcturus_hud=1; config boot-arg arcturus_hud=0; warmup compiles automatically.
 Image a9126cd6f4585bbb5441c793ba3e14e97308db590b01acd6cebc5793c139fda0 ready for next flash
-(Android volume-up, iOS press nothing, Wi-Fi SSH rerun gputest + ssbo-probe, expect no dialog).
+(Android/iOS chosen in boot menu, Wi-Fi SSH rerun gputest + ssbo-probe, expect no dialog).
 
 ## Dialog+SSBO rerun 2026-12-23 23:30 IST (flash a9126cd6, Wi-Fi SSH /tmp/Games)
 arcturus_hud=0 in cmdline; log: cache warmup preloaded 1117 stages automatically
@@ -134,7 +134,7 @@ HLSQ CS_IBO invalidate + CACHE_INVALIDATE already present, slot0 still
 stale. Next single-variable probes: WFI after invalidates; full
 bindless HLSQ invalidate; rotate compute table address. Image
 bf9269f138eaf2dafe001bf6820a8cc709926653a21b0f041a598443a50e61b3
-(root fe358b0f...), flash Android volume-up, iOS press nothing,
+(root fe358b0f...), flash from Android chosen in boot menu, iOS chosen in boot menu,
 Wi-Fi SSH rerun gputest + ssbo-probe, expect 36/5 baseline, no dialog.
 
 ## Baseline revert rerun 2026-12-23 23:41 IST (flash bf9269f1, Wi-Fi SSH /tmp/Games)
@@ -150,3 +150,158 @@ new_buffer/dispatch_threads/offset256/small/atomics_new/private_blit
 zero, check_first_again shows stale writes landed in first buffer.
 Direct-IBO regression fully reverted. Next SSBO probes: WFI after
 invalidates; full bindless HLSQ invalidate; rotate table address.
+
+## Current state 2026-12-29 (gputest 43/45, widget white, coverage rule)
+
+**Rule: update coverage on every GPU work session** — regenerate
+`tmp/gpu-coverage.html` (`python3 tools/gpu-coverage.py`) and update
+`GPU-TRACKER.md` + this file before reporting done. A fix without a
+coverage/tracker/testing update is not done.
+
+## Verified A7xx translation runs 2026-12-29 (`38b80690` → `7d862bba` → `f7f97557` → `77392c4a`)
+- Reference cross-check: `UniXNU/NativeMetal` (`cpp/pm4-a740`) + Mesa generated `a6xx.xml.h`.
+- **`d07be418`:** fixed `gmemShare()` A735 `uint32_t` underflow (`0x174000` top vs A642L's `0x74000`) + A735 CCU flush/invalidate barriers on GMEM entry & exit. Confirmed Lock Screen & Control Center flickering/tears **gone** with `metal_gmem=0`.
+- **`38b80690`:** `pm4.cpp` emits `CACHE_CLEAN` (49) + `CP_WAIT_MEM_WRITES` (0x12) before `A7XX_CACHE_INVALIDATE7` (51) so dirty L2 UCHE lines are never discarded; `render.cpp` emits 1-word `CCU_RESOLVE_CLEAN` (26) before WFI + UCHE inv in GMEM `fbRead` barrier.
+- **`7d862bba`:** `pm4.cpp` translates A6xx `HLSQ_INVALIDATE_CMD` (`0x000fffff`) → A7xx `A7XX_SP_UPDATE_CNTL` (`0xab1f`, `0x01fffeffu`) so all 8 `CS_BINDLESS` + 8 `GFX_BINDLESS` slots invalidate; `a6xx.hpp` adds `SP_PERFCTR_SHADER_MASK` (`0xae0f = 0x3f`) and `A7XX_TPL1_BICUBIC_WEIGHTS_TABLE[0..4]` (`0xb608..0xb60c`); `render.cpp` uses `FLUSH_PER_OVERLAP` in GMEM mode (`FLUSH_PER_OVERLAP_AND_OVERWRITE` in sysmem). Verified live on device: `UEFI000001`, Wi-Fi SSH, 0 hangs/faults, `gputest`: `GPUTEST_DONE`.
+- **`f7f97557`:** audited `TPL1_DBG_ECO_CNTL1` (`0xb602 = 0x00040724`, bit 18 `TP_UBWC_FLAG_HINT` already set) and `texture.cpp` (`TEX_CONST` UBWC dwords 0..10 match `descriptors_a740.cpp` bit-for-bit); unified `0x01fffeffu` into shared `spUpdateCntlAll()` helper (`a6xx.hpp`, `pm4.cpp`, `compute.cpp`). Verified `BUILD_OK`.
+- **`77392c4a`:** `A7XX_RB_CCU_CNTL` (`0x8e07`) set to `0x69u` (`GMEM_FAST_CLEAR_DISABLE | CONCURRENT_RESOLVE_MODE_2 | CONCURRENT_UNRESOLVE_MODE_FULL`) and `RB_UNKNOWN_8E09` set to `0x7u`. Flashed over Fastboot (`--arg darwin.keys=menu`, `boot_a` SHA-256 `6af463ec2b8b...`), kept `gpulog=1 gpu_log=1` on. Verified live: `GPUCALL ok:true` through fence `1993` (`backboardd`, `MercuryPosterExt`, `SpringBoard`, `WidgetRenderer_D`), 0 hangs/faults, `gputest`: `GPUTEST_DONE`.
+- **Next test:** `metal_gmem=1` re-tested & **VERIFIED CLEAN 2026-12-29** (`GPUCALL ok:true` fence `1303+`, `gputest`: `GPUTEST_DONE`, Lock Screen & Control Center clean with no flickering/tears and no new issues). Next: dynamic GPU DVFS in `adreno.c` (idle downclock from static 850 MHz), then `PC_MODE_CNTL` & `metal_gmem_binning=1`.
+
+- `gputest`: **43/45 PASS** on hardware (2026-12-26/27); only
+  tessellation + raytracing absent. SSBO/compute and indirect
+  command buffer PASS; 0 hangs, 0 SMMU faults.
+- Screenshot automation white % after seed-at-completion fix
+  (`aa815222`): page **13.2%**, scroll **20.2%**, top **13.6%**,
+  Search **42.9%**. Lock/unlock fixes (full redraw). Re-measure the
+  same four scenes after flashing the 2026-12-29 build, without
+  lock/unlock, and record white % here + tracker + coverage.
+- Cache/CCU/seed fixes in tree: ring-head CACHE_CLEAN +
+  WAIT_MEM_WRITES before CACHE_INVALIDATE7, HLSQ-all + WFI,
+  quick-batch HLSQ+WFI, unconditional deferred CCU flush,
+  joined-Load forces store, seed at completion + per-surface
+  coalescing, chronod on Metal, mask fill for indexed/indirect
+  mask draws, screenshot capture selector 200.
+- 2026-12-29 (unverified): shadow refresh at draw/dispatch/blit/
+  useResource/argument-encoder, seed-change copy retry, memoryless
+  sampled-later store (backdrop), depth/stencil shadow targets,
+  MiniIOSurface SetTiled/timestamps/detach storage, trap-10 alias.
+- Missing CA/IOSurface edges to test when touched:
+  WrapClientImage(6)/WrapClientMemory(7)/CommPageAddress(32)
+  unsupported; no surface-change damage notification (seed poll at
+  draw is the path); ICB textures not shadow-refreshed;
+  presentDrawable atTime/afterMinimumDuration ignore time;
+  BoardGPU SetParam/GemCpuFini/SubmitQueueClose no-op,
+  Madvise/SubmitQueueNew/Query fake-success.
+- Flash/run order unchanged: choose **Android in boot menu** to
+  flash, choose **iOS in boot menu** to boot (volume-up does
+  nothing). Report hash + white % + gputest after every flash.
+
+## Coverage probe 2026-12-29 (gpu-test/probe.m, hardware, no flash)
+
+New harness beside `main.m` (gputest scenes untouched, still 43/45):
+`gpu-test/probe.m` + `build-probe.sh` + `probe-run.sh`. Every feasible
+userspace coverage method, one line per check:
+`PROBE {"test":"...","ok":true,"reason":"..."}` plus a final
+`PROBE_SUMMARY pass=N fail=N total=N`. Optional argv prefix runs one
+section/check only (crash isolation). Build: arm64e, iPhoneOS SDK,
+`workspace-files/darwin_kernel/bin/ldid -S`; run copied to the phone as
+`/private/var/tmp/gputest` (Metal hidden from non-whitelisted names;
+`metal_procs=gputest`) over Wi-Fi SSH `root@10.100.192.162` with
+`workspace-files/darwin_kernel/ssh/id_phone` (scp needs `-O`, dropbear
+has no SFTP subsystem). Log: `gpu-test/probe-20261229-064343.log`
+(+ `.err` Arcturus stderr).
+
+**Result: 830 pass / 154 fail / 984 total** (single process, completed).
+
+| category | pass/total | category | pass/total |
+|---|---|---|---|
+| device properties/features | 23/60 | library | 8/8 |
+| pixel formats (all SDK) | 114/152 | function | 2/3 |
+| queue | 7/7 | pipeline states | 26/35 |
+| command buffer | 11/13 | responds (protocol scan) | 516/572 |
+| buffer | 14/15 | exercise render | 19/21 |
+| texture | 16/20 | exercise compute | 8/8 |
+| heap | 10/10 | exercise blit | 8/10 |
+| sampler | 12/12 | IOSurface | 15/15 |
+| event/shared/fence | 8/10 | framebuffer (safe) | 13/13 |
+
+Coverage method: pixel-format table generated from the SDK
+`MTLPixelFormat.h` at build time (152 formats, 6 usage/storage combos
+each); responds = `protocol_copyMethodDescriptionList` (required +
+optional) for MTLDevice/queue/commandBuffer/render/compute/blit/
+parallel encoders, buffer/texture/heap/sampler/event/sharedEvent/
+library/function/render+compute pipeline/depthStencil/fence/ICB/
+resource/allocation against the live Arcturus objects; exercise = the
+safe subset actually called in real passes with data verification
+where possible (blit copies, compute fill, IOSurface render readback).
+
+Failures with reasons (full list in the log):
+- Device feature profile Apple1/Apple2/Common1 only: Apple3–9,
+  Common2/3, Mac1/2, Metal3, raytracing, function pointers, dynamic
+  libraries, barycentrics, pull-model, query-LOD, 32-bit float
+  filtering/MSAA, BC compression, raster order groups, programmable
+  sample positions, placement sparse all false; `supportsTextureSampleCount`
+  4/8/16/32 false (1 and 2 true — note MSAA4 render still passes in
+  gputest); vertex amplification 2 false; counterSets empty;
+  `recommendedMaxWorkingSetSize` and `maxThreadgroupMemoryLength`
+  return 0 (Arcturus: not implemented, returns zeros);
+  `sparseTileSize...` 0x0x0; readWriteTextureSupport tier 0.
+- Pixel formats 38 fail: R8/RG8 sRGB, A1BGR5, ABGR4, RGB8/RGB16/RGB32
+  (all variants, iOS 27 additions), RGB10A2Uint, RGB9E5Float, all BC1–BC7,
+  GBGR422/BGRG422, Stencil8 alone, Depth24Unorm_Stencil8 + X24_Stencil8
+  (`API_UNAVAILABLE(ios)`; attempting creation aborts in
+  `MTLDebugValidateMTLPixelFormat`, verified EXIT=134, so the probe
+  records them without attempting). ASTC (sRGB/LDR/HDR), ETC2/EAC, PVRTC,
+  depth16/depth32/depth32+stencil8 all create.
+- Responds 56 missing: renderEncoder 27 (tile-stage setters,
+  visible/intersection function tables, `textureBarrier`,
+  depth-test bounds, counter sampling), blitEncoder 10 (synchronize*,
+  ICB copy/reset/optimize, texture access counters, counter
+  sample/resolve, copy-to-buffer-with-options), computeEncoder 8
+  (function tables, imageblock, stage-in region, counter sampling),
+  device 8 (`isLowPower/isHeadless/isRemovable`,
+  `isDepth24Stencil8PixelFormatSupported`,
+  `recommendedMaxWorkingSetSize`, `maxThreadgroupMemoryLength`,
+  sparseTileSize x2), computePipeline `forwardProgressUsage`,
+  ICB `gpuResourceID`, resource `setOwnerWithIdentity:`.
+- Exercise/creation bugs worth fixing: render ICB
+  `indirectRenderCommandAtIndex:` returns an
+  `ArcturusIndirectComputeCommand` (drawPrimitives raises);
+  visibility-result render pass GPU-times-out (5 s, cb error);
+  blit `optimizeContentsForGPUAccess:` unrecognized selector;
+  argument encoder from function nil (x2); visible/intersection
+  function tables nil; residency set nil; MTL4 command queue nil;
+  acceleration-structure create unrecognized selector (sizes query
+  answers); resource-state and acceleration-structure encoders nil;
+  shared-event handle nil (so handle round-trip fails);
+  `makeAliasable` does not stick (buffer + texture);
+  2DMultisampleArray and TextureBuffer textures nil;
+  texture view with levels/slices nil; alphaToCoverage/alphaToOne
+  pipeline refused ("neither is served"); counter sample buffer
+  (no counter sets); dynamic library (unsupported, matches feature bit).
+- IOSurface 15/15: create BGRA + NV12/420v, lock/unlock + seed,
+  read-only lock, plane/component getters, set/copy/remove value(s),
+  lookup by ID, Mach port round-trip, use count, property
+  max/alignment, Metal texture from surface + render clear + CPU
+  readback of the green pixel.
+- Framebuffer safe 13/13: IOKit matching finds `IOMobileFramebuffer`
+  (AppleCLCD/AppleCLCD2/shim/IOFramebuffer/scaler/BoardGPU/MiniIOSurface
+  absent, as expected on this stack), read-only registry properties,
+  CAMetalLayer create/configure and even offscreen `nextDrawable`
+  (texture present), `hw.machine=iPhone12,1`.
+
+Untestable from userspace (not counted above):
+- PM4 packets / CP ring / register state: kernel-internal; only
+  observable indirectly via `gpulog=1` GPUCALL lines and hangs.
+- AIR intrinsics / shader ISA coverage: compiler-internal; only
+  sampled by compiling shader source (gputest scenes + probe library),
+  no per-intrinsic enumeration API.
+- Tracker tiles: declared denominator in GPU-TRACKER.md, not an API;
+  a tile is done only with hardware evidence.
+- DPU/power: panel modes, 120 Hz, HDR, AOD, brightness/backlight,
+  GPU clocks/voltage/thermal/power states need display/power
+  measurement and boot-arg changes, not a Metal call.
+- Also not exercised: `presentDrawable` timing (no on-screen drawable
+  from SSH; responds only), IOMobileFramebuffer user-client selectors
+  (swap/mode calls would disturb the live display), tessellation and
+  raytracing execution (feature absent), MTL4 encoders (queue nil).

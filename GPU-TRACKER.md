@@ -14,6 +14,103 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 [ ] not done. A tile counts done only when tested on chenfeng hardware
 (AnyPS5 rule: denominator = declared tiles, grows as new ones are found).
 
+## Snapshot 2026-12-29 (widget white: seed/damage/backdrop/memoryless; gputest 43/45)
+
+- **Rule (2026-12-29): update coverage on every GPU work session** —
+  regenerate `tmp/gpu-coverage.html` (`python3 tools/gpu-coverage.py`),
+  and update this tracker + `GPU-TESTING.md`, before reporting done.
+- **2026-12-29 A7xx translation & verification (pushed `fork/chenfeng`, HEAD `77392c4a`):**
+  - `[x]` `gmemShare()` A735 `uint32_t` underflow fixed (`0x174000` top vs `0x74000`) + CCU flush/inv on GMEM entry/exit (`d07be418`). Lock Screen & CC flickering/tears confirmed gone with `metal_gmem=0`.
+  - `[x]` `pm4.cpp`: `CACHE_CLEAN` (49) + `CP_WAIT_MEM_WRITES` (0x12) before `A7XX_CACHE_INVALIDATE7` (51); `CCU_RESOLVE_CLEAN` in GMEM `fbRead` barrier (`38b80690`).
+  - `[x]` `pm4.cpp` / `a6xx.hpp` / `render.cpp`: `A7XX_SP_UPDATE_CNTL` (`0xab1f = 0x01fffeffu`), `SP_PERFCTR_SHADER_MASK` (`0xae0f = 0x3f`), `A7XX_TPL1_BICUBIC_WEIGHTS_TABLE[0..4]` (`0xb608..0xb60c`), GMEM `FLUSH_PER_OVERLAP` (`7d862bba`). Verified live (`gputest`: `GPUTEST_DONE`).
+  - `[x]` Audited `TPL1_DBG_ECO_CNTL1` (`TP_UBWC_FLAG_HINT` bit 18 already set) and `texture.cpp` `TEX_CONST` UBWC dwords 0..10 (bit-for-bit match to `NativeMetal/descriptors_a740.cpp`); unified `spUpdateCntlAll()` helper (`f7f97557`, `BUILD_OK`).
+  - `[x]` `A7XX_RB_CCU_CNTL` (`0x8e07`) set to `0x69u` (concurrent resolve mode 2 + unresolve full) and `RB_UNKNOWN_8E09` set to `0x7u` (`77392c4a`). Verified live over Fastboot flash (`--arg darwin.keys=menu`, `6af463ec2b8b...`, `gpulog=1 gpu_log=1` kept on): `GPUCALL ok:true` fence `1993+`, 0 hangs/faults, `gputest`: `GPUTEST_DONE`.
+  - `[x]` **`metal_gmem=1` + `77392c4a` verified CLEAN on Lock Screen & Control Center (2026-12-29):** no flickering/tears, no new issues, `GPUCALL ok:true` fence `1303+`, 0 hangs/faults, `gputest`: `GPUTEST_DONE`.
+  - `[ ]` Remaining A7xx translation & perf: dynamic GPU DVFS in `adreno.c` (currently static `850 MHz` at boot), `PC_MODE_CNTL` (`0x0000001f` vs `0x00001f1f`), test `metal_gmem_binning=1`, and retire `pm4.cpp` A6xx→A7xx remap layer once callers emit native A7xx offsets.
+- **Hardware state:** `gputest` **43/45 PASS** (only tessellation +
+  raytracing absent), SSBO/compute + indirect command buffer PASS,
+  0 hangs / 0 SMMU faults. SpringBoard/iconservicesagent/
+  WidgetRenderer_Default/chronod on Metal; `metal_gmem_binning=0`
+  (binning=1 flickers Control Center/Dynamic Island).
+- **Screenshot automation (white %):** after the seed-at-completion
+  fix (`aa815222`, dirty-tree seed queue in BoardGPU.cpp): page
+  **13.2%**, scroll **20.2%**, top **13.6%** white; Search **42.9%**
+  white. Lock/unlock fixes it (full redraw + seed re-read) — the
+  picture is in the surface, the compositor just never re-read it.
+- **Cache/CCU/seed fixes already in dirty tree:** adreno ring head
+  `CACHE_CLEAN` + `CP_WAIT_MEM_WRITES` before `CACHE_INVALIDATE7`,
+  HLSQ-invalidate-all + WFI; render quick-batch keeps HLSQ+WFI;
+  unconditional deferred CCU flush before passStart invalidate
+  (backdrop/blur through a view/argument buffer/later draw missed
+  `dirtyHit`); joined encoder Load forces the open pass's DontCare
+  attachment to store; seed bumped at GPU completion, not submit;
+  chronod added to Metal allowlist; indexed/indirect mask draws fill
+  the CA path mask. Screenshot capture selector 200 in
+  MiniIOMobileFramebuffer (pending-surface first, cache clean+invalidate).
+- **2026-12-29 implementation (this session, NOT yet hardware-verified):**
+  1. `ArcturusEngineCA.m`: shadow textures refreshed at draw
+     (`darwinDrawOnce`, vertex+fragment), dispatch, blit
+     source/destination (incl. buffer↔texture, generateMipmaps),
+     `useResource:`/`useResources:` (render/compute/blit) and
+     argument-encoder `setTexture:` — not only at bind time. A
+     texture bound while the white placeholder was current no longer
+     samples white until lock/unlock.
+  2. `darwinRefreshShadow` retries (≤3) when the seed moves during
+     the copy, instead of recording the pre-copy seed and waiting
+     for a later frame that no damage notification schedules.
+  3. Memoryless attachments 1–7 / depth / stencil: store is no
+     longer discarded once the texture has been sampled after its
+     pass (`darwinNoteSampled`/`_memorylessSampled`, backdrop/blur);
+     first frame may still discard, later frames store. Covers
+     cross-command-buffer backdrop reads the in-pass `goesOn` cannot.
+  4. Depth/stencil shadow targets refreshed + written back
+     (`hm_shadow_targets` was colour+resolve only).
+  5. `BoardGPU.cpp`: seed queue coalesces per surface (latest fence,
+     one bump), applies immediately if the fence is already done,
+     and on overflow bumps the oldest queued surface instead of
+     falling back to submit-time bump for the new one.
+  6. `MiniIOSurface.cpp`: `SetTiled` (22) implemented;
+     `SetTimestamp` (24) / `SetIndexedTimestamp` (33) /
+     `DetachModeCode` (43) stored in `minisurf_aux` instead of
+     dropped; trap 10 `SignalEvent` aliased to `EventSignal`.
+- **Audit 2026-12-29 (counts):**
+  - MiniIOSurface: 29 known selectors, 26 handled after this
+    session; unimplemented known: `WrapClientImage` 6,
+    `WrapClientMemory` 7, `CommPageAddress` 32 (logged once,
+    `kIOReturnUnsupported`); no-op success: `SetOwnership` 21,
+    `SetOwnershipIdentity` 44, `Log` 19; `QueryTransactionList` 58
+    empty by design (one ring, in order). Traps 13/13 (append/prune
+    transaction no-op empty list). 0 TODO/FIXME. No surface-change
+    damage notification selector exists — seed polling at draw is
+    the compositor path. Child surfaces/compression/purgeability
+    (counted only) still absent.
+  - BoardGPU: 19/19 selectors have cases; no-op success
+    `SetParam` 0x41, `GemCpuFini` 0x45, `SubmitQueueClose` 0x4b;
+    fake-success `GemMadvise` 0x48 (retained=1),
+    `SubmitQueueNew` 0x4a (id++), `SubmitQueueQuery` 0x4c (zero
+    faults); unknown selector logged + Unsupported. Sysctls:
+    `kern.darwin.gpu_fair_ms`, `gpu_kept_seconds`, `gpu_memory`.
+    No GPU BSD syscall surface beyond IOKit selectors/traps.
+  - ArcturusEngineCA: 32 `@implementation` classes, ~732 method
+    definitions, 15 classes `HM_REFUSES_OUT_LOUD`, ~100
+    `refused:` print sites, 0 TODO/FIXME. No-ops by construction:
+    fences, memory barriers, `useHeap:`, `didModifyRange:`, debug
+    markers, parallel-encoder depth/stencil store-action setters.
+    Missing edges: ICB-contained textures not shadow-refreshed,
+    `presentDrawable:atTime:`/`afterMinimumDuration:` ignore time,
+    sparse/ray-tracing encoders refused by name.
+  - inject (`inject_shader_hud.m`, 485 lines): 0 TODO/FIXME/
+    unimplemented; HUD off unless `arcturus_hud=1`.
+  - MiniIOMobileFramebuffer: 20 known selectors, 16 cases +
+    capture 200; unhandled known 25/29/57/82 fall to zeroed
+    success; SwapSignal/Cancel/CancelAll/Power/ChangeFrameInfo
+    no-op success.
+- **Next verification:** flash composed image (Android chosen in
+  boot menu, then iOS chosen in boot menu), screenshot automation
+  white % on page/scroll/top/Search without lock/unlock, gputest
+  rerun (expect 43/45), drawable stats line
+  (calls/got/nil/presented) in log.
+
 ## Snapshot 2026-12-26 (iconservicesagent + SpringBoard on Metal; gpu_recover proven)
 
 - `gpu_recover=1` hardware-proven: a hung iconservicesagent submission (fence 403, the
@@ -262,3 +359,30 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
     3. Targeted pass/shader logging while opening Control Center → Connectivity popup
   - **Note on macOS `CASyncFix`:** targets Intel iGPU FPS stalls in macOS Tahoe (not transparency/glass correctness).
 
+
+- 2026-12-29 GPU coverage probe (`gpu-test/probe.m`, new beside
+  `main.m`; gputest scenes untouched at 43/45): **830 pass / 154 fail /
+  984 total** on hardware over Wi-Fi SSH, no flash. Log
+  `gpu-test/probe-20261229-064343.log`. Breakdown: device 23/60,
+  pixel formats 114/152 (SDK-generated table; BC/RGB8/RGB16/RGB32/
+  422/Stencil8-alone fail, Depth24/X24 `API_UNAVAILABLE(ios)` abort in
+  Metal validation if attempted), queue 7/7, command buffer 11/13,
+  buffer 14/15, texture 16/20, heap 10/10, sampler 12/12, event 8/10,
+  library 8/8, function 2/3, pipeline 26/35, protocol responds scan
+  516/572 (renderEncoder 104/131, blit 17/27, compute 31/39, device
+  124/132), exercise render 19/21, compute 8/8, blit 8/10,
+  IOSurface 15/15 (incl. Metal texture from surface + readback),
+  framebuffer safe 13/13 (IOMobileFramebuffer matched, CAMetalLayer
+  offscreen drawable works). Fix-worthy fails: render ICB returns a
+  compute command object, visibility-result pass GPU timeout, blit
+  optimizeContents unrecognized, argument encoder nil, function
+  tables/residency/MTL4 queue nil, shared-event handle nil,
+  makeAliasable does not stick, multisample-array/texture-buffer nil,
+  alphaToCoverage/One refused. Feature profile stays
+  Apple1/Apple2/Common1 (sample counts 4+ report unsupported although
+  MSAA4 renders). Untestable from userspace: PM4 packets/register
+  state (GPUCALL log only), AIR intrinsics (sampled via shader
+  compiles only), tracker tiles (declared denominator), DPU/power
+  (panel/120Hz/HDR/AOD/clocks need measurement + boot args),
+  presentDrawable timing, framebuffer swap/mode selectors.
+  Detail + fail list: GPU-TESTING.md "Coverage probe 2026-12-29".
