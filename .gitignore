@@ -31,3 +31,9 @@ __pycache__/
 /logs/*
 !/logs/*.py
 !/logs/*.sh
+# gpu-test compiled binaries and probe logs
+/gpu-test/gputest
+/gpu-test/gputest-probe
+/gpu-test/ssbo-probe
+/gpu-test/probe-*.log
+/gpu-test/probe-*.log.err
