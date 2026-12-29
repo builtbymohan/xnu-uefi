@@ -586,6 +586,24 @@ Untestable from userspace (not counted above):
   - Thermals: `54.3–59.8 C`, **`held back 0 of 14`**.
   - User visual check: **no new glitches or flickering**.
 
+## Verified Tracker B pixel formats & `ArcturusBuffer -setOwnerWithIdentity:` 2026-12-30 (Fastboot `57ac2e936b68...`)
+- Added 5 Mesa 25.0.7 (`a6xx.xml` / `fd6_format_table.c`) native pixel formats
+  in `a6xx.hpp`, `texture.hpp`, and `texture.cpp`:
+  - `R8Unorm_sRGB` (`FMT6_8_UNORM`, `srgb=true`), `RG8Unorm_sRGB`
+    (`FMT6_8_8_UNORM`, `srgb=true`), `ABGR4Unorm` (`FMT6_4_4_4_4_UNORM`,
+    `XYZW`), `RGB10A2Uint` (`FMT6_10_10_10_2_UINT`, `WZYX`), `RGB9E5Float`
+    (`FMT6_9_9_9_E5_FLOAT`, `WZYX`).
+- Added `-setOwnerWithIdentity:` to `ArcturusBuffer` (`ArcturusEngineCA.m`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest-probe` (as `/private/var/tmp/gputest`): **`pass=858 fail=126 total=984`**
+    (all 6 new checks **PASS**: `R8Unorm_sRGB`, `RG8Unorm_sRGB`, `ABGR4Unorm`,
+    `RGB10A2Uint`, `RGB9E5Float`, and `responds.resource.setOwnerWithIdentity_`;
+    `cb.scheduled_completed_handlers` flaked `True→False` with same
+    `scheduled=0 completed=1` string).
+  - `gputest`: **`PASS=43 FAIL=2`** (`tessellation_support`, `raytracing_support`).
+  - GPU stats: `submits=1942 done_fence=1942 last_fence=1942 recoveries=0 dvfs_switches=37 mhz=1100 bw=3 bw_levels=4 max_idx=5`, `gpu_temp_c10=598` (`59.8 C`).
+  - Coverage: **`93.5% (1174/1255)`** (`Pixel Formats` `120/120`, `ArcturusBuffer` `28/29`).
+
 ## Verified Metal conformance selectors 2026-12-30 (Fastboot `1dd50ca1e28e...`)
 - Added 5 selector groups in `ArcturusEngineCA.m`:
   - `ArcturusIndirectCommandBuffer -gpuResourceID`
