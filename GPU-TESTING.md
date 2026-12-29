@@ -586,6 +586,19 @@ Untestable from userspace (not counted above):
   - Thermals: `54.3–59.8 C`, **`held back 0 of 14`**.
   - User visual check: **no new glitches or flickering**.
 
+## Verified Tracker A `adreno_skip=6148` audit & `gpu_private=1` 2026-12-30 (Fastboot `ac9e66c9bc97...`)
+- `adreno_skip=6148` (`0x1804`) audit in `adreno.c`:
+  - Bit `2` (step 2 `qfprom` fuses): known hang on `cliffs`/SM8635, kept skipped.
+  - Bit `11` (step 11 TrustZone PAS list) & bit `12` (step 12 zap header check):
+    read-only diagnostics (actual zap load runs in step 19), kept skipped.
+  - Bit `10` (step 10 GMU memory): already **enabled**.
+- Enabled `gpu_private=1` (maps ring and fence page as `PTE_GMU`, matching Linux
+  `MSM_BO_MAP_PRIV`, with `cp_apriv_cntl = 0x6e`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `adb shell log`: `adreno: gpu_private=1: the ring and the fences are the core's privileged accesses' alone`, `adreno: 20: gpu cp_apriv_cntl (0x3d02110) = 0x6e`, `0` SMMU faults/recoveries.
+  - `gputest`: **`PASS=43 FAIL=2`** (`tessellation_support`, `raytracing_support`).
+  - GPU stats: `submits=2275 done_fence=2275 last_fence=2275 recoveries=0 dvfs_switches=50 mhz=255 bw=1`, `gpu_temp_c10=650` (`65.0 C`).
+
 ## Verified Tracker D MIPI DCS `0x28`/`0x29` sleep/wake 2026-12-30 (Fastboot `b3ccf3889ae6...`)
 - Enabled `bl_dcs_sleep=1` in `tmp/chenfeng/EFI/OC/config.plist` boot-args
   (note: `hw.backlight.dcs_sleep` sysctl lacks `CTLFLAG_ANYBODY` and minimal

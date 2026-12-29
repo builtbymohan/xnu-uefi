@@ -180,7 +180,8 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] Step 19 Zap shader load (TZ authenticated, PASS 2026-12-22)
 - [x] Step 20 Command processor start
 - [x] Step 21 Secure mode out / kept for system (`adreno_keep=1`)
-- [ ] qfprom offsets verified, adreno_skip bits removed one by one
+- [~] qfprom offsets verified, adreno_skip bits removed one by one (2026-12-30 audit: `adreno_skip=6148` = `0x1804` = bits `2`/`11`/`12`; step `10` GMU memory is already enabled; steps `11`/`12` are look-only diagnostics; step `2` `qfprom` hangs on `cliffs`/SM8635)
+- [x] Privileged-only ring & fence SMMU isolation (`gpu_private=1`, `CP_APRIV_CNTL=0x6e`, `PTE_GMU`): **LIVE-VERIFIED 2026-12-30 (`ac9e66c9bc97...`)** — `gputest` `43/45 PASS`, `submits=2275 done_fence=2275 recoveries=0`, `0` SMMU faults
 - [ ] RCGR clock rate control (sm8650 offsets hang on cliffs)
 - [ ] Full clock cluster enable (wider cluster crashed/restart-looped)
 - [ ] Stream 1 (second ring/context) enabled
