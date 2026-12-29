@@ -531,3 +531,19 @@ Untestable from userspace (not counted above):
   - Clean follow-up `tools/gpu-test-matrix.sh`: `gputest: PASS=43 FAIL=2`
     (`59–218 µs`), `submits=1928 done_fence=1928 recoveries=1`.
   - User visual check: **no new glitches or flickering**.
+
+## Verified A735 `ZPASS_DONE` `WRITE_SAMPLE_COUNT` fix 2026-12-29 (Fastboot `c8bad730aef5...`)
+- Root cause (per `a6xx.xml:2733`): `RB_SAMPLE_COUNTER_BASE` (`0x8927`) is only
+  used up to A730. On Adreno 735+, `ZPASS_DONE` requires 3-word
+  `CP_EVENT_WRITE7` with `WRITE_SAMPLE_COUNT` (`0x1000u`). Previously
+  `waitForWordNot(stream, end, ~0u)` hung the 3D core for 5 s.
+- Fixed in `render.cpp` (3-word `CP_EVENT_WRITE` with `0x1000u`) and `pm4.cpp`
+  (preserve high flag bits with `(words[0] & ~0xffu) | ev`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest-probe` (as `Games`): **`pass=838 fail=146 total=984`** (up from
+    `834/150` at start of probe fixes):
+    `exercise.render.visibilityResultMode` **PASS** (`ok=1 err=-`, zero hang!).
+  - `tools/gpu-test-matrix.sh`: `submits=2106 done_fence=2106 recoveries=0`,
+    `dvfs_switches=49`, `gputest: PASS=43 FAIL=2` (`54–265 µs`),
+    `GPUCALL ok=1552 fail=0 faults/recoveries=0`.
+  - User visual check: **no new glitches or flickering**.
