@@ -586,6 +586,19 @@ Untestable from userspace (not counted above):
   - Thermals: `54.3–59.8 C`, **`held back 0 of 14`**.
   - User visual check: **no new glitches or flickering**.
 
+## Verified Metal conformance selectors 2026-12-30 (Fastboot `1dd50ca1e28e...`)
+- Added 5 selector groups in `ArcturusEngineCA.m`:
+  - `ArcturusIndirectCommandBuffer -gpuResourceID`
+  - `ArcturusDevice -sparseTileSizeWithTextureType:pixelFormat:sampleCount:sparsePageSize:`
+  - `ArcturusTexture -setOwnerWithIdentity:` (note: probe's `responds.resource.setOwnerWithIdentity_` tests `ArcturusBuffer`, so remains failing until added there too)
+  - `ArcturusComputePipelineState -forwardProgressUsage`
+  - `ArcturusBlitCommandEncoder -synchronizeResource:` & `-synchronizeTexture:slice:level:`
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest-probe` (as `/private/var/tmp/gputest`): **`pass=853 fail=131 total=984`** (`+6` from `847/137`; `exercise.blit.synchronizeResource_texture` and all 5 new responding checks **PASS**).
+  - `gputest`: **`PASS=43 FAIL=2`** (`tessellation_support`, `raytracing_support`).
+  - GPU stats: `submits=4286 done_fence=4286 last_fence=4286 recoveries=0 dvfs_switches=55 mhz=1100 bw=3 bw_levels=4 max_idx=5`, `gpu_temp_c10=594` (`59.4 C`).
+  - Coverage: **`93.5% (1168/1249)`** (`done=1168`, `partial=52`, `missing/bug=29`).
+
 ## Verified `ArcturusTexture -rotation` fix & WidgetRenderer isolation 2026-12-29 (Fastboot `3e16bce0ef34...`)
 - Fixed `ArcturusTexture -rotation` (`ArcturusEngineCA.m:6855`) to return `_turn`
   instead of hardcoded `0` (matching `darwinSetTurned:rotation:`).
