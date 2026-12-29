@@ -586,6 +586,14 @@ Untestable from userspace (not counted above):
   - Thermals: `54.3–59.8 C`, **`held back 0 of 14`**.
   - User visual check: **no new glitches or flickering**.
 
+## Bisected Soft Glass / App Library mid-swipe break 2026-12-30 (Fastboot `572a4770dab5...`)
+- Compared live screenshots `glass.png` (mid-swipe: sharp folder grid behind
+  A–Z list) vs `glass2.png` (settled at top: clean frosted blur).
+- **`darwin-nodedup` (`dedupRegs=OFF`)** over SSH: **still breaks** (ruled out).
+- **`metal_not=SpringBoard`** (`572a4770dab5...`): **still breaks** (ruled out
+  `SpringBoard`; proves the bug is inside **`backboardd`** CoreAnimation /
+  QuartzCore on Metal). Reverted `metal_not=SpringBoard` from `config.plist`.
+
 ## Verified `ArcturusComputePipelineState -supportIndirectCommandBuffers` 2026-12-30 (Fastboot `fbac81d1a4e0...`)
 - Stored `_supportIndirectCommandBuffers` from `[descriptor supportIndirectCommandBuffers]`
   on `ArcturusComputePipelineState` (`ArcturusEngineCA.m`) instead of hardcoding `NO`.
