@@ -201,7 +201,7 @@ Log `logs/quick-run/now.log` (baseline `4096`), `logs/quick-run/live.48` (last s
 ### Not Done / Major Daily-Driver Work
 - [ ] **Measure power draw breakdown** (screen-on idle, screen-off idle, scrolling, video, Wi-Fi on/off, modem on/off)
 - [ ] **Screen-off deep sleep / suspend-to-idle:** cut CPU, GPU, display, Wi-Fi, and DSP draw when locked
-- [ ] **GPU dynamic clock/power scaling:** verify GPU drops to lowest OPP at idle and doesn't linger at 850 MHz; check `adreno_speed` / GMU idle sleep / CX & GX collapse
+- [~] **GPU dynamic clock/power scaling:** live GMU `HFI_GX_BW_PERF_VOTE` switching verified on `chenfeng` (`850 MHz (3) -> 220 MHz (1) -> 550 MHz (2) -> 850 MHz (3)`) via `kern.darwin.gpu_speed` / `kern.darwin.gpu_mhz`; next: wire automatic idle downclocking + CX/GX collapse
 - [ ] **CPU governor tuning:** balance responsiveness (fixing lock/unlock/app-open/CC lag) against idle power (`gov_frame_pct`, `gov_hint_pct`, small-core parking hysteresis)
 - [ ] **Modem idle power:** keep `modem_keep=1` from holding `rproc_ddr` (`MC0=0x3fff`, `ACV=1`) + `XO` at max floor when idle/locked (or allow on-demand modem/GPS power-up)
 - [ ] **Background CPU drain:** audit `launchd` daemons burning CPU while idle (including `mobileactivationd` crash-loop rate/backoff without breaking activation state on 27.2)

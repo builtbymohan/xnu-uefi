@@ -26,7 +26,8 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
   - `[x]` Audited `TPL1_DBG_ECO_CNTL1` (`TP_UBWC_FLAG_HINT` bit 18 already set) and `texture.cpp` `TEX_CONST` UBWC dwords 0..10 (bit-for-bit match to `NativeMetal/descriptors_a740.cpp`); unified `spUpdateCntlAll()` helper (`f7f97557`, `BUILD_OK`).
   - `[x]` `A7XX_RB_CCU_CNTL` (`0x8e07`) set to `0x69u` (concurrent resolve mode 2 + unresolve full) and `RB_UNKNOWN_8E09` set to `0x7u` (`77392c4a`). Verified live over Fastboot flash (`--arg darwin.keys=menu`, `6af463ec2b8b...`, `gpulog=1 gpu_log=1` kept on): `GPUCALL ok:true` fence `1993+`, 0 hangs/faults, `gputest`: `GPUTEST_DONE`.
   - `[x]` **`metal_gmem=1` + `77392c4a` verified CLEAN on Lock Screen & Control Center (2026-12-29):** no flickering/tears, no new issues, `GPUCALL ok:true` fence `1303+`, 0 hangs/faults, `gputest`: `GPUTEST_DONE`.
-  - `[ ]` Remaining A7xx translation & perf: dynamic GPU DVFS in `adreno.c` (currently static `850 MHz` at boot), `PC_MODE_CNTL` (`0x0000001f` vs `0x00001f1f`), test `metal_gmem_binning=1`, and retire `pm4.cpp` A6xx→A7xx remap layer once callers emit native A7xx offsets.
+  - `[x]` **Live GPU clock control via GMU `HFI_GX_BW_PERF_VOTE` (`adreno.c`, 2026-12-29):** added `kern.darwin.gpu_speed` (R/W) and `kern.darwin.gpu_mhz` (R/O) sysctls. Verified live switching `850 MHz (3) -> 220 MHz (1) -> 550 MHz (2) -> 850 MHz (3)` (`gpu_speed_test` removed after passing), 0 hangs/faults.
+  - `[ ]` Remaining A7xx translation & perf: wire automatic idle downclocking onto `adreno_set_speed()`, `PC_MODE_CNTL` (`0x0000001f` vs `0x00001f1f`), test `metal_gmem_binning=1`, and retire `pm4.cpp` A6xx→A7xx remap layer once callers emit native A7xx offsets.
 - **Hardware state:** `gputest` **43/45 PASS** (only tessellation +
   raytracing absent), SSBO/compute + indirect command buffer PASS,
   0 hangs / 0 SMMU faults. SpringBoard/iconservicesagent/
