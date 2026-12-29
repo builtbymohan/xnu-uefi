@@ -284,7 +284,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] Test matrix script: boot, fps window, submit count, glitch check (`tools/gpu-test-matrix.sh` verified live: `PASS=43 FAIL=2`, `GPUCALL ok=1599 fail=0 faults/recoveries=0`, `59.9 fps`)
 - [ ] iPhone14,5 identity switch impact on Metal feature set (later)
 - [ ] Accessibility: reduce motion / transparency fallback paths
-- [x] Low Power Mode GPU caps (`kern.darwin.gpu_max_speed` R/W `1..gpu_levels-1` in `adreno.c`, clamps DVFS boost and active clock)
+- [x] Low Power Mode GPU caps (`kern.darwin.gpu_max_speed` R/W `1..gpu_levels-1` in `adreno.c`; verified live on `chenfeng`: `850 MHz → max=2 clamps to 550 MHz → restore max=3 → 220 MHz`)
 
 ## Next order (suggested)
 

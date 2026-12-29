@@ -457,3 +457,10 @@ Untestable from userspace (not counted above):
     `dvfs_switches=63`, `recoveries=0`.
 - Audited `MiniIOSurface.cpp` lines 766–987: every allocation/prepare failure
   cleanly releases resources and returns `kIOReturnNoMemory` (no panics/leaks).
+
+## Verified live `kern.darwin.gpu_max_speed` clamp 2026-12-29 (SSH, no flash)
+- Temporary `sysctlbyname()` probe (`gpu_cap_test`, removed after run):
+  - `set speed=3`: `rc=0 mhz=850`
+  - `set max=2`: `rc=0 mhz=550 max=2` (immediately clamped active clock)
+  - `restore max=3`: `rc=0 mhz=550 max=3`
+  - `set speed=1`: `rc=0 mhz=220`
