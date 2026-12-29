@@ -196,8 +196,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] iconservicesagent on Metal (2026-12-26: **FIXED & VERIFIED** on `c5fae0ba...` — `CommandQueue::privateMemory()` hardcoded A635's `kSpCores = 2` (`0x400000`), overflowing on A735's 3+ SP cores into adjacent/unmapped VA (`SMMU 0x80000402/0x80000408, WNR=1`). Raising to `6` SP cores on A7xx + zeroing `+0x8000` shader tail eliminated ALL early-boot `iconservicesagent` hangs (`fence 7`–`410` clean, 0 hangs, 0 recoveries, 0 SMMU faults).)
 - [x] WidgetRenderer_Default on Metal (2026-12-26: **FIXED & VERIFIED** on `14c0a7db...` with `metal_gmem=1` + 6-SP `privateMemory` fix — `fence 514`–`582` clean, 0 hangs, 0 recoveries, 0 SMMU faults!)
 - [~] CollectionsPoster on Metal (NOT excluded; alive as PID 311 with 0 crash-loops on 2026-12-23 boot)
-- [ ] Runtime-called extractor: log unimplemented Metal/IOGPU calls,
-      one tile per function with call count (coverage denominator)
+- [x] Runtime-called extractor: log unimplemented Metal/IOGPU calls (`hm_refusal()` via `-forwardInvocation:` in `ArcturusEngineCA.m` logs `(class, selector, caller)` once + powers-of-two counts; live `dmesg` on `59ba0a9df831...`: **0** `ArcturusEngine` refusals)
 - [ ] Dyld-cache symbol extractor for full declared Metal API list
 - [x] Compute pipelines (kernels, threadgroups, barriers) — 2026-12-26 **FIXED & HARDWARE-VERIFIED (`42/45 gputest PASS`, `9/9 ssbo-probe PASS`, 0 hangs, 0 SMMU faults)!**
   - **Root cause #1 (`pm4.cpp`):** remapped A735 `REG_A6XX_SP_CS_IBO` `0xa9f2 -> 0xa9f8`, `0xa9f3 -> 0xa9f9` (8 bindless bases on A7xx/A8xx).
@@ -255,7 +254,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [ ] AOD always-on display low-power mode
 - [ ] Tearing / vsync fence correctness, frame deadline misses = 0
 - [ ] Rotation / orientation change without glitch
-- [ ] Screenshot / screen recording capture path
+- [~] Screenshot / screen recording capture path (`MiniIOMobileFramebuffer` selector `200` screenshot capture with cache clean+invalidate works; screen recording pending)
 - [ ] External display / USB-C DP alt-mode (hardware permitting)
 - [ ] Panel self-refresh, partial update (dirty rects)
 - [ ] Brightness: auto-brightness ALS curve, PWM/DC dimming, HBM

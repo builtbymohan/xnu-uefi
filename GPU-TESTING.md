@@ -474,3 +474,5 @@ Untestable from userspace (not counted above):
     `dvfs_switches=79`, `gpu_temp_c10: 574` (`57.4 C`),
     `gputest: PASS=43 FAIL=2` (`GPUTEST_DONE`, `51–220 µs`).
   - User visual check: **no new glitches or flickering**.
+  - Live `dmesg` refusal check (`ArcturusEngineCA.m` `hm_refusal()` via
+    `-forwardInvocation:`): **`0` unimplemented Metal/IOGPU refusals**.
