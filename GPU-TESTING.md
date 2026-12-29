@@ -378,3 +378,13 @@ Untestable from userspace (not counted above):
   - Automatic DVFS (`220 MHz ↔ 850 MHz`) active throughout.
   - Zero hangs, zero SMMU faults, zero failed `GPUCALL`s.
   - User visual check: **no new glitches or flickering**.
+
+## Verified `ArcturusBlitCommandEncoder` optimize selectors 2026-12-29 (Fastboot `999494a82dfb...`)
+- Added `optimizeContentsForGPUAccess:` (+ `slice:level:`),
+  `optimizeContentsForCPUAccess:` (+ `slice:level:`), and
+  `optimizeIndirectCommandBuffer:withRange:` to `ArcturusBlitCommandEncoder`
+  (`ArcturusEngineCA.m`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest`: `GPUTEST_DONE` (43/45 expected; only tessellation & raytracing absent).
+  - Zero hangs, zero SMMU faults, zero failed `GPUCALL`s, thermal `56.6 C`.
+  - User visual check: **no new glitches or flickering**.
