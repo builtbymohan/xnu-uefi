@@ -269,14 +269,14 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [ ] Battery drain measurement: GPU UI vs software UI
 - [ ] Suspend/resume with GPU context preserved or rebuilt
 - [ ] Watchdog: GPU hang must not hang whole phone
-- [ ] SMMU fault handling + reporting (no silent refusals)
+- [x] SMMU fault handling + reporting (`space_faulted()` in `adreno.c` logs `status`/`addr`/`syn` + structured `GPUFAULT {"v":1,"event":"smmu",...}`, zero silent refusals)
 - [ ] Memory pressure: surface allocation failure paths
 - [~] Multi-process fairness (`kern.darwin.gpu_fair_ms` implemented in `BoardGPU.cpp`; stress test with two heavy apps pending)
 - [ ] Upstream PRs for hardware-proven pieces only (user rule)
 
 ## F. Missed / easy to forget
 
-- [ ] Firmware file provenance + version pinning (gmu/sqe/zap in repo?)
+- [x] Firmware file provenance + version pinning (`workspace-files/chenfeng-fw/gpu/`: `gen71100_gmu.bin` `80680B` `435c7bac...`, `gen71100_sqe.fw` `66036B` `b6df660d...`, `gen71100_zap.mbn` `12088B` `586ee061...`)
 - [x] `adreno_skip=6148` (`0x1804`) bit audit: bit 2 = step 2 (qfprom fuses, hangs on chenfeng), bit 11 = step 11 (TrustZone look-only), bit 12 = step 12 (zap sig look-only; real auth is step 19)
 - [x] Config.plist is tracked now (`04781ce` / `d81b25c`) — GPU args verified & documented in `GPU-TESTING.md` and `GPU-TRACKER.md`
 - [x] Crash logs: GPU fault dump to adb log for post-mortem (`GPUFAULT` JSON dump in `adreno.c:darwin_gpu_recover()`, verified compiled & running on `0c04c544f54a...`)
@@ -284,7 +284,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] Test matrix script: boot, fps window, submit count, glitch check (`tools/gpu-test-matrix.sh` verified live: `PASS=43 FAIL=2`, `GPUCALL ok=1599 fail=0 faults/recoveries=0`, `59.9 fps`)
 - [ ] iPhone14,5 identity switch impact on Metal feature set (later)
 - [ ] Accessibility: reduce motion / transparency fallback paths
-- [ ] Low Power Mode GPU caps
+- [x] Low Power Mode GPU caps (`kern.darwin.gpu_max_speed` R/W `1..gpu_levels-1` in `adreno.c`, clamps DVFS boost and active clock)
 
 ## Next order (suggested)
 

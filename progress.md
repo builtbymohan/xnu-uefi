@@ -114,6 +114,7 @@
 - [x] **`ArcturusBlitCommandEncoder` optimize selectors (2026-12-29)** — added `optimizeContentsForGPUAccess:`/`CPUAccess:` (+ `slice:level:`) & `optimizeIndirectCommandBuffer:withRange:`, verified live (`999494a82dfb...`): `gputest` `GPUTEST_DONE` (43/45), 0 hangs/SMMU faults, **no new glitches or flickering**.
 - [x] **`pm4.cpp` A7xx branch-hint fix (2026-12-29)** — removed false-unlikely `__builtin_expect(a6xx::isA7xx(), 0)` hints, verified live (`cb72bf8ddfc3...`): `gputest` `GPUTEST_DONE` (43/45), `59.6 fps` steady, 0 hangs/SMMU faults, **no new glitches or flickering**.
 - [x] **`GPUFAULT` post-mortem dump, atomic seed release & `tools/gpu-test-matrix.sh` (2026-12-29)** — verified live (`0c04c544f54a...`): `PASS=43 FAIL=2`, `GPUCALL ok=1599 fail=0 faults/recoveries=0`, `59.9 fps` steady, **no new glitches or flickering**.
+- [x] **SMMU `GPUFAULT`, `kern.darwin.gpu_max_speed` LPM cap & firmware provenance (2026-12-29)** — verified live (`9da1d37e3508...`): `gpu_max_speed: 3`, `PASS=43 FAIL=2`, `GPUCALL ok=1596 fail=0 faults/recoveries=0`, thermal `56.6 C`, **no new glitches or flickering**.
 - [x] App scrolling & Home Screen page swiping feel smooth
 
 ### A6xx → A7xx Native Translation Matrix (Remaining)

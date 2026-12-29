@@ -9,7 +9,7 @@ KEY="$ROOT/workspace-files/darwin_kernel/ssh/id_phone"
 SSH=(ssh -i "$KEY" -o StrictHostKeyChecking=no -o ConnectTimeout=6 "root@$PHONE_IP")
 
 echo "=== GPU sysctls ($PHONE_IP) ==="
-"${SSH[@]}" "sysctl kern.darwin.gpu_dvfs kern.darwin.gpu_idle_ms kern.darwin.gpu_speed kern.darwin.gpu_mhz"
+"${SSH[@]}" "sysctl kern.darwin.gpu_dvfs kern.darwin.gpu_idle_ms kern.darwin.gpu_max_speed kern.darwin.gpu_speed kern.darwin.gpu_mhz"
 
 echo "=== gputest ==="
 "${SSH[@]}" "cat > /private/var/tmp/gputest" < "$ROOT/gpu-test/gputest"

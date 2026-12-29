@@ -410,3 +410,15 @@ Untestable from userspace (not counted above):
   - `tools/gpu-test-matrix.sh`: `gputest: PASS=43 FAIL=2` (`GPUTEST_DONE`),
     `GPUCALL ok=1599 fail=0 faults/recoveries=0`, `59.9 fps` steady.
   - User visual check: **no new glitches or flickering**.
+
+## Verified SMMU `GPUFAULT`, `gpu_max_speed` & firmware provenance 2026-12-29 (Fastboot `9da1d37e3508...`)
+- `adreno.c`: added structured `GPUFAULT {"v":1,"event":"smmu",...}` line in
+  `space_faulted()` and `kern.darwin.gpu_max_speed` R/W Low Power Mode cap
+  (`1..gpu_levels-1`, clamps DVFS boost and active clock).
+- `GPU-TRACKER.md`: pinned SHA-256 + sizes for `gen71100_gmu.bin` (`80680B`),
+  `gen71100_sqe.fw` (`66036B`), and `gen71100_zap.mbn` (`12088B`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `tools/gpu-test-matrix.sh`: `kern.darwin.gpu_max_speed: 3`,
+    `gputest: PASS=43 FAIL=2` (`GPUTEST_DONE`), `GPUCALL ok=1596 fail=0 faults/recoveries=0`,
+    thermal `56.6 C`.
+  - User visual check: **no new glitches or flickering**.
