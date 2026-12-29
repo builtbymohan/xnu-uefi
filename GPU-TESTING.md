@@ -586,6 +586,26 @@ Untestable from userspace (not counted above):
   - Thermals: `54.3–59.8 C`, **`held back 0 of 14`**.
   - User visual check: **no new glitches or flickering**.
 
+## Captured `glassdump:` producer→consumer trace 2026-12-30 (Fastboot `a660a303e058...`)
+- Full `backboardd` Liquid Glass pipeline captured live via `darwin-log-draws`
+  (`glassdump:` in `ArcturusEngineCA.m`):
+  - **Producer (`t4` SDF/glass intermediate, `fmt=115` `RGBA16Float`):**
+    `VfxU10Xh+TimgA2Xhfu_Iscd` (`spec=0`, `n=6`, `l=2` Clear, `s=1` Store,
+    `tex=0`, `cw=0x1`) renders into a **reused scratch texture**
+    `0x31960000` (`192×192 RGBA16Float`) for every icon/tile in turn.
+  - **Glass backdrop consumer:**
+    `variable_blur_vert_lph+glass_background_cr_lph` (`spec=1`, `n=6`, `l=1`
+    Load, `s=1` Store, `vp=0,0,828,1792`, `cw=0x1`, `tex=5`/`10`) samples
+    `t3` (blurred backdrop `BGRA8Unorm` `384×768` / `384×64` / `256×256` /
+    `192×128` / `128×128`), `t4` (that `RGBA16Float` SDF buffer), and `t9`
+    (`32×32` `BGRA8Unorm` LUT).
+  - **Glass frame/border consumer:**
+    `VfxU10Xh+TdkfBvcmA3Xhf_Isrc` (`spec=0`, `n=6`, `l=1`, `s=1`, `cw=0x1`)
+    runs immediately after a second `VfxU10Xh+TimgA2Xhfu_Iscd` clear+draw into
+    the same `0x31960000` (`192×192 RGBA16Float`), reading `t3=t4=0x31960000`.
+  - Next lead: verify inter-pass synchronization / contents when `0x31960000`
+    (`t4`) is cleared and reused across tiles within a single command buffer.
+
 ## Captured `backboardd` Liquid Glass `drawdump` 2026-12-30 (on `d7d66b3a3807...`)
 - Verified `metal_not=backboardd` is ignored by `ArcturusEngineCA.m:3326` (`backboardd` always stays on Metal), then removed it from `config.plist`.
 - Captured live `darwin-log-draws` dump from `backboardd` (300 draws, `828×1792`, `mrt=0x6`):
