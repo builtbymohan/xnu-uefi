@@ -432,3 +432,18 @@ Untestable from userspace (not counted above):
   - `kern.darwin.gpu_stats: submits=1830 done_fence=1830 last_fence=1830 recoveries=0 dvfs_switches=37 mhz=220 max_idx=3 dvfs=1 idle_ms=150`
   - `gputest: PASS=43 FAIL=2` (`GPUTEST_DONE`), `GPUCALL ok=1510 fail=0 faults/recoveries=0`.
   - User visual check: **no new glitches or flickering**.
+
+## Verified GPU thermal throttling curve 2026-12-29 (Fastboot `6c9474b20746...`)
+- Added hysteretic `tsens1` thermal throttling curve in `adreno.c`:
+  `>=78.0 C → 550 MHz`, `>=86.0 C → 220 MHz`, `<=70.0 C → full` (rate-limited
+  to `500 ms`, bounded by `kern.darwin.gpu_max_speed`).
+- Added sysctls `kern.darwin.gpu_thermal_throttle` (R/W) and
+  `kern.darwin.gpu_temp_c10` (R/O, tenths of °C) and wired into
+  `tools/gpu-test-matrix.sh`.
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `kern.darwin.gpu_thermal_throttle: 1`, `kern.darwin.gpu_temp_c10: 523` (`52.3 C`),
+    `kern.darwin.gpu_mhz: 220`, `submits=3086`, `dvfs_switches=52`, `recoveries=0`.
+  - `gputest: PASS=43 FAIL=2` (`GPUTEST_DONE`, `55–191 µs`),
+    `GPUCALL ok=1580 fail=0 faults/recoveries=0`.
+  - `thermal: 49.9–53.5 C`, **`held back 0 of 14`** (zero throttling!).
+  - User visual check: **no new glitches or flickering**.

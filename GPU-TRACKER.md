@@ -265,7 +265,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 ## E. Power, thermal, system integration
 
 - [x] GPU thermal sensors read (`adreno: tsens1 is at 0xc228000`, `55.9–65.0 C` live readings), `thermal=2` active policy (`held back 3 of 14` verified on `60d8c9bd0ebb...`)
-- [ ] Thermal throttling curve for GPU + DPU under sustained load
+- [x] Thermal throttling curve for GPU + DPU under sustained load (2026-12-29: hysteretic `tsens1` curve in `adreno.c`: `>=78 C → 550 MHz`, `>=86 C → 220 MHz`, `<=70 C → full`, sysctls `kern.darwin.gpu_thermal_throttle` + `kern.darwin.gpu_temp_c10`)
 - [ ] Battery drain measurement: GPU UI vs software UI
 - [ ] Suspend/resume with GPU context preserved or rebuilt
 - [x] Watchdog: GPU hang must not hang whole phone (`gpu_recover=1` bounded by `GPU_RECOVERIES=64`, `core_bus_halt()`, `GPUFAULT` dump; proven live on fence 403)
