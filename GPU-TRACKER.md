@@ -270,7 +270,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] Watchdog: GPU hang must not hang whole phone (`gpu_recover=1` bounded by `GPU_RECOVERIES=64`, `core_bus_halt()`, `GPUFAULT` dump; proven live on fence 403)
 - [x] SMMU fault handling + reporting (`space_faulted()` in `adreno.c` logs `status`/`addr`/`syn` + structured `GPUFAULT {"v":1,"event":"smmu",...}`, zero silent refusals)
 - [x] Memory pressure: surface allocation failure paths (`MiniIOSurface.cpp` releases `s`, logs `gSurfaceBytes >> 20`, and returns `kIOReturnNoMemory` cleanly on every OOM/prepare failure)
-- [~] Multi-process fairness (`kern.darwin.gpu_fair_ms` implemented in `BoardGPU.cpp`; stress test with two heavy apps pending)
+- [x] Multi-process fairness (`kern.darwin.gpu_fair_ms: 30` in `BoardGPU.cpp`; stress-tested live with 3 concurrent `gputest` processes alongside SpringBoard/backboardd: `gt1/gt2/gt3` all `43/45 PASS`, `submits=2523 done_fence=2523 recoveries=0`, `68.9 C`)
 - [ ] Upstream PRs for hardware-proven pieces only (user rule)
 
 ## F. Missed / easy to forget

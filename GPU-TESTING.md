@@ -494,3 +494,10 @@ Untestable from userspace (not counted above):
     `iconservicesagent[191]`, `WidgetRenderer_Default[292]`, `CollectionsPoster[327]`.
   - `iconservicesagent[191]` also confirmed live `function constants` specialization
     (`fa16dhipa4`, 136 bytes) and `makeAliasable` running cleanly.
+
+## Verified multi-process GPU fairness stress test 2026-12-29 (SSH, no flash)
+- Launched 3 concurrent `gputest` instances (`gt1`, `gt2`, `gt3`) simultaneously
+  alongside live `SpringBoard` / `backboardd` (`kern.darwin.gpu_fair_ms: 30`):
+  - `gt1 pass=43 fail=2`, `gt2 pass=43 fail=2`, `gt3 pass=43 fail=2` (all expected).
+  - `kern.darwin.gpu_stats: submits=2523 done_fence=2523 recoveries=0 dvfs_switches=60`.
+  - Peak `kern.darwin.gpu_temp_c10: 689` (`68.9 C`, below `78 C` throttle point).
