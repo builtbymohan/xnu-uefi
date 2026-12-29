@@ -719,6 +719,11 @@ Untestable from userspace (not counted above):
   - Fixed from Mesa 25.0.7 `a6xx.xml` / `tu_lrz.cc`: `LRZ_DIR_LE=1`, `LRZ_DIR_GE=2` (were inverted), removed A6xx-only `DISABLE_ON_WRONG_DIR` & `DIR_WRITE` without FC buffer, and added **`REG_A7XX_GRAS_LRZ_DEPTH_BUFFER_INFO` (`0x8113`) = `DEPTH6_32`**.
   - Live `gputest`: **`43/45 PASS` (`0` hash/result diffs vs LRZ=0, `0` recoveries)**.
   - Live 32-layer depth overdraw benchmark (`lrz_bench_gt.m`): `GREATER` **`3.068→2.328 ms` (`325.9→429.5 fps`, `+31.8%`!)**, repeat `2.733→2.377 ms` (`gpu 2216–2382 → 1820–1923 µs`), **`center_px=ff1b00ff` bit-exact**. `LESS` (`memset(0xff)`) still returned `000000ff` (needs hardware `LRZ_CLEAR` / `Z16_UNORM` 2D clear).
+- **LRZ `LESS` mode fixed & verified live on `16165148eb43...` (`GRAS_LRZ_BUFFER_PITCH.PITCH` entry units):**
+  - Found in Mesa 25.0.7 `fdl6_lrz_layout_init` (`freedreno_lrz_layout.h:58-64`) & `tu_lrz.cc:87`: `PITCH` takes **16-bit entries** (`lrzLayout.pitch / 2u`), not bytes (`2×` too wide read past `lrzPiece`).
+  - Live `LESS` (`lrz_bench.m`): **`center_px=ff1b00ff` bit-exact!** GPU time **`2209–2553 → 1960–2071 µs`** (warmup **`6807/5114/6347 → 2408/2753 µs`**).
+  - Live `GREATER` (`lrz_bench_gt.m`): **`center_px=ff1b00ff` bit-exact!** GPU time **`2271–3174 → 1898–2041 µs`** (warmup **`6691/5170 → 2390/3072 µs`**).
+  - Live `gputest` with `LRZ=1`: **`43/45 PASS`**, `submits=5039`, **`0` recoveries**. Flipped `hm_lrz_on()` default to `1` (`metal_lrz=0` kill switch).
 - **Horizontal shake fix (`SCANOUT_SLOTS=12` + strict `PurpleGfxMem`):**
   - Diagnosed via `scanout miss:` log: `surface 68` had `addr=0 phys=0` after `no piece put aside free` dropped scanout to `2/3` (`34/51`, `149/224`, `~1,437–2,404 µs` CPU bilinear fallback).
   - Kept strict `strcmp(who, "backboardd") == 0 && region != NULL && region->isEqualTo("PurpleGfxMem")` filter and raised `SCANOUT_SLOTS` `8 → 12`.
