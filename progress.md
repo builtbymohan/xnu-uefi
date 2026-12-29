@@ -106,6 +106,7 @@
 - [x] A7xx `SP_PERFCTR_SHADER_MASK` (`0xae0f = 0x3f`) and `TPL1_BICUBIC_WEIGHTS_TABLE[0..4]` (`0xb608..0xb60c`) in `kStaticStateA735`
 - [x] A7xx `GRAS_SC_CNTL` uses `FLUSH_PER_OVERLAP` in GMEM (vs `FLUSH_PER_OVERLAP_AND_OVERWRITE` in sysmem)
 - [x] **Fixed Lock Screen & Control Center flickering/tears** — now **verified clean with `metal_gmem=1` ON** under `77392c4a` (`GPUCALL ok:true` fence `1303+`, `gputest`: `GPUTEST_DONE`, no new issues)
+- [x] **Live GPU clock control & automatic GPU DVFS (`adreno.c`, 2026-12-29)** — GMU `HFI_GX_BW_PERF_VOTE` (`kern.darwin.gpu_speed` R/W, `kern.darwin.gpu_mhz` R/O) + zero-poll `thread_call_t` idle downclock (`kern.darwin.gpu_dvfs=1`, `kern.darwin.gpu_idle_ms=150`). Verified live on `chenfeng` (`56863545979a...`): transitions `220 MHz ↔ 850 MHz` on idle/submit, `gputest`: `GPUTEST_DONE`, 0 hangs/SMMU faults, thermal `61.4 C` (vs `64.2–67.0 C` locked at `850 MHz`).
 - [x] App scrolling & Home Screen page swiping feel smooth
 
 ### A6xx → A7xx Native Translation Matrix (Remaining)

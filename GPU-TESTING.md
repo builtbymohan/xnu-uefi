@@ -305,3 +305,21 @@ Untestable from userspace (not counted above):
   from SSH; responds only), IOMobileFramebuffer user-client selectors
   (swap/mode calls would disturb the live display), tessellation and
   raytracing execution (feature absent), MTL4 encoders (queue nil).
+
+## Verified automatic GPU DVFS run 2026-12-29 (Fastboot `56863545979a...`)
+- Built & flashed `dual-flash.img` (`--arg darwin.keys=menu`, `56863545979a...`,
+  `metal_gmem=1`, `gpulog=1 gpu_log=1`).
+- `adreno.c`: added zero-poll `thread_call_t` idle downclocking (`dvfs_idle_call`):
+  - `kern.darwin.gpu_dvfs`: `1` (boot-arg `adreno_dvfs=0/1`, R/W)
+  - `kern.darwin.gpu_idle_ms`: `150` (clamped `20..5000`, R/W)
+  - `adreno_dvfs_touch()` boosts back to `gpu_boost_speed_idx` (`850 MHz`) on
+    every valid `darwin_gpu_submit()` and arms `dvfs_idle_call`.
+  - `adreno_dvfs_idle_tick()` drops to index `1` (`220 MHz`) after `gpu_idle_ms` idle.
+- Live SSH + `dmesg` verification on `chenfeng` (`UEFI000001`):
+  - `sysctl` confirmed `kern.darwin.gpu_dvfs: 1`, `kern.darwin.gpu_idle_ms: 150`.
+  - Live clock transitions observed in both `dmesg` and back-to-back `sysctl`
+    samples (`0.5 s` apart): `kern.darwin.gpu_speed: 1 / 220 MHz` →
+    `kern.darwin.gpu_speed: 3 / 850 MHz` → `220 MHz`.
+  - `gputest` passed (`GPUTEST_DONE`, 43/45 expected; only tessellation and
+    raytracing absent), zero hangs, zero SMMU faults, zero failed `GPUCALL`s.
+  - Thermal reading dropped to `61.4 C` (vs `64.2–67.0 C` locked at `850 MHz`).
