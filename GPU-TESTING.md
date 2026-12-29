@@ -339,3 +339,15 @@ Untestable from userspace (not counted above):
     `64.2–67.0 C` locked at `850 MHz`).
   - User visual check: **no new glitches or flickering** on Lock Screen,
     Control Center, Dynamic Island, or Home Screen/widgets.
+
+## Verified UBWC enabled run 2026-12-29 (Fastboot `2e39bb2c5f31...`)
+- Removed leftover `metal_noubwc` flag from `tmp/chenfeng/EFI/OC/config.plist`
+  (single-variable test on top of `metal_gmem=1` + `metal_gmem_binning=1` +
+  `1daba4dd` DVFS kernel).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest`: `GPUTEST_DONE` (43/45 expected; only tessellation and
+    raytracing absent), zero hangs, zero SMMU faults, zero failed `GPUCALL`s.
+  - Live FPS windows: `52.5–57.3 fps` during transitions/motion and
+    `59.9–60.0 fps` steady (`longest 22–27 ms`, **`0` frames > 34 ms**).
+  - Automatic DVFS (`220 MHz ↔ 850 MHz`) stayed active cleanly throughout.
+  - User visual check: **no new glitches or flickering**.
