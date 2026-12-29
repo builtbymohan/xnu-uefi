@@ -711,3 +711,15 @@ Untestable from userspace (not counted above):
 - `graphics/arcturus/include/arcturus-engine/render.hpp`: added `RenderPass::lrzGpuAddress` and `render::Options::lrzEnable` (keeping `alignof(Options) == 1`).
 - `graphics/arcturus/src/render.cpp`: emits per-pass `GRAS_LRZ_BUFFER_BASE`/`PITCH`/`FAST_CLEAR_BUFFER_BASE` + A7xx `CNTL2` clear, and per-draw `GRAS_LRZ_CNTL`/`RB_LRZ_CNTL` handling `Less`/`LessEqual` (`dir=2`), `Greater`/`GreaterEqual` (`dir=1`, `GREATER`), `hasKill` (drops `LRZ_WRITE`/`DIR_WRITE`), `depthRegid` (disables LRZ), and `Always` (disables LRZ).
 - `graphics/arcturus/validation/render_test.cpp`: added LRZ pass & per-draw test cases. `make test` (`-Wall -Wextra -Werror`): **`324/325` PASS** (only pre-existing `a_gmem_pass_split_by_a_draw_stores_what_dontcare_would_drop` failure). Runtime LRZ buffer allocation + `metal_lrz=1` live benchmark pending.
+
+## Verified LRZ `GREATER` early-Z speedup + `SCANOUT_SLOTS=12` zero-shake fix 2026-12-30 (Fastboot `c11ee93c9062...`)
+- **LRZ runtime wiring + A7xx fixes:**
+  - `command.hpp`, `arcturus_engine.h`, `c_api.cpp`, `render.cpp`: added `CommandBuffer::setLrz()` / `arcturus_engine_cb_set_lrz()`, per-pass LRZ buffer via `piece()` on `LoadAction::kClear` with ARM64 `dc civac` + `dsb sy`.
+  - `ArcturusEngineCA.m`: added `hm_lrz_on()` reading `metal_lrz=` + live `/private/var/tmp/darwin-lrz` override (default `0`).
+  - Fixed from Mesa 25.0.7 `a6xx.xml` / `tu_lrz.cc`: `LRZ_DIR_LE=1`, `LRZ_DIR_GE=2` (were inverted), removed A6xx-only `DISABLE_ON_WRONG_DIR` & `DIR_WRITE` without FC buffer, and added **`REG_A7XX_GRAS_LRZ_DEPTH_BUFFER_INFO` (`0x8113`) = `DEPTH6_32`**.
+  - Live `gputest`: **`43/45 PASS` (`0` hash/result diffs vs LRZ=0, `0` recoveries)**.
+  - Live 32-layer depth overdraw benchmark (`lrz_bench_gt.m`): `GREATER` **`3.068→2.328 ms` (`325.9→429.5 fps`, `+31.8%`!)**, repeat `2.733→2.377 ms` (`gpu 2216–2382 → 1820–1923 µs`), **`center_px=ff1b00ff` bit-exact**. `LESS` (`memset(0xff)`) still returned `000000ff` (needs hardware `LRZ_CLEAR` / `Z16_UNORM` 2D clear).
+- **Horizontal shake fix (`SCANOUT_SLOTS=12` + strict `PurpleGfxMem`):**
+  - Diagnosed via `scanout miss:` log: `surface 68` had `addr=0 phys=0` after `no piece put aside free` dropped scanout to `2/3` (`34/51`, `149/224`, `~1,437–2,404 µs` CPU bilinear fallback).
+  - Kept strict `strcmp(who, "backboardd") == 0 && region != NULL && region->isEqualTo("PurpleGfxMem")` filter and raised `SCANOUT_SLOTS` `8 → 12`.
+  - Live verification on `c11ee93c9062...`: **`100%` direct zero-copy scanout (`329/329`, `239/239`, `216/216`, `102/102`×6)**, **`12–17 µs`** driver time, **`0` underruns, `0` `scanout miss:`, `0` shake**.
