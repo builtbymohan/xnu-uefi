@@ -662,3 +662,7 @@ Untestable from userspace (not counted above):
 - Active `GPUCALL` submitters: `backboardd` (`1192`), `MercuryPosterExtension` (`117`), `Games` (`83`), `iconservicesagent` (`49`), `SpringBoard` (`11`) — **`0` failures**.
 - Metal device initialized & alive with `0` crash-loops: `backboardd`, `SpringBoard`, `chronod`, `iconservicesagent`, `PosterBoard`, `CollectionsPoster`, `AegirPoster`, `ClockPosterExtension`, `WeatherPoster`, `PhotosPosterProvider`, `EmojiPosterExtension`, `GradientPosterExtension`, `Spotlight`, `WidgetRenderer_Default`, plus 12 widget extensions.
 - Interactive Safari/WebKit, Maps, Photos, and BGMI-class game testing still pending (`[~]`).
+
+## LRZ layout helper host test 2026-12-29
+- Added `Texture::LrzLayout` + `Texture::computeLrzLayout()` (`texture.hpp`/`texture.cpp`, matching `fdl6_lrz_layout_init` for 1x/2x/4x/8x MSAA depth targets).
+- Verified via host test `make -C graphics/arcturus test`: **`ok lrz_layout_matches_fdl6`** (324/325 pass; 1 pre-existing unrelated failure in `a_gmem_pass_split_by_a_draw_stores_what_dontcare_would_drop`). `o.lrzOff` remains `true` until buffer allocation + per-pass LRZ direction/clear tracking are wired and tested on hardware.

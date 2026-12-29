@@ -365,3 +365,4 @@ Log `logs/quick-run/now.log` (baseline `4096`), `logs/quick-run/live.48` (last s
 - `1024×1024` RGBA8 3×3 blur ×20 on `chenfeng`: **CPU `16.715 ms` (`59.8 fps`) vs Adreno 735 Metal GPU `1.234 ms` (`810.1 fps`) = `13.54×` speedup** (raw CB `1.058–1.198 ms`).
 - 45-scene `gputest`: **`43/45 PASS`**, 30 timed CBs total **`3.495 ms`** (`54–484 µs`, median `87 µs`), `51.1 C`, `0` recoveries.
 - Live Metal app coverage sweep (`edd8cb82f68e...`): `backboardd` (`1192`), `MercuryPosterExtension` (`117`), `Games` (`83`), `iconservicesagent` (`49`), `SpringBoard` (`11`) `GPUCALL ok:true` (`0` failures); 30+ system/poster/widget processes alive with `0` crash-loops (interactive Safari/Maps/Photos/game sweep still pending).
+- Added `Texture::LrzLayout` + `Texture::computeLrzLayout()` (`fdl6_lrz_layout_init` math for 1x–8x MSAA depth targets); host test `lrz_layout_matches_fdl6` PASS (`o.lrzOff` stays `true` pending per-pass state wiring & device test).
