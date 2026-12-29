@@ -121,6 +121,7 @@
 - [x] **A7xx `GRAS_LRZ_CNTL2` / `RB_LRZ_CNTL2` clear (2026-12-29)** — added `0x810b`/`0x8899` (`a6xx.hpp`) and zeroed in `render.cpp` `lrzOff`, verified live (`59ba0a9df831...`): `submits=1836 done_fence=1836 recoveries=0`, `dvfs_switches=79`, `gpu_temp_c10: 574` (`57.4 C`), `PASS=43 FAIL=2` (`51–220 µs`), **`0` `ArcturusEngine` refusals** (`hm_refusal`), **no new glitches or flickering**.
 - [x] **Renamed `chenfeng` firmware slots `fw/a660_* → fw/gen71100_*` (2026-12-29)** — `adreno.c` loads `gen71100_{gmu.bin,sqe.fw,zap.mdt,zap.b02}` on `gen7_gpu()`, verified live (`ba4f144d7e34...`): `submits=1990 done_fence=1990 recoveries=0`, `dvfs_switches=36`, `PASS=43 FAIL=2`, `GPUCALL ok=1477 fail=0`, all 7 Metal processes (`SpringBoard`, `backboardd`, `chronod`, `PosterBoard`, `iconservicesagent`, `WidgetRenderer_Default`, `CollectionsPoster`) alive with 0 crash-loops, **no new glitches or flickering**.
 - [x] **Multi-process GPU fairness stress test (2026-12-29)** — 3 concurrent `gputest` instances (`kern.darwin.gpu_fair_ms: 30`) alongside live UI all passed `43/45`, `submits=2523 done_fence=2523 recoveries=0`, peak `68.9 C`.
+- [x] **45-scene `gputest` benchmark baseline (2026-12-29)** — **`80.5 ms` end-to-end** (`30` CBs, **`52–265 µs`** median `~80 µs`), DVFS `220→850 MHz` in 1 switch, `recoveries=0`, `56.3 C`.
 - [x] App scrolling & Home Screen page swiping feel smooth
 
 ### A6xx → A7xx Native Translation Matrix (Remaining)

@@ -501,3 +501,11 @@ Untestable from userspace (not counted above):
   - `gt1 pass=43 fail=2`, `gt2 pass=43 fail=2`, `gt3 pass=43 fail=2` (all expected).
   - `kern.darwin.gpu_stats: submits=2523 done_fence=2523 recoveries=0 dvfs_switches=60`.
   - Peak `kern.darwin.gpu_temp_c10: 689` (`68.9 C`, below `78 C` throttle point).
+
+## Live 45-scene `gputest` benchmark 2026-12-29 (SSH, no flash)
+- Full `gputest` (`43/45 PASS`, `30` GPU command buffers) on `ba4f144d7e34...`:
+  - First submit `made 263098517` µs → last completion `done 263179078` µs
+    = **`80.5 ms` end-to-end** (compile + alloc + render + readback + verify).
+  - GPU CB time range: **`52–265 µs`** (median **`~80 µs`**).
+  - DVFS auto-boosted `220 → 850 MHz` in 1 switch (`dvfs_switches: 65 → 66`).
+  - `submits: 2525 → 2555` (`+30`), `recoveries=0`, `gpu_temp_c10: 563` (`56.3 C`).

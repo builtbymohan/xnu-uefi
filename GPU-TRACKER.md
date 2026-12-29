@@ -234,7 +234,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] Perf counters / profiling hooks (`kern.darwin.gpu_stats` R/O sysctl in `adreno.c`: `submits`, `done_fence`, `last_fence`, `recoveries`, `dvfs_switches`, `mhz`, `max_idx`, `dvfs`, `idle_ms` + `gpu_log=1` / `gpulog=1`)
 - [ ] Long-run stability: hours of UI, memory leak / surface churn
 - [ ] App coverage: Safari/WebKit GPU, Maps, Photos, games, BGMI-class
-- [ ] Benchmarks vs software rendering (must beat 60 fps software)
+- [~] Benchmarks vs software rendering (GPU baseline 2026-12-29 on `ba4f144d7e34...`: full 45-scene `gputest` completes in **`80.5 ms`**, GPU CBs **`52–265 µs`** median `~80 µs`, DVFS `220→850 MHz` in 1 switch; software-only baseline pending)
 
 ## D. DPU / display pipeline
 
