@@ -212,6 +212,22 @@ def scan_known_bugs():
         {"name": "PerfPowerServices (global Preferences 0x8badf00d)", "status": "partial", "note": "Re-enabled in cf0c4562 (0.0% CPU manual); needs ufs_darwin rootfs rebuild for plist"},
         {"name": "spaceattributiond crash loop (SASupport)", "status": "missing", "note": "Respawns every ~6s adding background CPU/heat"},
         {"name": "Wi-Fi cold-boot auto-join (wifid Invalid driver cache)", "status": "missing", "note": "Fails on both 5 GHz and 2.4 GHz; Enable5GhzAutoJoinScan=True preserved"},
+        {"name": "gputest 43/45 (2026-12-26/27, hardware)", "status": "partial", "note": "Only tessellation + raytracing absent; SSBO/compute + indirect command buffer PASS; 0 hangs/SMMU"},
+        {"name": "Widget white after seed-at-completion (aa815222)", "status": "partial", "note": "Screenshot automation white: page 13.2%, scroll 20.2%, top 13.6%, Search 42.9%; lock/unlock fixes. 2026-12-29: draw/dispatch/blit/useResource/argument shadow refresh + seed-change retry + memoryless sampled-later store + seed queue coalescing; NOT yet hardware-verified"},
+        {"name": "Cache/CCU/seed fixes (2026-12-29 dirty)", "status": "partial", "note": "adreno ring CACHE_CLEAN+WAIT_MEM_WRITES before CACHE_INVALIDATE7+HLSQ all+WFI; render quick-batch HLSQ+WFI; unconditional deferred CCU flush before passStart invalidate; joined Load forces DontCare store; chronod on Metal; mask fill on indexed/indirect mask draws"},
+        {"name": "CA/IOSurface missing edge cases", "status": "partial", "note": "MiniIOSurface WrapClientImage(6)/WrapClientMemory(7)/CommPageAddress(32) unimplemented, ownership/log no-op, no surface-change notification/damage selector, transactions empty-by-design; CA ICB textures not shadow-refreshed, presentDrawable atTime/afterMinimumDuration ignore time, fences/barriers/useHeap no-op by construction"},
+    ]
+
+
+def scan_audit():
+    """2026-12-29 selector/syscall/no-op audit: MiniIOSurface, BoardGPU, ArcturusEngineCA, inject."""
+    return [
+        {"name": "MiniIOSurface selectors 26/29 handled", "status": "partial", "note": "Unhandled known: WrapClientImage 6, WrapClientMemory 7, CommPageAddress 32 (logged once, kIOReturnUnsupported); SetTiled 22 + timestamp/indexed/detach storage implemented 2026-12-29; SetOwnership 21/SetOwnershipIdentity 44/Log 19 no-op success; QueryTransactionList 58 empty by design"},
+        {"name": "MiniIOSurface traps 13/13", "status": "done", "note": "Trap 10 SignalEvent aliased to EventSignal 2026-12-29 (was the only trapUnsupported); Append/PruneTransaction no-op empty list by design"},
+        {"name": "BoardGPU selectors 19/19 cases", "status": "partial", "note": "No-op success: SetParam 0x41, GemCpuFini 0x45, SubmitQueueClose 0x4b; fake: Madvise retained=1, SubmitQueueNew id++, SubmitQueueQuery zero faults; unknown selector logged + Unsupported"},
+        {"name": "ArcturusEngineCA 32 classes / ~732 methods", "status": "partial", "note": "15 classes HM_REFUSES_OUT_LOUD (forwardInvocation refusal by name), ~100 refused: print sites, 0 TODO/FIXME; no-ops by construction: fences/barriers/useHeap/didModifyRange/debug markers; useResource now refreshes shadow (2026-12-29)"},
+        {"name": "inject_shader_hud.m audit", "status": "done", "note": "485 lines, 0 TODO/FIXME/unimplemented; HUD off unless arcturus_hud=1, warmup automatic"},
+        {"name": "GPU sysctls", "status": "done", "note": "kern.darwin.gpu_fair_ms, gpu_kept_seconds, gpu_memory (adreno.c); no GPU BSD syscall surface beyond IOKit selectors/traps"},
     ]
 
 
@@ -229,6 +245,7 @@ def build_data():
     groups = []
 
     groups.append({"id": "bugs", "title": "Active Hardware Bugs & Blockers", "tiles": scan_known_bugs()})
+    groups.append({"id": "audit", "title": "Selector/Syscall/No-op Audit 2026-12-29", "tiles": scan_audit()})
     for sec, tiles in scan_tracker_tiles(ROOT / "GPU-TRACKER.md").items():
         if tiles:
             groups.append({"id": f"trk-{sec[:1]}", "title": f"Tracker {sec}", "tiles": tiles})
@@ -309,6 +326,12 @@ def render_html(data) -> str:
   <span class="pill m">Missing / Failing: {t['missing']}</span>
 </div>
 <div class="legend">Hover any square for selector/opcode/tile details. Generated directly from Arcturus source + GPU-TRACKER.md (AnyPS5-style denominator).</div>
+<div class="legend"><strong>Current state 2026-12-29:</strong> gputest <strong>43/45 PASS</strong> on hardware (only tessellation + raytracing absent), 0 hangs / 0 SMMU faults.
+Screenshot automation after the seed-at-completion fix (aa815222): widget/page white <strong>13.2%</strong>, scroll <strong>20.2%</strong>, top <strong>13.6%</strong>, Search <strong>42.9%</strong>; lock/unlock fixes (full redraw).
+Cache/CCU/seed fixes in tree (unverified on hardware): CACHE_CLEAN+WAIT_MEM_WRITES before CACHE_INVALIDATE7, HLSQ-all+WFI at ring head and quick batch start, unconditional deferred CCU flush, joined-Load forces store, seed-at-completion + per-surface coalescing, draw/dispatch/blit/useResource/argument-buffer shadow refresh with seed-change retry, memoryless sampled-later store, chronod on Metal.
+Missing CA/IOSurface edges: WrapClientImage/WrapClientMemory/CommPageAddress, no surface-change damage notification, ICB texture shadow refresh, presentDrawable timing ignored.
+<strong>Rule: update this coverage map (tools/gpu-coverage.py), GPU-TRACKER.md and GPU-TESTING.md on every GPU work session, before reporting done.</strong></div>
+<div class="legend"><strong>Coverage probe 2026-12-29</strong> (gpu-test/probe.m on hardware, no flash; gputest scenes still 43/45): <strong>830 pass / 154 fail / 984 total</strong> — device 23/60, pixel formats 114/152, queue 7/7, command buffer 11/13, buffer 14/15, texture 16/20, heap 10/10, sampler 12/12, event 8/10, library 8/8, pipeline 26/35, protocol responds scan 516/572, exercise render 19/21, compute 8/8, blit 8/10, IOSurface 15/15, framebuffer safe 13/13. Log gpu-test/probe-20261229-064343.log; fail reasons in GPU-TESTING.md. <strong>Untestable from userspace:</strong> PM4 packets/register state (GPUCALL log only), AIR intrinsics (sampled via shader compiles only), tracker tiles (declared denominator), DPU/power (panel/120Hz/HDR/AOD/clocks need measurement + boot args), presentDrawable timing, framebuffer swap/mode selectors.</div>
 <div class="cards">{"".join(cards)}</div>
 </body></html>"""
 
