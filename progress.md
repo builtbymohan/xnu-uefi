@@ -341,3 +341,7 @@ Log `logs/quick-run/now.log` (baseline `4096`), `logs/quick-run/live.48` (last s
 - Verified live on `chenfeng` (`UEFI000001`): `1458` `GPUCALL ok:true`, `0` failures/faults/recoveries, no new glitches or flickering.
 - Coverage: **`92.8% (1146/1235)`** (`ArcturusTexture` `89.4%`, `84/94`).
 - `WidgetRenderer_Default` blank-on-scroll parked after isolating it to `WidgetRenderer_Default` on Metal (`metal_not=WidgetRenderer_Default` fixed it on CPU; `methodCreatePort` fence wait and `metal_ubwc_rt=0 metal_noubwc` both ruled out and reverted; `config.plist` clean).
+
+## Dual-Pipe Split-LM DPU `fb_flip` 2026-12-29 (`23802a4d8a17...`)
+- Verified live on `chenfeng`: triple-buffered hardware page-flipping across `vig0` (`0x0ae05000`) + `vig1` (`0x0ae07000`) + `ctl0` (`0x0ae16000`) in `0x2b00000` `splash_region`, with `"display-scan"` and `dispcc` mapped to `0x10000`.
+- Driver frame time dropped **`6,752–8,353 µs` → `2,999–4,957 µs`**, **`0` underruns**, **`0` missed flushes**, **`0` recoveries**, `64.2 C`, no new glitches.

@@ -25,6 +25,13 @@
 	display {
 		dsi0 = <0x0ae94000>;            // the first DSI controller (cell-index 0), reg "dsi_ctrl"
 		intf1 = <0x0ae36000>;           // optional, for "display-scan": the same node's reg "mdp_intf_base"
+		// Verified live in UEFI shell (2026-12-29): split-LM dual VIG pipes both fetch 0xe3940000:
+		//   vig0 (0x0ae05000): SRC_SIZE 618x2750, SRC_XY (0,0), YSTRIDE0 4944, flush bit 0
+		//   vig1 (0x0ae07000): SRC_SIZE 618x2750, SRC_XY (618,0), YSTRIDE0 4944, flush bit 1
+		// MiniIOMobileFramebuffer auto-detects the companion pipe at scanout-pipe + 0x2000.
+		scanout-pipe = <0x0ae05000>;
+		scanout-flush-bit = <0>;
+		ctl0 = <0x0ae16000>;            // qcom,sde-ctl-off[0] from chenfeng device-tree.dtb
 	};
 
 	// The SoC's own pins (TLMM), for the part drivers that drive them: the touch controllers', the speaker

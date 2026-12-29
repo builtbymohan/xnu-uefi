@@ -244,6 +244,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [~] Backlight: MIPI DCS hardware brightness in code (`backlight.c`),
       Control Center slider wiring, hardware verify pending
 - [~] Display mode / AlwaysOnLive / panel off-on transitions
+- [x] Triple-buffered hardware DPU `fb_flip` (split-LM dual VIG pipes `vig0` `0x0ae05000` + `vig1` `0x0ae07000`, `ctl0` `0x0ae16000`, `flip-region=0x2b00000`, `display-scan` + `dispcc` `0x10000` map): **LIVE-VERIFIED 2026-12-29 (`23802a4d8a17...`)** — 3× `13312 KB` buffers at `0xe3940000`/`0xeb800000`/`0xec500000`, **`2,999–4,957 µs`** driver time (down from `6,752–8,353 µs`), **`0` flushes not taken, `0` underruns, `0` swaps before GPU work, no new glitches**!
 - [ ] Native resolution scanout 1236x2750 (no upscale)
 - [ ] DPU planes: multiple hardware layers, overlay composition
 - [ ] Hardware composer (HWC-equivalent) vs GPU composition decision

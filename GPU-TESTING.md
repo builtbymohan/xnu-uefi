@@ -599,3 +599,17 @@ Untestable from userspace (not counted above):
   - `methodCreatePort` GPU fence wait (`done=1`, real pixels `0xff235990`/`0xff467fb5` on `surface 66`) **did not fix** it (reverted).
   - `metal_ubwc_rt=0 metal_noubwc` **did not fix** it (reverted).
   - Temporary boot-args reverted; `config.plist` clean (`metal_not=` empty).
+
+## Verified dual-pipe split-LM DPU `fb_flip` run 2026-12-29 (Fastboot `23802a4d8a17...`)
+- UEFI shell `peek` confirmed `chenfeng`'s split-LM DisplayDxe setup:
+  - `vig0` (`0x0ae05000`): `SRC_SIZE 618×2750`, `SRC_XY (0,0)`, `SRC0_ADDR 0xe3940000`, `YSTRIDE0 4944`, flush bit `0`.
+  - `vig1` (`0x0ae07000`): `SRC_SIZE 618×2750`, `SRC_XY (618,0)`, `SRC0_ADDR 0xe3940000`, `YSTRIDE0 4944`, flush bit `1`.
+  - `ctl0` (`0x0ae16000`); Android `splash_region = 0xe3940000..0xe643ffff` (`0x2b00000` bytes).
+- Implemented dual-pipe split-LM `fb_flip` (`MiniIOMobileFramebuffer.cpp`), wired `scanout-pipe`/`scanout-flush-bit`/`ctl0` (`soc.dtsi`), `screen { statusbar-leading-shift = <0>; flip-region = <0x2b00000>; }` + `"display-scan"` (`board.dts`), and raised `dispcc` map size from `0x4000` → `0x10000` (`adreno.c`, required for `cliffs` `gdscr 0x9000` & `ahb 0x80a4`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `split-LM companion pipe at 0xae07000 also fetches 0xe3940000`
+  - `3 frames of 13312 KB at 0xe3940000 0xeb800000 0xec500000`
+  - Driver time dropped from **`6,752–8,353 µs` → `2,999–4,957 µs`** (~40–50% faster!).
+  - **`0` flushes not taken in 25 ms, `0` underruns, `0` swaps before GPU work**.
+  - `kern.darwin.gpu_stats`: `submits=2702 done_fence=2702 recoveries=0 dvfs_switches=74 mhz=220`, `64.2 C`.
+  - User visual check: **no new glitches or flickering**.

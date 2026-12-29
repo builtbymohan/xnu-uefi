@@ -20,7 +20,7 @@
 	// awinic_haptic@5A (aw8697_haptic.bin in vendor firmware), pins in haptic { }.
 	features = "touch-synaptics", "buttons-pmic", "cpufreq-epss", "ddr-rpmh", "battery-uefi", "adsp",
 	           "torch-pm8350c", "haptic-aw86927", "wifi-wcn6750", "bluetooth-wcn6750",
-	           "speaker-aw88261", "gpu-a660";
+	           "speaker-aw88261", "gpu-a660", "display-scan";
 
 	// The panel: qcom,mdss_dsi_n9_42_02_0a_p2_dsc_cmd ("xiaomi n9 42 02 0a cmd mode dsc dsi panel"),
 	// 1236 x 2750, command mode, DCS brightness (bl_ctrl_dcs). Verified cliffs uses dispcc_pineapple
@@ -246,6 +246,14 @@
 	// anchored string, never line-by-line: replacing the first commented
 	// close in the file closes the root node early (bit 2026-12-20, the
 	// bluetooth block above, error at mic).
+	// Triple-buffered hardware page-flipping (fb_flip): exact splash_region from Android
+	// (/proc/iomem + /sys/firmware/devicetree/base/reserved-memory/splash_region):
+	// 0xe3940000..0xe643ffff = 44032 KiB (0x2b00000 bytes; 3 * 1236 * 2750 * 4 = 40788000 B fits).
+	screen {
+		statusbar-leading-shift = <0>;
+		flip-region = <0x2b00000>;
+	};
+
 	storage {
 		type-guid = "0fc63daf-8483-4772-8e79-3d69d8477de4";
 		unique-guid = "295eaee0-eba8-4d62-97a8-71a48389891d";
