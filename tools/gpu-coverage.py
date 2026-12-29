@@ -240,7 +240,6 @@ def summarize(tiles):
 
 
 def build_data():
-    eng_classes = scan_objc_methods(ARCTURUS / "runtime/ArcturusEngine.m")
     ca_classes = scan_objc_methods(ARCTURUS / "runtime/ArcturusEngineCA.m")
     groups = []
 
@@ -249,9 +248,6 @@ def build_data():
     for sec, tiles in scan_tracker_tiles(ROOT / "GPU-TRACKER.md").items():
         if tiles:
             groups.append({"id": f"trk-{sec[:1]}", "title": f"Tracker {sec}", "tiles": tiles})
-
-    eng_tiles = [dict(t, name=f"{cls}.{t['name']}") for cls, ms in eng_classes.items() for t in ms]
-    groups.append({"id": "mtl-eng", "title": "ArcturusEngine.m (Metal Runtime Selectors)", "tiles": eng_tiles})
 
     for cls, ms in sorted(ca_classes.items(), key=lambda kv: -len(kv[1])):
         if len(ms) >= 8:
