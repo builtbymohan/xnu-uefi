@@ -586,6 +586,15 @@ Untestable from userspace (not counted above):
   - Thermals: `54.3–59.8 C`, **`held back 0 of 14`**.
   - User visual check: **no new glitches or flickering**.
 
+## Captured `backboardd` Liquid Glass `drawdump` 2026-12-30 (on `d7d66b3a3807...`)
+- Verified `metal_not=backboardd` is ignored by `ArcturusEngineCA.m:3326` (`backboardd` always stays on Metal), then removed it from `config.plist`.
+- Captured live `darwin-log-draws` dump from `backboardd` (300 draws, `828×1792`, `mrt=0x6`):
+  - `variable_blur_vert_lph+glass_background_cr_lph` (`n=6`, `tex=10`, `sc=54,136,582,119` & `sc=54,296,720,1496`)
+  - `VfxU10Xh+TdkfBvcmA3Xhf_Isrc` (`n=6`, `tex=10`, `sc=56,138,578,100` & `sc=56,298,716,1494`)
+  - `std_vert1_lph+luma_boost_lph` (`n=6`, `tex=10`, full-screen)
+  - `VfxU10Xh+TimgA3Xhfn_Isrc` (141×), `VfxU10Xh+TimgA3Xhf_IalpCcl` (32×), `VfxXh+A3Xhf` (30×), `VfxU10Xh+TimgA3Xhf_Ialp` (24×), `VfxU10Xh+TimgBvcmA3Xhf_Ialp` (17×), `VfxU10Xh+TcimA3Xhf_Isi1` (12×)
+- Note: `render.cpp:1777` `event(stream, PC_CCU_RESOLVE_TS)` is valid on A7xx (`pm4.cpp:247` maps `26u` to 1-word `A7XX_CCU_RESOLVE_CLEAN`).
+
 ## Bisected Soft Glass / App Library mid-swipe break 2026-12-30 (Fastboot `572a4770dab5...`)
 - Compared live screenshots `glass.png` (mid-swipe: sharp folder grid behind
   A–Z list) vs `glass2.png` (settled at top: clean frosted blur).
