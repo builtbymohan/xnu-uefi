@@ -724,6 +724,15 @@ Untestable from userspace (not counted above):
   - Live `LESS` (`lrz_bench.m`): **`center_px=ff1b00ff` bit-exact!** GPU time **`2209–2553 → 1960–2071 µs`** (warmup **`6807/5114/6347 → 2408/2753 µs`**).
   - Live `GREATER` (`lrz_bench_gt.m`): **`center_px=ff1b00ff` bit-exact!** GPU time **`2271–3174 → 1898–2041 µs`** (warmup **`6691/5170 → 2390/3072 µs`**).
   - Live `gputest` with `LRZ=1`: **`43/45 PASS`**, `submits=5039`, **`0` recoveries**. Flipped `hm_lrz_on()` default to `1` (`metal_lrz=0` kill switch).
+
+## Verified `0d7c9d9e5c72...` health + `WidgetRenderer_Default` cutout geometry 2026-12-30
+- **Live health on `0d7c9d9e5c72...` (`LRZ=1` default, `SCANOUT_SLOTS=12`, `left_ftch=0/right_ftch=0`):**
+  - `100%` direct zero-copy scanout (`102/102`, `229/229`, `121/121`, `74/74`, `51/51`), **`14–15 µs`** driver time, **`0` underruns**, `submits=1888 recoveries=0 mhz=1100 bw=3`.
+  - Split-LM overfetch note: `left_ftch=4/right_ftch=4` with `SSPP_SRC_SIZE == srcW` skewed DPU line fetch (reverted cleanly to `0/0`). Future seam fix must adjust `SSPP_SRC_XY` and `SSPP_SRC_SIZE` together per `dpu_hw_sspp.c`.
+- **`WidgetRenderer_Default` blank-on-scroll geometry pinned down (`wp_view.png`, `ctrl_view.png`, `stk_view.png`):**
+  - Added `@synchronized(self)` around `_shadowBase`/`_shadowSeed` in `ArcturusEngineCA.m` (real thread-safety fix) and enabled `darwin-log-draws` for `WidgetRenderer_Default`.
+  - Ruled out `dedupRegs` (`darwin-nodedup` still broke on stack scroll) and `kGmemInlineState` (`1052672` still broke).
+  - Exact pixel measurements show every affected white card leaves **two `88 px` (`44 pt` corner-radius) end caps** and drops the **middle stretched bar** along the major axis: wide `712×333` (`88 | 536 GAP | 88`), small `333×333` (`88 | 157 GAP | 88`). Only `WidgetRenderer_Default`'s white rounded-rect card breaks; Notes/Batteries/Maps stay intact.
 - **Horizontal shake fix (`SCANOUT_SLOTS=12` + strict `PurpleGfxMem`):**
   - Diagnosed via `scanout miss:` log: `surface 68` had `addr=0 phys=0` after `no piece put aside free` dropped scanout to `2/3` (`34/51`, `149/224`, `~1,437–2,404 µs` CPU bilinear fallback).
   - Kept strict `strcmp(who, "backboardd") == 0 && region != NULL && region->isEqualTo("PurpleGfxMem")` filter and raised `SCANOUT_SLOTS` `8 → 12`.
