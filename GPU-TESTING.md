@@ -323,3 +323,19 @@ Untestable from userspace (not counted above):
   - `gputest` passed (`GPUTEST_DONE`, 43/45 expected; only tessellation and
     raytracing absent), zero hangs, zero SMMU faults, zero failed `GPUCALL`s.
   - Thermal reading dropped to `61.4 C` (vs `64.2–67.0 C` locked at `850 MHz`).
+
+## Verified hardware GMEM binning run 2026-12-29 (Fastboot `fba21e30c128...`)
+- Flipped `metal_gmem_binning=0` → `metal_gmem_binning=1` in
+  `tmp/chenfeng/EFI/OC/config.plist` (single-variable test on top of
+  `77392c4a` + `1daba4dd` DVFS kernel).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest`: `GPUTEST_DONE` (43/45 expected; only tessellation and
+    raytracing absent), zero hangs, zero SMMU faults, zero failed `GPUCALL`s,
+    zero binning fallbacks in `dmesg`.
+  - Per-CB GPU times in `gputest` dropped to `63–210 µs` (vs `150–7350 µs`
+    with `metal_gmem_binning=0`).
+  - Heavy UI burst FPS rose to `34–58.8 fps` (`longest 36–41 ms` steady).
+  - Thermals dropped to **`56.6–57.4 C`** (vs `61.4 C` DVFS-only,
+    `64.2–67.0 C` locked at `850 MHz`).
+  - User visual check: **no new glitches or flickering** on Lock Screen,
+    Control Center, Dynamic Island, or Home Screen/widgets.
