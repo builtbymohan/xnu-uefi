@@ -136,6 +136,7 @@
 - [x] **Tracker D MIPI DCS `0x28`/`0x29` sleep/wake (2026-12-30)** — live-verified `bl_dcs_sleep=1` (`b3ccf3889ae6...`): power button turns panel off, double-tap wakes cleanly at `shown=337 raw=1526`, `0` `NOT SENT`/controller errors, `submits=1646 done_fence=1646 recoveries=0`, `53.9 C`.
 - [x] **Tracker A `adreno_skip=6148` audit & `gpu_private=1` (2026-12-30)** — audited `0x1804` (bits `2`/`11`/`12`; step `10` already enabled) and live-verified `gpu_private=1` (`cp_apriv_cntl=0x6e`, `PTE_GMU`) on `ac9e66c9bc97...`: `gputest` `43/45 PASS`, `submits=2275 done_fence=2275 recoveries=0`, `0` SMMU faults, `65.0 C`.
 - [x] **Tracker B `A1BGR5Unorm` & `readWriteTextureSupport=Tier1` (2026-12-30)** — live-verified on `f8e0c4c60e4a...` (with split-LM `0/0` kernel revert): `gputest-probe` **`860/984 PASS`** (`+26` from `834/150`), `gputest` `43/45 PASS`, `submits=3158 done_fence=3158 recoveries=0`, `77.3 C`.
+- [x] **`ArcturusComputePipelineState -supportIndirectCommandBuffers` (2026-12-30)** — reads & stores descriptor flag instead of hardcoding `NO`; live-verified on `fbac81d1a4e0...`: `gputest-probe` **`861/984 PASS`** (`+27` from `834/150`), `gputest` `43/45 PASS`, `submits=1228 done_fence=1228 recoveries=0`, `63.0 C`, coverage **`96.3% (1210/1257)`** (`ArcturusComputePipelineState` `11/11`).
 - [x] App scrolling & Home Screen page swiping feel smooth
 
 ### A6xx → A7xx Native Translation Matrix (Remaining)

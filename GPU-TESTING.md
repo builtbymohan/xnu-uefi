@@ -586,6 +586,17 @@ Untestable from userspace (not counted above):
   - Thermals: `54.3–59.8 C`, **`held back 0 of 14`**.
   - User visual check: **no new glitches or flickering**.
 
+## Verified `ArcturusComputePipelineState -supportIndirectCommandBuffers` 2026-12-30 (Fastboot `fbac81d1a4e0...`)
+- Stored `_supportIndirectCommandBuffers` from `[descriptor supportIndirectCommandBuffers]`
+  on `ArcturusComputePipelineState` (`ArcturusEngineCA.m`) instead of hardcoding `NO`.
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest-probe`: **`pass=861 fail=123 total=984`** (`+27` from `834/150`;
+    `responds.computePipeline.supportIndirectCommandBuffers` and
+    `exercise.compute.executeCommandsInBuffer_ICB` **PASS**).
+  - `gputest`: **`PASS=43 FAIL=2`** (`tessellation_support`, `raytracing_support`).
+  - GPU stats: `submits=1228 done_fence=1228 last_fence=1228 recoveries=0 dvfs_switches=46 mhz=255 bw=1`, `gpu_temp_c10=630` (`63.0 C`).
+  - Coverage: **`96.3% (1210/1257)`** (`ArcturusComputePipelineState` **`11/11 (100.0%)`**).
+
 ## Verified Tracker B `A1BGR5Unorm` & `readWriteTextureSupport=Tier1` 2026-12-30 (Fastboot `f8e0c4c60e4a...`)
 - Added `A1BGR5Unorm` (`FMT6_1_5_5_5_UNORM` linear TP / `FMT6_5_5_5_1_UNORM`
   `rbFmt`, `WXYZ`, per Mesa 25.0.7 `fd6_format_table.c:409-432`) in `a6xx.hpp`,
