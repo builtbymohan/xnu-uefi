@@ -398,3 +398,15 @@ Untestable from userspace (not counted above):
   - `gputest`: `GPUTEST_DONE` (43/45 expected; only tessellation & raytracing absent).
   - Zero hangs, zero SMMU faults, zero failed `GPUCALL`s, `59.6 fps` steady.
   - User visual check: **no new glitches or flickering**.
+
+## Verified `GPUFAULT` dump, atomic seed bumps & test matrix 2026-12-29 (Fastboot `0c04c544f54a...`)
+- `BoardGPU.cpp`: changed `seed++` in `gpuSeedApplyLocked()` and
+  `gpuSeedQueueLocked()` to `__atomic_fetch_add(..., 1u, __ATOMIC_RELEASE)`.
+- `adreno.c`: added structured `GPUFAULT` JSON post-mortem dump at the start
+  of `darwin_gpu_recover()` (`rbbm_status`, `rptr`, `wptr`, `last_fence`,
+  `done_fence`, `mhz`).
+- Added `tools/gpu-test-matrix.sh` (one-shot SSH + `adb` matrix).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `tools/gpu-test-matrix.sh`: `gputest: PASS=43 FAIL=2` (`GPUTEST_DONE`),
+    `GPUCALL ok=1599 fail=0 faults/recoveries=0`, `59.9 fps` steady.
+  - User visual check: **no new glitches or flickering**.

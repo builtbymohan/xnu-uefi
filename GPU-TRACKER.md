@@ -279,9 +279,9 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [ ] Firmware file provenance + version pinning (gmu/sqe/zap in repo?)
 - [x] `adreno_skip=6148` (`0x1804`) bit audit: bit 2 = step 2 (qfprom fuses, hangs on chenfeng), bit 11 = step 11 (TrustZone look-only), bit 12 = step 12 (zap sig look-only; real auth is step 19)
 - [x] Config.plist is tracked now (`04781ce` / `d81b25c`) — GPU args verified & documented in `GPU-TESTING.md` and `GPU-TRACKER.md`
-- [ ] Crash logs: GPU fault dump to adb log for post-mortem
+- [x] Crash logs: GPU fault dump to adb log for post-mortem (`GPUFAULT` JSON dump in `adreno.c:darwin_gpu_recover()`, verified compiled & running on `0c04c544f54a...`)
 - [ ] Deterministic compose hash (timestamps make hashes differ)
-- [ ] Test matrix script: boot, fps window, submit count, glitch check
+- [x] Test matrix script: boot, fps window, submit count, glitch check (`tools/gpu-test-matrix.sh` verified live: `PASS=43 FAIL=2`, `GPUCALL ok=1599 fail=0 faults/recoveries=0`, `59.9 fps`)
 - [ ] iPhone14,5 identity switch impact on Metal feature set (later)
 - [ ] Accessibility: reduce motion / transparency fallback paths
 - [ ] Low Power Mode GPU caps
