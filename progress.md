@@ -349,3 +349,7 @@ Log `logs/quick-run/now.log` (baseline `4096`), `logs/quick-run/live.48` (last s
 ## Zero-Copy Dual-Pipe QSEED3 Direct `fb_scanout` 2026-12-29 (`5028e3d07059...`)
 - Implemented split-LM dual-pipe QSEED3 scaling (`MiniIOMobileFramebuffer.cpp`, `vig0`+`vig1`) and raised `SCANOUT_SLOTS` `4 → 8` (`MiniIOSurface.cpp`), eliminating the `1/3` CPU fallback horizontal shake.
 - Verified live on `chenfeng`: **`100%` (`292/292`)** zero-copy direct scanout, **`11–13 µs`** driver frame time (**`~600×` faster** than `6,752–8,353 µs`), **`0` underruns**, **`0` missed flushes**, **`0` recoveries**, **shake gone, no new glitches**.
+
+## High Refresh Rate `fb_hz=120` + MIPI DCS Backlight 2026-12-29 (`0ca56866fdfa...`)
+- Verified live on `chenfeng`: **`72 fps` avg (`364/364` scanout, `430 µs`/frame)** and **`63 fps` (`317/317` scanout)**, idle drops cleanly to **`13 µs`/frame** (`fb_calm_hz=60`), **`0` underruns**, **`0` missed flushes**, **`0` recoveries**, **`53.5 C`**, no new issues.
+- Confirmed MIPI DCS hardware backlight active (`15..16383`, 2 bytes MSB first, command mode).

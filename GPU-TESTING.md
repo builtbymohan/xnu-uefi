@@ -623,3 +623,12 @@ Untestable from userspace (not counted above):
   - **Driver frame time:** **`11–13 µs`** (down from **`6,752–8,353 µs`** — **`~600×` faster**!).
   - **`0` flushes not taken in 25 ms, `0` underruns, `0` swaps before GPU work, `0` recoveries**.
   - User visual check: **shake is completely gone, no new glitches or flickering**.
+
+## Verified `fb_hz=120` + MIPI DCS backlight 2026-12-29 (Fastboot `0ca56866fdfa...`)
+- Dropped stale `surftrace=48 surftrace_of=WidgetRenderer` boot-args and enabled `fb_hz=120` (first flash `85eaee11b6ce...` hit a transient picker hang before kernel entry; `0ca56866fdfa...` booted cleanly).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - **Past 60 Hz:** `364 frames in 5002 ms` (**`72 fps`** avg, **`364/364` zero-copy scanout**, `430 µs`/frame), `317 frames in 5003 ms` (**`63 fps`**, **`317/317` scanout**), idle drops back cleanly to `52 frames in 5004 ms` (**`13 µs`/frame**).
+  - **`0` flushes not taken in 25 ms, `0` underruns, `0` swaps before GPU work, `0` recoveries**.
+  - **MIPI DCS backlight active:** `backlight: board chenfeng, backend dcs, level 350` (`15..16383`, 2 bytes MSB first, command mode).
+  - `kern.darwin.gpu_stats`: `submits=2502 done_fence=2502 recoveries=0 dvfs_switches=55 mhz=850`, **`53.5 C`**.
+  - User visual check: **no new issues**.

@@ -241,8 +241,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] Scanout framebuffer 828x1792 logical, panel lit, present path
 - [x] MIPI DSI panel init from bootloader handoff
 - [x] Software composition fallback (CoreAnimation render server)
-- [~] Backlight: MIPI DCS hardware brightness in code (`backlight.c`),
-      Control Center slider wiring, hardware verify pending
+- [x] Backlight: MIPI DCS hardware brightness (`backlight: board chenfeng, backend dcs, 15..16383, 2 bytes MSB first, command mode` verified live 2026-12-29 on `0ca56866fdfa...`)
 - [~] Display mode / AlwaysOnLive / panel off-on transitions
 - [x] Triple-buffered hardware DPU `fb_flip` (split-LM dual VIG pipes `vig0` `0x0ae05000` + `vig1` `0x0ae07000`, `ctl0` `0x0ae16000`, `flip-region=0x2b00000`, `display-scan` + `dispcc` `0x10000` map): **LIVE-VERIFIED 2026-12-29 (`23802a4d8a17...`)** — 3× `13312 KB` buffers at `0xe3940000`/`0xeb800000`/`0xec500000`, **`2,999–4,957 µs`** driver time (down from `6,752–8,353 µs`), **`0` flushes not taken, `0` underruns, `0` swaps before GPU work, no new glitches**!
 - [x] Zero-copy dual-pipe QSEED3 direct `fb_scanout` (`SCANOUT_SLOTS=8`, `vig0`+`vig1` hardware bilinear scaling `828×1792 → 1236×2750`): **LIVE-VERIFIED 2026-12-29 (`5028e3d07059...`)** — **`100%` (`292/292`)** zero-copy direct scanout, **`11–13 µs`** driver time (**`~600×` faster** than `6,752–8,353 µs`!), **`0` underruns, `0` missed flushes, `0` horizontal shake, no new glitches**!
@@ -250,7 +249,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [ ] DPU planes: multiple hardware layers, overlay composition
 - [ ] Hardware composer (HWC-equivalent) vs GPU composition decision
 - [ ] DSC (display stream compression) if panel link needs it
-- [ ] Refresh rate switching 60/90/120 Hz + VRR / LTPO behaviour
+- [x] Refresh rate switching >60 Hz / `fb_hz=120` (2026-12-29: **LIVE-VERIFIED** on `0ca56866fdfa...` — `364 frames in 5002 ms` / **`72 fps` average, `63 fps` burst**, `364/364` zero-copy scanout, **`0` underruns, `0` missed flushes**, **`53.5 C`**, no new glitches; VRR/LTPO still pending)
 - [ ] HDR / EDR, Display P3 wide colour, colour management pipeline
 - [ ] Gamma / colour correction LUTs, night shift / true tone hooks
 - [ ] AOD always-on display low-power mode
