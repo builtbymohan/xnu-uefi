@@ -632,3 +632,13 @@ Untestable from userspace (not counted above):
   - **MIPI DCS backlight active:** `backlight: board chenfeng, backend dcs, level 350` (`15..16383`, 2 bytes MSB first, command mode).
   - `kern.darwin.gpu_stats`: `submits=2502 done_fence=2502 recoveries=0 dvfs_switches=55 mhz=850`, **`53.5 C`**.
   - User visual check: **no new issues**.
+
+## Verified native `1236×2750` 1:1 zero-copy direct scanout 2026-12-29 (Fastboot `d93f7f37197f...`)
+- Enabled `fbwidth=0 fbheight=0` alongside `fb_hz=120` and dual-pipe `fb_scanout`.
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `MiniIOSurface: scanout: 8 pieces of 13840 KB below 4 GB put aside for the window server's 1236x2750 frames`
+  - `MiniIOMobileFramebuffer: scanout: the window server's 1236x2750 surfaces (stride 4992) stretched to the panel by both split-LM pipes' scaler, phase steps 0x200000 0x200000` (exact `1:1`)
+  - **`100%` zero-copy direct scanout:** `209/209`, `78/78`, `53/53`, `51/51`.
+  - **Peak FPS (true native `1236×2750`):** **`104.7 fps`** (`64 in 611 ms`); idle **`13–16 µs`/frame** (`10 fps`).
+  - *(Previous `828×1792` `fb_hz=120` peak on `0ca56866fdfa...`: **`115.7 fps`**, `14 ms` longest, `0` over 20 ms!)*
+  - **`0` flushes not taken in 25 ms, `0` underruns, `0` recoveries** (`submits=5303 done_fence=5303`, `66.2 C`).

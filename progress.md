@@ -353,3 +353,6 @@ Log `logs/quick-run/now.log` (baseline `4096`), `logs/quick-run/live.48` (last s
 ## High Refresh Rate `fb_hz=120` + MIPI DCS Backlight 2026-12-29 (`0ca56866fdfa...`)
 - Verified live on `chenfeng`: **`72 fps` avg (`364/364` scanout, `430 µs`/frame)** and **`63 fps` (`317/317` scanout)**, idle drops cleanly to **`13 µs`/frame** (`fb_calm_hz=60`), **`0` underruns**, **`0` missed flushes**, **`0` recoveries**, **`53.5 C`**, no new issues.
 - Confirmed MIPI DCS hardware backlight active (`15..16383`, 2 bytes MSB first, command mode).
+
+## Native `1236×2750` 1:1 Zero-Copy Scanout 2026-12-29 (`d93f7f37197f...`)
+- Verified live on `chenfeng` with `fbwidth=0 fbheight=0 fb_hz=120`: **`8/8` scanout slots (`13840 KB` each)**, exact `1:1` phase steps (`0x200000 0x200000`), **`100%` (`209/209`) zero-copy direct scanout**, **`104.7 fps` peak** at true native `1236×2750` (`115.7 fps` at `828×1792`), **`13–16 µs`** idle driver time, **`0` underruns**, **`0` missed flushes**, **`0` recoveries**, `66.2 C`.
