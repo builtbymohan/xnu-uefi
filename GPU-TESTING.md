@@ -585,3 +585,17 @@ Untestable from userspace (not counted above):
     `GPUCALL ok=1424 fail=0 faults/recoveries=0`.
   - Thermals: `54.3–59.8 C`, **`held back 0 of 14`**.
   - User visual check: **no new glitches or flickering**.
+
+## Verified `ArcturusTexture -rotation` fix & WidgetRenderer isolation 2026-12-29 (Fastboot `3e16bce0ef34...`)
+- Fixed `ArcturusTexture -rotation` (`ArcturusEngineCA.m:6855`) to return `_turn`
+  instead of hardcoded `0` (matching `darwinSetTurned:rotation:`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `adb shell log`: **`1458` `GPUCALL ok:true`**, `0` `ok:false`, `0`
+    `GPUFAULT`, `0` `hung`, `0` `recoveries` (through `fence 3690`).
+  - Coverage: **`92.8% (1146/1235)`** (`ArcturusTexture` `89.4%`, `84/94`).
+  - User visual check: **no new glitches or flickering**.
+- `WidgetRenderer_Default` blank-on-scroll investigation (parked for now):
+  - `metal_not=WidgetRenderer_Default` (CPU) **fixed** blank-on-scroll widgets.
+  - `methodCreatePort` GPU fence wait (`done=1`, real pixels `0xff235990`/`0xff467fb5` on `surface 66`) **did not fix** it (reverted).
+  - `metal_ubwc_rt=0 metal_noubwc` **did not fix** it (reverted).
+  - Temporary boot-args reverted; `config.plist` clean (`metal_not=` empty).

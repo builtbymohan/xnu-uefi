@@ -253,7 +253,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [ ] Gamma / colour correction LUTs, night shift / true tone hooks
 - [ ] AOD always-on display low-power mode
 - [ ] Tearing / vsync fence correctness, frame deadline misses = 0
-- [ ] Rotation / orientation change without glitch
+- [ ] Rotation / orientation change without glitch (`ArcturusTexture -rotation` fixed 2026-12-29 to return `_turn` instead of `0`; live-verified `3e16bce0ef34...`, `1458` `GPUCALL ok:true`, 0 faults)
 - [~] Screenshot / screen recording capture path (`MiniIOMobileFramebuffer` selector `200` screenshot capture with cache clean+invalidate works; screen recording pending)
 - [ ] External display / USB-C DP alt-mode (hardware permitting)
 - [ ] Panel self-refresh, partial update (dirty rects)

@@ -333,3 +333,11 @@ Log `logs/quick-run/now.log` (baseline `4096`), `logs/quick-run/live.48` (last s
 3. **Cut idle & screen-off battery drain** (screen-off sleep/gating, GPU idle clock drop, `rproc_ddr`/modem idle strategy, daemon CPU audit).
 4. **Harden GPS (`QMI_LOC`) & Wi-Fi wake stability** (fix intermittent `51`-service boot timing, fast Wi-Fi reconnect after wake).
 5. **Expand hardware for daily use** (mic/earpiece, sensors, camera, cellular/SIM/data).
+
+---
+
+## GPU Update 2026-12-29 (`3e16bce0ef34...`)
+- Fixed `ArcturusTexture -rotation` to return `_turn` instead of hardcoded `0` (`ArcturusEngineCA.m`).
+- Verified live on `chenfeng` (`UEFI000001`): `1458` `GPUCALL ok:true`, `0` failures/faults/recoveries, no new glitches or flickering.
+- Coverage: **`92.8% (1146/1235)`** (`ArcturusTexture` `89.4%`, `84/94`).
+- `WidgetRenderer_Default` blank-on-scroll parked after isolating it to `WidgetRenderer_Default` on Metal (`metal_not=WidgetRenderer_Default` fixed it on CPU; `methodCreatePort` fence wait and `metal_ubwc_rt=0 metal_noubwc` both ruled out and reverted; `config.plist` clean).
