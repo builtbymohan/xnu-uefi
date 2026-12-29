@@ -509,3 +509,25 @@ Untestable from userspace (not counted above):
   - GPU CB time range: **`52–265 µs`** (median **`~80 µs`**).
   - DVFS auto-boosted `220 → 850 MHz` in 1 switch (`dvfs_switches: 65 → 66`).
   - `submits: 2525 → 2555` (`+30`), `recoveries=0`, `gpu_temp_c10: 563` (`56.3 C`).
+
+## Verified mixed render+compute ICB, blit ICB copy/reset & live `GPUFAULT` dump 2026-12-29 (Fastboot `5ce1e95851de...`)
+- `ArcturusEngineCA.m`:
+  - `ArcturusIndirectCommandBuffer` now keeps both `_commands` (render) and
+    `_computeCommands` (compute) when `commandTypes` contains both.
+  - `ArcturusBlitCommandEncoder`: added `resetCommandsInBuffer:withRange:` and
+    `copyIndirectCommandBuffer:sourceRange:destination:destinationIndex:`.
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest-probe` (as `Games`): **`pass=837 fail=147 total=984`** (up from
+    `834/150`): `exercise.render.executeCommandsInBuffer_ICB`,
+    `exercise.compute.executeCommandsInBuffer_ICB`,
+    `exercise.blit.reset_copyIndirectCommandBuffer`,
+    `resetCommandsInBuffer_withRange_`, and
+    `copyIndirectCommandBuffer_sourceRange_destination_destinationIndex_` all
+    **PASS**.
+  - Live `GPUFAULT` dump & recovery proven end-to-end (triggered by probe's
+    intentional `visibilityResultMode` timeout):
+    `GPUFAULT {"v":1,"event":"recover","n":1,"rbbm_status":"0x800005","rptr":1234,"wptr":1345,"last_fence":1850,"done_fence":1847,"mhz":220}`
+    followed by `THE 3D CORE IS RECOVERED (1 time in this run)`.
+  - Clean follow-up `tools/gpu-test-matrix.sh`: `gputest: PASS=43 FAIL=2`
+    (`59–218 µs`), `submits=1928 done_fence=1928 recoveries=1`.
+  - User visual check: **no new glitches or flickering**.
