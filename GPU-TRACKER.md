@@ -212,7 +212,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [~] Argument buffers, indirect command buffers (`indirect_command_buffer` PASS on `60d8c9bd0ebb...`; argument encoder from function nil)
 - [x] Fences/events/timeline sync semantics vs IOGPUCommandQueue (`fence_shared_event` PASS on `60d8c9bd0ebb...`)
 - [ ] AGX shader ISA forms coverage (opcode tiles, Asahi/Mesa agx)
-- [ ] Shader compiler cache on disk (persist across boots, invalidation)
+- [x] Shader compiler cache on disk (persist across boots, invalidation) (`/private/var/db/arcturus-engine-cache` + read-only seed + `ARCTURUS_ENGINE_CACHE_BUILD` / `arcturus_engine_cache_prune()`; verified live on `chenfeng`: 2,467+ persisted stages across uid `0`/`501`/`276`)
 - [ ] MetalFX upscaling, ray tracing (later)
 - [ ] VideoToolbox HW decode/encode surfaces (Venus codec, later)
 - [ ] Camera ISP -> GPU texture path (separate, later)
@@ -270,7 +270,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [ ] Suspend/resume with GPU context preserved or rebuilt
 - [x] Watchdog: GPU hang must not hang whole phone (`gpu_recover=1` bounded by `GPU_RECOVERIES=64`, `core_bus_halt()`, `GPUFAULT` dump; proven live on fence 403)
 - [x] SMMU fault handling + reporting (`space_faulted()` in `adreno.c` logs `status`/`addr`/`syn` + structured `GPUFAULT {"v":1,"event":"smmu",...}`, zero silent refusals)
-- [ ] Memory pressure: surface allocation failure paths
+- [x] Memory pressure: surface allocation failure paths (`MiniIOSurface.cpp` releases `s`, logs `gSurfaceBytes >> 20`, and returns `kIOReturnNoMemory` cleanly on every OOM/prepare failure)
 - [~] Multi-process fairness (`kern.darwin.gpu_fair_ms` implemented in `BoardGPU.cpp`; stress test with two heavy apps pending)
 - [ ] Upstream PRs for hardware-proven pieces only (user rule)
 

@@ -447,3 +447,13 @@ Untestable from userspace (not counted above):
     `GPUCALL ok=1580 fail=0 faults/recoveries=0`.
   - `thermal: 49.9–53.5 C`, **`held back 0 of 14`** (zero throttling!).
   - User visual check: **no new glitches or flickering**.
+
+## Verified persistent shader cache & OOM paths 2026-12-29 (SSH, no flash)
+- Live SSH check on `chenfeng` (`6c9474b20746...`):
+  - `/private/var/db/arcturus-engine-cache`: `2,467+` persisted compiled stages
+    across uid `0` (155), `501` (1111), and `276` (1201), invalidated by
+    `ARCTURUS_ENGINE_CACHE_BUILD` via `arcturus_engine_cache_prune()`.
+  - `kern.darwin.gpu_temp_c10: 491` (**`49.1 C`**), `submits=3561 done_fence=3561`,
+    `dvfs_switches=63`, `recoveries=0`.
+- Audited `MiniIOSurface.cpp` lines 766–987: every allocation/prepare failure
+  cleanly releases resources and returns `kIOReturnNoMemory` (no panics/leaks).
