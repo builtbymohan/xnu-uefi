@@ -110,6 +110,7 @@
 - [x] **Hardware GMEM binning (`metal_gmem_binning=1`, 2026-12-29)** — verified live (`fba21e30c128...`): `gputest` `GPUTEST_DONE` (per-CB GPU times dropped to `63–210 µs`), heavy burst FPS `34–58.8 fps`, thermals **`56.6–57.4 C`**, 0 hangs/SMMU faults/binning fallbacks, **no new glitches or flickering**.
 - [x] **UBWC enabled (`metal_noubwc` removed, 2026-12-29)** — verified live (`2e39bb2c5f31...`) with `metal_gmem=1` + `metal_gmem_binning=1` + automatic DVFS (`220↔850 MHz`): `gputest` `GPUTEST_DONE` (43/45), `52.5–57.3 fps` transitions, `59.9–60.0 fps` steady (`longest 22–27 ms`, `0` frames > 34 ms), 0 hangs/SMMU faults, **no new glitches or flickering**.
 - [x] **`PC_MODE_CNTL=0x00001f1f` (`a6xx.hpp`, 2026-12-29)** — verified live (`f3c22e151375...`, rebuilt `ArcturusEngine` + `OC/Darwin/root.apfs`): `GPUCALL ok:true` fence `2879+`, `60.5 fps` (`longest 22 ms`, `0` > 34 ms), thermal `61.8 C`, 0 hangs/SMMU faults, **no new glitches or flickering**.
+- [x] **`ArcturusEngineCA.m` stub fixes (`makeAliasable`/`isAliasable` + `swizzleKey`, 2026-12-29)** — verified live (`60d8c9bd0ebb...`) on full stack (`metal_gmem=1` + `metal_gmem_binning=1` + UBWC + `PC_MODE_CNTL=0x1f1f` + DVFS): `gputest` `GPUTEST_DONE` (43/45, per-CB GPU **`41–171 µs`**), **`56.7–61.6 fps`**, thermal **`55.9 C`** (`held back 3 of 14`), 0 hangs/SMMU faults, **no new glitches or flickering**.
 - [x] App scrolling & Home Screen page swiping feel smooth
 
 ### A6xx → A7xx Native Translation Matrix (Remaining)

@@ -365,3 +365,16 @@ Untestable from userspace (not counted above):
   - User visual check: **no new glitches or flickering**.
   - Note: SSH `10.100.192.162` returned `No route to host` on this boot (DHCP
     IP change or brief drop), so `gputest` rerun pending next SSH session.
+
+## Verified `ArcturusEngineCA.m` stub fixes run 2026-12-29 (Fastboot `60d8c9bd0ebb...`)
+- Fixed 3 genuine stub bugs in `ArcturusEngineCA.m`:
+  - `ArcturusBuffer`: `-makeAliasable` now sticks (`_aliasable = YES`, returned by `-isAliasable`).
+  - `ArcturusTexture`: `-makeAliasable` now sticks (`_aliasable = YES`, returned by `-isAliasable`).
+  - `ArcturusTexture`: `-swizzleKey` now packs `_swizzle` channels when `_swizzled` is set (instead of always returning `0`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest`: **`GPUTEST_DONE` (43/45 expected; only tessellation & raytracing absent)** — per-CB GPU times down to **`41–171 µs`**.
+  - Live FPS: **`56.7–61.6 fps`** (`longest 22–25 ms`, `0` frames > 34 ms).
+  - Thermals: **`55.9 C`** (`held back 3 of 14`).
+  - Automatic DVFS (`220 MHz ↔ 850 MHz`) active throughout.
+  - Zero hangs, zero SMMU faults, zero failed `GPUCALL`s.
+  - User visual check: **no new glitches or flickering**.
