@@ -570,3 +570,18 @@ Untestable from userspace (not counted above):
     `submits=1540 done_fence=1540 recoveries=0`, `dvfs_switches=52`,
     `GPUCALL ok=1555 fail=0 faults/recoveries=0`.
   - User visual check: **no new glitches or flickering**.
+
+## Verified `ArcturusDevice` capability getters 2026-12-29 (Fastboot `97682ea768f8...`)
+- Added `isDepth24Stencil8PixelFormatSupported`, `supportsBCTextureCompression`,
+  `supportsRaytracing`, `supportsRaytracingFromRender`,
+  `readWriteTextureSupport`, `sparseTileSizeInBytes`, and
+  `sparseTileSizeWithTextureType:pixelFormat:sampleCount:` to `ArcturusDevice`
+  (`ArcturusEngineCA.m`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest-probe` (as `Games`): **`pass=847 fail=137 total=984`** (`+13`
+    probe checks PASS from `834/150`).
+  - `tools/gpu-test-matrix.sh`: `gputest: PASS=43 FAIL=2` (`43–218 µs`),
+    `submits=1759 done_fence=1759 recoveries=0`, `dvfs_switches=66`,
+    `GPUCALL ok=1424 fail=0 faults/recoveries=0`.
+  - Thermals: `54.3–59.8 C`, **`held back 0 of 14`**.
+  - User visual check: **no new glitches or flickering**.

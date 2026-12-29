@@ -126,6 +126,7 @@
 - [x] **Fixed A735 `ZPASS_DONE` / `visibilityResultMode` 5s GPU hang (2026-12-29)** — 3-word `CP_EVENT_WRITE7` with `WRITE_SAMPLE_COUNT` (`0x1000u`) in `render.cpp` + flag-bit preservation in `pm4.cpp`. Verified live (`c8bad730aef5...`): `gputest-probe` **`838/984 PASS`** (`visibilityResultMode` **PASS**, `0` hangs!), `submits=2106 done_fence=2106 recoveries=0`, `GPUCALL ok=1552 fail=0`, `PASS=43 FAIL=2` (`54–265 µs`), **no new glitches or flickering**.
 - [x] **`ArcturusDevice` memory & threadgroup limits (2026-12-29)** — `recommendedMaxWorkingSetSize` (`4.16 GB`), `maxThreadgroupMemoryLength` (`32768`), `isLowPower`/`isHeadless`/`isRemovable` (`NO`). Verified live (`effe83ca6455...`): `gputest-probe` **`845/984 PASS`** (`+11` checks PASS!), `GPUCALL ok=1732 fail=0 faults/recoveries=0`, `60.0 fps` (`longest 19 ms`, `0 > 20 ms`), **no new glitches or flickering**.
 - [x] **`copyFromTexture:toBuffer:options:` overload (2026-12-29)** — verified live (`861faee5dfa0...`): `gputest-probe` **`846/984 PASS`** (`+12` from `834`), `gputest` `43/45 PASS` (`45–196 µs`), `GPUCALL ok=1555 fail=0`, `recoveries=0`, **no new glitches or flickering**.
+- [x] **`ArcturusDevice` capability getters (2026-12-29)** — verified live (`97682ea768f8...`): `gputest-probe` **`847/984 PASS`** (`+13` from `834`), `gputest` `43/45 PASS` (`43–218 µs`), `GPUCALL ok=1424 fail=0`, `54.3–59.8 C` (`0/14` held back), **no new glitches or flickering**.
 - [x] App scrolling & Home Screen page swiping feel smooth
 
 ### A6xx → A7xx Native Translation Matrix (Remaining)
