@@ -422,3 +422,13 @@ Untestable from userspace (not counted above):
     `gputest: PASS=43 FAIL=2` (`GPUTEST_DONE`), `GPUCALL ok=1596 fail=0 faults/recoveries=0`,
     thermal `56.6 C`.
   - User visual check: **no new glitches or flickering**.
+
+## Verified `kern.darwin.gpu_stats` profiling sysctl 2026-12-29 (Fastboot `e47876a168e8...`)
+- Added `kern.darwin.gpu_stats` R/O sysctl (`submits`, `done_fence`,
+  `last_fence`, `recoveries`, `dvfs_switches`, `mhz`, `max_idx`, `dvfs`,
+  `idle_ms`) in `adreno.c` and wired it into `tools/gpu-test-matrix.sh`.
+- Updated `GPU-TRACKER.md` (`Perf counters / profiling hooks` + `Watchdog` `[x]`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `kern.darwin.gpu_stats: submits=1830 done_fence=1830 last_fence=1830 recoveries=0 dvfs_switches=37 mhz=220 max_idx=3 dvfs=1 idle_ms=150`
+  - `gputest: PASS=43 FAIL=2` (`GPUTEST_DONE`), `GPUCALL ok=1510 fail=0 faults/recoveries=0`.
+  - User visual check: **no new glitches or flickering**.

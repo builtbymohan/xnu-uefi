@@ -232,7 +232,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] GPU frequency scaling policy (2026-12-29: **VERIFIED** on `56863545979a...` / `1daba4dd` — GMU `HFI_GX_BW_PERF_VOTE` live switching (`220/550/850 MHz`) + zero-poll `thread_call_t` automatic DVFS (`kern.darwin.gpu_dvfs=1`, `kern.darwin.gpu_idle_ms=150`, live `220 ↔ 850 MHz` transitions on idle/submit))
 - [ ] GPU power collapse / clock gating when idle (battery)
 - [ ] Bandwidth: DDR vote interaction, bus scaling (BCM votes)
-- [ ] Perf counters / profiling hooks (fps, submit latency, stalls)
+- [x] Perf counters / profiling hooks (`kern.darwin.gpu_stats` R/O sysctl in `adreno.c`: `submits`, `done_fence`, `last_fence`, `recoveries`, `dvfs_switches`, `mhz`, `max_idx`, `dvfs`, `idle_ms` + `gpu_log=1` / `gpulog=1`)
 - [ ] Long-run stability: hours of UI, memory leak / surface churn
 - [ ] App coverage: Safari/WebKit GPU, Maps, Photos, games, BGMI-class
 - [ ] Benchmarks vs software rendering (must beat 60 fps software)
@@ -268,7 +268,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [ ] Thermal throttling curve for GPU + DPU under sustained load
 - [ ] Battery drain measurement: GPU UI vs software UI
 - [ ] Suspend/resume with GPU context preserved or rebuilt
-- [ ] Watchdog: GPU hang must not hang whole phone
+- [x] Watchdog: GPU hang must not hang whole phone (`gpu_recover=1` bounded by `GPU_RECOVERIES=64`, `core_bus_halt()`, `GPUFAULT` dump; proven live on fence 403)
 - [x] SMMU fault handling + reporting (`space_faulted()` in `adreno.c` logs `status`/`addr`/`syn` + structured `GPUFAULT {"v":1,"event":"smmu",...}`, zero silent refusals)
 - [ ] Memory pressure: surface allocation failure paths
 - [~] Multi-process fairness (`kern.darwin.gpu_fair_ms` implemented in `BoardGPU.cpp`; stress test with two heavy apps pending)
