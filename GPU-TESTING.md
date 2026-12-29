@@ -699,3 +699,15 @@ Untestable from userspace (not counted above):
   - `kern.darwin.gpu_stats`: `submits=2926 done_fence=2926 recoveries=0 dvfs_switches=58 mhz=1100 bw=3 bw_levels=4 max_idx=5`, **`57.0 C`**.
   - User visual check: **no new issue**.
   - *(Note: prior `1100 MHz` peak FPS bursts on `f6517e459d52...` hit **`123.1 fps`** / **`120.9 fps`** longest `12 ms`, `0` over 20 ms!)*
+
+## Double-tap to wake + display power/sleep sequencing + `gen71100_*` firmware restore 2026-12-30 (Fastboot `bad33db1a474...`)
+- `input.c` + `backlight.c`: added `darwin_backlight_is_dark()` (`power == 0`) and double-tap-to-wake filter (`450 ms`, `8000` norm units, `1500 ms` wake pass-through, `touch_dt2w=0` / `kern.darwin.touch_dt2w` toggle, buttons & 5-finger exit always bypass). **LIVE-VERIFIED** on `chenfeng` (`bad33db1a474...`).
+- `backlight.c`: factored `dcs_send_words()` + added `dcs_send_cmd()` for MIPI DCS `0x28`/`0x29` Display Off/On behind opt-in `bl_dcs_sleep=1` / `hw.backlight.dcs_sleep` (default `0`).
+- `inject_backlight.c`: removed default `+24h` padding on `-[SBBacklightIdleTimer _effectiveTimeoutForBaseTimeout:]` (`sb_idle_hold=1` opt-in, `bl_trace=1` logs timeouts). Auto-Lock deferred (user waited 30s on Home Screen where Auto-Lock is 60s).
+- Root cause fix for missing GPU/black wallpapers after `root26-darwin.sh` rebuild: restored `gen71100_gmu.bin`/`_sqe.fw`/`_zap.mdt`/`_zap.b02` in `kernel/firmware/chenfeng/fw/` (byte-identical to `a660_*`). Verified live on `bad33db1a474...`: **`Gen7 IFPC enabled`**, `submits=2988 done_fence=2987 recoveries=0 dvfs_switches=71 mhz=1100 bw=3 bw_levels=4 max_idx=5`, `54/54` zero-copy scanout, `0` underruns, wallpapers back.
+- Fresh iOS Data reset performed over Android `adb` by writing `workspace-files/darwin_kernel/var-apfs/var-apfs.tmpl` (3 runs, `49,283,072` blocks) onto `/dev/block/sda32` at block `3145728` (`NXSB` verified, 12 GiB System volume untouched).
+
+## LRZ early-Z pass & per-draw state wired 2026-12-30 (host tests)
+- `graphics/arcturus/include/arcturus-engine/render.hpp`: added `RenderPass::lrzGpuAddress` and `render::Options::lrzEnable` (keeping `alignof(Options) == 1`).
+- `graphics/arcturus/src/render.cpp`: emits per-pass `GRAS_LRZ_BUFFER_BASE`/`PITCH`/`FAST_CLEAR_BUFFER_BASE` + A7xx `CNTL2` clear, and per-draw `GRAS_LRZ_CNTL`/`RB_LRZ_CNTL` handling `Less`/`LessEqual` (`dir=2`), `Greater`/`GreaterEqual` (`dir=1`, `GREATER`), `hasKill` (drops `LRZ_WRITE`/`DIR_WRITE`), `depthRegid` (disables LRZ), and `Always` (disables LRZ).
+- `graphics/arcturus/validation/render_test.cpp`: added LRZ pass & per-draw test cases. `make test` (`-Wall -Wextra -Werror`): **`324/325` PASS** (only pre-existing `a_gmem_pass_split_by_a_draw_stores_what_dontcare_would_drop` failure). Runtime LRZ buffer allocation + `metal_lrz=1` live benchmark pending.

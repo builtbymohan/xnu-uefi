@@ -6,6 +6,8 @@
 - **OS:** iOS 27.2 (`24B119`)
 - **Kernel repo (`hakios-xnu-kernel`, `fork/chenfeng`):** `38b80690` (GMEM `fbRead` `CACHE_CLEAN` + `WAIT_MEM_WRITES` ordering fix; **never built into an image** — `tmp/chenfeng/EFI/OC/Kernel/kernel` was still the Dec-27 `d07be418` build when the `277df623` image was staged)
 - **Loader repo (`xnu-uefi`, `fork/chenfeng`):** `4e54ee5`
+- **Flashed `boot_a` SHA-256 (2026-12-30):** `bad33db1a4749ed23553c3a9e592d65810fe4d2585650d98b574e808f9e9bea8` (`gen71100_*` fw restored, double-tap to wake LIVE-VERIFIED, `dcs_sleep` opt-in wired, `inject_backlight.c` native idle timer enabled; `Gen7 IFPC enabled`, `1100 MHz`, `bw=3`, `54/54` zero-copy scanout, `0` underruns, wallpapers back).
+- **LRZ early-Z pass/per-draw state wired (2026-12-30):** `RenderPass::lrzGpuAddress` + `render::Options::lrzEnable` in `graphics/arcturus` (`render.hpp`/`render.cpp`/`render_test.cpp`), host tests **`324/325` PASS** (1 pre-existing); runtime buffer alloc + `metal_lrz=1` live test pending.
 - **Flashed `boot_a` SHA-256 (profiled 2026-12-28 23:06–23:09):** `f9989fa30344824b5771dbb7905c9de868cdd1476fbe548fb8c3888ad78821ff` = pre-fix kernel, `metal_gmem=0`
 - **Staged but unflashed `tmp/chenfeng/dual-flash.img`:** `277df6233038e6fe5d1082ef827f4c11981ac5c6266903fee5c8f288053754aa` (Dec-27 kernel + refreshed `root.apfs` only — not a fix build)
 - **Current `boot-args` highlights:** `metal=1 metal_gmem=0 metal_gmem_off=4096 modem_step=11 modem_ipa_fw=0 modem_gps_only=1 modem_keep=1 gov_frame_pct=50 gov_hint_pct=75`
