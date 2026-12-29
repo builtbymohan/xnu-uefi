@@ -245,6 +245,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
       Control Center slider wiring, hardware verify pending
 - [~] Display mode / AlwaysOnLive / panel off-on transitions
 - [x] Triple-buffered hardware DPU `fb_flip` (split-LM dual VIG pipes `vig0` `0x0ae05000` + `vig1` `0x0ae07000`, `ctl0` `0x0ae16000`, `flip-region=0x2b00000`, `display-scan` + `dispcc` `0x10000` map): **LIVE-VERIFIED 2026-12-29 (`23802a4d8a17...`)** — 3× `13312 KB` buffers at `0xe3940000`/`0xeb800000`/`0xec500000`, **`2,999–4,957 µs`** driver time (down from `6,752–8,353 µs`), **`0` flushes not taken, `0` underruns, `0` swaps before GPU work, no new glitches**!
+- [x] Zero-copy dual-pipe QSEED3 direct `fb_scanout` (`SCANOUT_SLOTS=8`, `vig0`+`vig1` hardware bilinear scaling `828×1792 → 1236×2750`): **LIVE-VERIFIED 2026-12-29 (`5028e3d07059...`)** — **`100%` (`292/292`)** zero-copy direct scanout, **`11–13 µs`** driver time (**`~600×` faster** than `6,752–8,353 µs`!), **`0` underruns, `0` missed flushes, `0` horizontal shake, no new glitches**!
 - [ ] Native resolution scanout 1236x2750 (no upscale)
 - [ ] DPU planes: multiple hardware layers, overlay composition
 - [ ] Hardware composer (HWC-equivalent) vs GPU composition decision

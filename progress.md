@@ -345,3 +345,7 @@ Log `logs/quick-run/now.log` (baseline `4096`), `logs/quick-run/live.48` (last s
 ## Dual-Pipe Split-LM DPU `fb_flip` 2026-12-29 (`23802a4d8a17...`)
 - Verified live on `chenfeng`: triple-buffered hardware page-flipping across `vig0` (`0x0ae05000`) + `vig1` (`0x0ae07000`) + `ctl0` (`0x0ae16000`) in `0x2b00000` `splash_region`, with `"display-scan"` and `dispcc` mapped to `0x10000`.
 - Driver frame time dropped **`6,752–8,353 µs` → `2,999–4,957 µs`**, **`0` underruns**, **`0` missed flushes**, **`0` recoveries**, `64.2 C`, no new glitches.
+
+## Zero-Copy Dual-Pipe QSEED3 Direct `fb_scanout` 2026-12-29 (`5028e3d07059...`)
+- Implemented split-LM dual-pipe QSEED3 scaling (`MiniIOMobileFramebuffer.cpp`, `vig0`+`vig1`) and raised `SCANOUT_SLOTS` `4 → 8` (`MiniIOSurface.cpp`), eliminating the `1/3` CPU fallback horizontal shake.
+- Verified live on `chenfeng`: **`100%` (`292/292`)** zero-copy direct scanout, **`11–13 µs`** driver frame time (**`~600×` faster** than `6,752–8,353 µs`), **`0` underruns**, **`0` missed flushes**, **`0` recoveries**, **shake gone, no new glitches**.

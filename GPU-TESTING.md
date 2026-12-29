@@ -613,3 +613,13 @@ Untestable from userspace (not counted above):
   - **`0` flushes not taken in 25 ms, `0` underruns, `0` swaps before GPU work**.
   - `kern.darwin.gpu_stats`: `submits=2702 done_fence=2702 recoveries=0 dvfs_switches=74 mhz=220`, `64.2 C`.
   - User visual check: **no new glitches or flickering**.
+
+## Verified 100% zero-copy dual-pipe QSEED3 direct `fb_scanout` 2026-12-29 (Fastboot `5028e3d07059...`)
+- Implemented split-LM dual-pipe QSEED3 scaling (`pipeScaleHalf`, `fPipeSaved2[13]`) in `MiniIOMobileFramebuffer.cpp`, splitting `828×1792` evenly across `vig0` (`SRC_XY=(0,0)`, `414×1792 → 618×2750`) and `vig1` (`SRC_XY=(414,0)`, `414×1792 → 618×2750`).
+- First test (`995ac07c069b...`) hit `34/51` (`2/3`) scanout with `1/3` CPU bilinear fallback, causing a subtle horizontal shake from subpixel phase alternation between QSEED3 and CPU scalers (`945–1,498 µs`).
+- Raised `SCANOUT_SLOTS` `4 → 8` in `MiniIOSurface.cpp` (`5028e3d07059...`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - **`100%` zero-copy direct scanout:** `292/292`, `235/235`, `148/148`, `137/137`, `134/134`, `91/91`, `63/63`, `55/55`, `52/52`, `51/51`.
+  - **Driver frame time:** **`11–13 µs`** (down from **`6,752–8,353 µs`** — **`~600×` faster**!).
+  - **`0` flushes not taken in 25 ms, `0` underruns, `0` swaps before GPU work, `0` recoveries**.
+  - User visual check: **shake is completely gone, no new glitches or flickering**.
