@@ -27,3 +27,7 @@ __pycache__/
 !/workspace-files/chenfeng-backup/Darwin-backup/
 /workspace-files/chenfeng-backup/Darwin-backup/*
 !/workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img
+# generated logs; keep log tools
+/logs/*
+!/logs/*.py
+!/logs/*.sh
