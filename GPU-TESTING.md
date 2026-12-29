@@ -489,3 +489,8 @@ Untestable from userspace (not counted above):
     `dvfs_switches=36`, `gputest: PASS=43 FAIL=2` (`GPUTEST_DONE`),
     `GPUCALL ok=1477 fail=0 faults/recoveries=0`.
   - User visual check: **no new glitches or flickering**.
+  - Live `ps aux` confirmed all 7 core Metal processes alive with 0 crash-loops:
+    `SpringBoard[30]`, `backboardd[35]`, `chronod[55]`, `PosterBoard[128]`,
+    `iconservicesagent[191]`, `WidgetRenderer_Default[292]`, `CollectionsPoster[327]`.
+  - `iconservicesagent[191]` also confirmed live `function constants` specialization
+    (`fa16dhipa4`, 136 bytes) and `makeAliasable` running cleanly.
