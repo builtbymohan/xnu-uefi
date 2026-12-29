@@ -464,3 +464,13 @@ Untestable from userspace (not counted above):
   - `set max=2`: `rc=0 mhz=550 max=2` (immediately clamped active clock)
   - `restore max=3`: `rc=0 mhz=550 max=3`
   - `set speed=1`: `rc=0 mhz=220`
+
+## Verified A7xx `GRAS_LRZ_CNTL2` / `RB_LRZ_CNTL2` clear 2026-12-29 (Fastboot `59ba0a9df831...`)
+- Added `REG_A7XX_GRAS_LRZ_CNTL2` (`0x810b`) and `REG_A7XX_RB_LRZ_CNTL2`
+  (`0x8899`) to `a6xx.hpp` and zeroed both on `a6xx::isA7xx()` in `render.cpp`'s
+  `lrzOff` block (rebuilt `ArcturusEngine` + `OC/Darwin/root.apfs`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `tools/gpu-test-matrix.sh`: `submits=1836 done_fence=1836 recoveries=0`,
+    `dvfs_switches=79`, `gpu_temp_c10: 574` (`57.4 C`),
+    `gputest: PASS=43 FAIL=2` (`GPUTEST_DONE`, `51–220 µs`).
+  - User visual check: **no new glitches or flickering**.
