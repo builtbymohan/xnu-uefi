@@ -109,6 +109,7 @@
 - [x] **Live GPU clock control & automatic GPU DVFS (`adreno.c`, 2026-12-29)** — GMU `HFI_GX_BW_PERF_VOTE` (`kern.darwin.gpu_speed` R/W, `kern.darwin.gpu_mhz` R/O) + zero-poll `thread_call_t` idle downclock (`kern.darwin.gpu_dvfs=1`, `kern.darwin.gpu_idle_ms=150`). Verified live on `chenfeng` (`56863545979a...`): transitions `220 MHz ↔ 850 MHz` on idle/submit, `gputest`: `GPUTEST_DONE`, 0 hangs/SMMU faults, thermal `61.4 C` (vs `64.2–67.0 C` locked at `850 MHz`).
 - [x] **Hardware GMEM binning (`metal_gmem_binning=1`, 2026-12-29)** — verified live (`fba21e30c128...`): `gputest` `GPUTEST_DONE` (per-CB GPU times dropped to `63–210 µs`), heavy burst FPS `34–58.8 fps`, thermals **`56.6–57.4 C`**, 0 hangs/SMMU faults/binning fallbacks, **no new glitches or flickering**.
 - [x] **UBWC enabled (`metal_noubwc` removed, 2026-12-29)** — verified live (`2e39bb2c5f31...`) with `metal_gmem=1` + `metal_gmem_binning=1` + automatic DVFS (`220↔850 MHz`): `gputest` `GPUTEST_DONE` (43/45), `52.5–57.3 fps` transitions, `59.9–60.0 fps` steady (`longest 22–27 ms`, `0` frames > 34 ms), 0 hangs/SMMU faults, **no new glitches or flickering**.
+- [x] **`PC_MODE_CNTL=0x00001f1f` (`a6xx.hpp`, 2026-12-29)** — verified live (`f3c22e151375...`, rebuilt `ArcturusEngine` + `OC/Darwin/root.apfs`): `GPUCALL ok:true` fence `2879+`, `60.5 fps` (`longest 22 ms`, `0` > 34 ms), thermal `61.8 C`, 0 hangs/SMMU faults, **no new glitches or flickering**.
 - [x] App scrolling & Home Screen page swiping feel smooth
 
 ### A6xx → A7xx Native Translation Matrix (Remaining)

@@ -351,3 +351,17 @@ Untestable from userspace (not counted above):
     `59.9–60.0 fps` steady (`longest 22–27 ms`, **`0` frames > 34 ms**).
   - Automatic DVFS (`220 MHz ↔ 850 MHz`) stayed active cleanly throughout.
   - User visual check: **no new glitches or flickering**.
+
+## Verified `PC_MODE_CNTL=0x00001f1f` run 2026-12-29 (Fastboot `f3c22e151375...`)
+- Updated `kStaticStateA735` `REG_A6XX_PC_MODE_CNTL` (`0x9804`) from
+  `0x0000001f` → `0x00001f1f` (`a6xx.hpp`, rebuilt `ArcturusEngine` +
+  `root26-darwin.apfs` with `-z --plain fw`, staged to `OC/Darwin/root.apfs`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `GPUCALL ok:true` past fence **`2879`** (`backboardd` submits up to 15.3k words),
+    zero hangs, zero SMMU faults, zero failed `GPUCALL`s.
+  - FPS up to `60.5 fps` (`longest 22 ms`, `0` frames > 34 ms), thermal
+    `61.8 C` (`held back 4 of 14`).
+  - Automatic DVFS (`220 MHz ↔ 850 MHz`) active throughout.
+  - User visual check: **no new glitches or flickering**.
+  - Note: SSH `10.100.192.162` returned `No route to host` on this boot (DHCP
+    IP change or brief drop), so `gputest` rerun pending next SSH session.
