@@ -63,7 +63,7 @@ cp workspace-files/darwin_kernel/xnu-12377-darwin/BUILD/obj/mach.development.bcm
 BUILD=24B119 bash workspace-files/darwin_kernel/kernel/darwin/userland/inj26.sh
 python3 tools/apfs/mkapfs.py -o workspace-files/darwin_kernel/ios27/root26-darwin.apfs -z --plain fw root=workspace-files/darwin_kernel/ios27/root26-darwin-tree
 cp workspace-files/darwin_kernel/ios27/root26-darwin.apfs tmp/chenfeng/EFI/OC/{RamDisk,Darwin,Kernel}/root.apfs
-boot/opencore/opencore dual tmp/chenfeng/EFI --boot workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img --arg darwin.keys=invert -o tmp/chenfeng/dual-flash.img
+boot/opencore/opencore dual tmp/chenfeng/EFI --boot workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img --arg darwin.keys=menu -o tmp/chenfeng/dual-flash.img
 ```
 
 Intentionally **not** committed to GitHub: proprietary Xiaomi firmware

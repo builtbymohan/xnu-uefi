@@ -474,7 +474,7 @@ class Beside(unittest.TestCase):
         self.assertEqual(version, 2)
         self.assertEqual(OcDualLib.KEYS.unpack_from(whole, 0x40 + OcDualLib.CONFIG.size), keys)
         self.assertEqual(OcDualLib.taken_apart(bootimg.parts_of(image).kernel), ('', kernel))
-        inverted = OcDualLib.compose(PICK, stock, lk.stand_in(), versions=(3, 4), keys=keys, invert_keys=True)
+        inverted = OcDualLib.compose(PICK, stock, lk.stand_in(), versions=(3, 4), keys=keys, menu_keys=True)
         iwhole = bootimg.unpack_kernel(bootimg.parts_of(inverted).kernel)[1]
         _, iversion, _, _, _ = OcDualLib.CONFIG.unpack_from(iwhole, 0x40)
         self.assertEqual(iversion, 3)

@@ -59,7 +59,7 @@ able to reproduce the UEFI+adb state from the main branch alone; a Darwin boot i
 
 ## Dual boot + persistent storage (procedure, 2026-12-20)
 
-Goal: switch OS with no computer. Normal power-on is Android; volume-up + power is the
+Goal: switch OS with no computer. Boot menu only; volume up does nothing. Menu is the
 HackiOS menu (Darwin / verbose / safe / Android / Power off, volume moves, power chooses --
 seen working RAM-booted 2026-12-20, `PICKER=10 tools/ios/run.sh run` after rebuilding the
 loader for `PAYLOAD_BASE=0xd0000000`; `ShowPicker` in the EFI config alone never reaches a
@@ -134,7 +134,7 @@ on-phone-only: run on a Mac they took the Mac for the phone and died on its `su`
    above plus `picker=3 pickerkeys=0xc400000,0xc42d000,0xc440000,0x0,0x13,0x18d`.
    The packed image must fit 100 MiB (the RAM UEFI image was 96 MiB; kernel+small+
    identity+flashboot payload is the risk -- check size before install, install
-   refuses oversize). Test: normal power-on = Android; volume-up + power = menu;
+   refuses oversize). Test: boot menu only; volume up does nothing;
    Darwin = iOS from flash, no computer; Android entry = reset into Android.
    OrangeFox is replaced by this -- restore puts it back (`opencore restore`).
    **Seen 2026-12-20 evening, twice**: the RAM-format image (header v1, no AVB
