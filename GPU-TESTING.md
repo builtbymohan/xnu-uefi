@@ -657,3 +657,8 @@ Untestable from userspace (not counted above):
   - **Adreno 735 Metal compute (`blur3x3`, `16×16` TG):** **`1.234 ms/frame`** (`810.1 fps`; raw `tl: M` GPU CB `1.058–1.198 ms`)
   - **Speedup:** **`13.54×` faster on GPU**
 - 45-scene `gputest` rerun: **`PASS=43 FAIL=2`**, 30 timed GPU CBs total **`3.495 ms`** (`54–484 µs`, median `87 µs`), `326.5 ms` incl. SSH, `51.1 C`, `0` recoveries.
+
+## Live Metal app coverage sweep 2026-12-29 (`edd8cb82f68e...`)
+- Active `GPUCALL` submitters: `backboardd` (`1192`), `MercuryPosterExtension` (`117`), `Games` (`83`), `iconservicesagent` (`49`), `SpringBoard` (`11`) — **`0` failures**.
+- Metal device initialized & alive with `0` crash-loops: `backboardd`, `SpringBoard`, `chronod`, `iconservicesagent`, `PosterBoard`, `CollectionsPoster`, `AegirPoster`, `ClockPosterExtension`, `WeatherPoster`, `PhotosPosterProvider`, `EmojiPosterExtension`, `GradientPosterExtension`, `Spotlight`, `WidgetRenderer_Default`, plus 12 widget extensions.
+- Interactive Safari/WebKit, Maps, Photos, and BGMI-class game testing still pending (`[~]`).
