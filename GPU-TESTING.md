@@ -586,6 +586,19 @@ Untestable from userspace (not counted above):
   - Thermals: `54.3–59.8 C`, **`held back 0 of 14`**.
   - User visual check: **no new glitches or flickering**.
 
+## Verified Tracker B `A1BGR5Unorm` & `readWriteTextureSupport=Tier1` 2026-12-30 (Fastboot `f8e0c4c60e4a...`)
+- Added `A1BGR5Unorm` (`FMT6_1_5_5_5_UNORM` linear TP / `FMT6_5_5_5_1_UNORM`
+  `rbFmt`, `WXYZ`, per Mesa 25.0.7 `fd6_format_table.c:409-432`) in `a6xx.hpp`,
+  `texture.hpp`, and `texture.cpp`.
+- Switched `ArcturusDevice -readWriteTextureSupport` to `MTLReadWriteTextureTier1`
+  (`ArcturusEngineCA.m:4025`, matching `compute.cpp:303`'s `read_write` image IBO support).
+- Included reverted `0/0` split-LM `MiniIOMobileFramebuffer.cpp` in the kernel rebuild.
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest-probe` (as `/private/var/tmp/gputest`): **`pass=860 fail=124 total=984`**
+    (`+26` from `834/150`; `A1BGR5Unorm` and `device.readWriteTextureSupport` **PASS**).
+  - `gputest`: **`PASS=43 FAIL=2`** (`tessellation_support`, `raytracing_support`).
+  - GPU stats: `submits=3158 done_fence=3158 last_fence=3158 recoveries=0 dvfs_switches=79 mhz=500 bw=2`, `gpu_temp_c10=773` (`77.3 C`).
+
 ## Tested Tracker A `adreno_stream1=2` probe 2026-12-30 (Fastboot `24904e52cc35...`)
 - `adreno_stream1=2` (empty `context 2` for SMMU stream 1) caused an immediate
   **"The loader asked for a restart"** before SSH/adb came up.
