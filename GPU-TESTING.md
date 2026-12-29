@@ -586,6 +586,16 @@ Untestable from userspace (not counted above):
   - Thermals: `54.3–59.8 C`, **`held back 0 of 14`**.
   - User visual check: **no new glitches or flickering**.
 
+## Verified Tracker D MIPI DCS `0x28`/`0x29` sleep/wake 2026-12-30 (Fastboot `b3ccf3889ae6...`)
+- Enabled `bl_dcs_sleep=1` in `tmp/chenfeng/EFI/OC/config.plist` boot-args
+  (note: `hw.backlight.dcs_sleep` sysctl lacks `CTLFLAG_ANYBODY` and minimal
+  `shelltools` `sysctl` is read-only).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - Power button turns the panel off (MIPI DCS `0x28` Display Off) and double-tap
+    wakes cleanly (MIPI DCS `0x29` Display On, restoring `hw.backlight.shown=337`,
+    `hw.backlight.raw=1526`).
+  - `adb shell log`: `0` `NOT SENT`, `0` DSI controller errors; `submits=1646 done_fence=1646 recoveries=0`, `53.9 C`.
+
 ## Verified Tracker B pixel formats & `ArcturusBuffer -setOwnerWithIdentity:` 2026-12-30 (Fastboot `57ac2e936b68...`)
 - Added 5 Mesa 25.0.7 (`a6xx.xml` / `fd6_format_table.c`) native pixel formats
   in `a6xx.hpp`, `texture.hpp`, and `texture.cpp`:

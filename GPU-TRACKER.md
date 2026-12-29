@@ -260,7 +260,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [ ] Panel self-refresh, partial update (dirty rects)
 - [ ] Brightness: auto-brightness ALS curve, PWM/DC dimming, HBM
 - [ ] Boot logo -> lock screen handoff without glitch strip
-- [~] Display power sequencing on sleep/wake, ESD recovery (2026-12-30: **double-tap to wake LIVE-VERIFIED** on `bad33db1a474...` via `input.c` + `backlight.c:darwin_backlight_is_dark()`, `touch_dt2w=0` / `kern.darwin.touch_dt2w`; MIPI DCS `0x28`/`0x29` Display Off/On wired behind opt-in `bl_dcs_sleep=1` / `hw.backlight.dcs_sleep`; `inject_backlight.c` native idle timer enabled with `sb_idle_hold=1` opt-in & `bl_trace=1` logging; Auto-Lock still needs >60s check / `bl_trace=1` trace; ESD recovery pending)
+- [~] Display power sequencing on sleep/wake, ESD recovery (2026-12-30: **double-tap to wake + MIPI DCS `0x28`/`0x29` (`bl_dcs_sleep=1`) LIVE-VERIFIED** on `b3ccf3889ae6...`: power button turns display off, double-tap wakes cleanly at `shown=337 raw=1526` with `0` `NOT SENT` / controller errors; `inject_backlight.c` native idle timer enabled with `sb_idle_hold=1` opt-in & `bl_trace=1` logging; Auto-Lock >60s & ESD recovery pending)
 
 ## E. Power, thermal, system integration
 
