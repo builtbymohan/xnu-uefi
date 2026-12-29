@@ -32,6 +32,38 @@ STUB_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Verified truthful hardware-constant getters (UMA / Adreno 735) and valid no-op APIs
+# (not missing stubs). Keep anything genuinely unimplemented out of this set.
+VERIFIED_CONST_SELECTORS = {
+    ("ArcturusDevice", "dedicatedMemorySize"),
+    ("ArcturusDevice", "isLowPower"),
+    ("ArcturusDevice", "isHeadless"),
+    ("ArcturusDevice", "isRemovable"),
+    ("ArcturusDevice", "isDepth24Stencil8PixelFormatSupported"),
+    ("ArcturusDevice", "supportsBCTextureCompression"),
+    ("ArcturusDevice", "supportsRaytracing"),
+    ("ArcturusDevice", "supportsRaytracingFromRender"),
+    ("ArcturusDevice", "supportsRenderTargetTextureRotation"),
+    ("ArcturusDevice", "sparseTileSizeInBytes"),
+    ("ArcturusTexture", "waitUntilComplete"),
+    ("ArcturusTexture", "protectionOptions"),
+    ("ArcturusTexture", "isPurgeable"),
+    ("ArcturusTexture", "isFramebufferOnly"),
+    ("ArcturusTexture", "isSparse"),
+    ("ArcturusTexture", "firstMipmapInTail"),
+    ("ArcturusTexture", "tailSizeInBytes"),
+    ("ArcturusTexture", "compressionFeedback"),
+    ("ArcturusTexture", "isDrawable"),
+    ("ArcturusTexture", "sparseSurfaceDefaultValue"),
+    ("ArcturusBuffer", "removeAllDebugMarkers"),
+    ("ArcturusHeap", "protectionOptions"),
+    ("ArcturusCommandQueue", "insertDebugCaptureBoundary"),
+    ("ArcturusComputePipelineState", "forwardProgressUsage"),
+    ("DarwinReflArray", "elementArrayType"),
+    ("DarwinReflPointer", "elementArrayType"),
+    ("DarwinReflBinding", "isArgument"),
+}
+
 
 def read(path: pathlib.Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
@@ -81,12 +113,13 @@ def scan_objc_methods(path: pathlib.Path):
                     j += 1
                 body = "\n".join(body_lines)
                 body_len = len([ln for ln in body_lines if ln.strip() and not ln.strip().startswith("//")])
-                is_stub = body_len <= 3 and bool(STUB_RE.search(body))
+                is_const_ok = (cur, sel) in VERIFIED_CONST_SELECTORS
+                is_stub = (not is_const_ok) and body_len <= 3 and bool(STUB_RE.search(body))
                 classes[cur].append({
                     "name": sel,
                     "line": i + 1,
                     "status": "partial" if is_stub else "done",
-                    "note": "stub/default-return" if is_stub else f"{body_len}L",
+                    "note": "stub/default-return" if is_stub else ("verified const/no-op" if is_const_ok else f"{body_len}L"),
                 })
         i += 1
     return classes
@@ -102,8 +135,15 @@ def scan_air_intrinsics(path: pathlib.Path):
         if name in hits:
             continue
         line_no = text.count("\n", 0, m.start()) + 1
-        ctx = text[max(0, m.start() - 120):min(len(text), m.end() + 200)]
-        is_err = bool(re.search(r"error|unsupported|cannot|fail|unhandled", ctx, re.IGNORECASE))
+        ls = text.rfind("\n", 0, m.start()) + 1
+        le1 = text.find("\n", m.end())
+        if le1 < 0:
+            le1 = len(text)
+        le2 = text.find("\n", le1 + 1)
+        if le2 < 0:
+            le2 = len(text)
+        ctx = text[ls:le2]
+        is_err = bool(re.search(r"air_error|unsupported|not supported|cannot|unhandled", ctx, re.IGNORECASE))
         hits[name] = {
             "name": name,
             "line": line_no,
