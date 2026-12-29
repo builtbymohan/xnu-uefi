@@ -689,3 +689,13 @@ Untestable from userspace (not counted above):
   - Live switching: `255 MHz (index 1, bw 1)` ↔ `500 MHz (index 2, bw 2)` ↔ `1100 MHz (index 5, bw 3)` (**`68` switches**).
   - **`1024×1024` Metal `blur3x3` benchmark (×20):** **`0.997 ms/frame` (`1,003.3 fps`, raw CB `853–959 µs`)** — **`+23.9%` faster** than `850 MHz` (`1.234 ms`, `810.1 fps`).
   - `kern.darwin.gpu_stats`: `submits=2552 done_fence=2552 recoveries=0 dvfs_switches=68 mhz=255 bw=1 bw_levels=4 max_idx=5`, **`56.3 C`** idle.
+
+## Verified `fb_beat=1` 120 Hz frame pacing 2026-12-30 (Fastboot `c57dd8b929c5...`)
+- Enabled `fb_beat=1` alongside `fb_hz=120`, `adreno_speed=5` (`1100 MHz`), Gen7 IFPC, DDR BCM scaling, and 100% zero-copy dual-pipe QSEED3 `fb_scanout`.
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `384 frames in 5005 ms (76 fps), 127 us driver, 300/384 waited 3601 us for next refresh`
+  - `242 frames in 5006 ms (48 fps), 386 us driver, 182/242 waited 4404 us for next refresh`
+  - **`100%` zero-copy scanout** (`384/384`, `242/242`, `161/161`, `123/123`, `110/110`), **`0` missed flushes, `0` underruns, `0` swaps before GPU work**.
+  - `kern.darwin.gpu_stats`: `submits=2926 done_fence=2926 recoveries=0 dvfs_switches=58 mhz=1100 bw=3 bw_levels=4 max_idx=5`, **`57.0 C`**.
+  - User visual check: **no new issue**.
+  - *(Note: prior `1100 MHz` peak FPS bursts on `f6517e459d52...` hit **`123.1 fps`** / **`120.9 fps`** longest `12 ms`, `0` over 20 ms!)*

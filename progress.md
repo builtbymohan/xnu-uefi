@@ -374,3 +374,6 @@ Log `logs/quick-run/now.log` (baseline `4096`), `logs/quick-run/live.48` (last s
 ## Exact `chenfeng` 5-Step Adreno 735 OPP Table (`1100 MHz`) 2026-12-29 (`f6517e459d52...`)
 - Replaced placeholder `220/550/850 MHz` (`64/128/192`) in `board.dts` with exact `qcom,gpu-pwrlevels` from `device-tree.dtb`: **`255/500/736/900/1100 MHz`** (`gfx.lvl 56/128/256/384/432`).
 - Verified live on `chenfeng`: **`68` switches** (`255 ↔ 500 ↔ 1100 MHz`), `1024×1024` Metal blur jumped **`810.1 fps` → `1,003.3 fps` (`0.997 ms`, `+23.9%`)**, raw CB `853–959 µs`, **`0` recoveries**, **`56.3 C`** idle.
+
+## `fb_beat=1` 120 Hz Frame Pacing 2026-12-30 (`c57dd8b929c5...`)
+- Verified live on `chenfeng` with `fb_hz=120 fb_beat=1` + `1100 MHz` + Gen7 IFPC + DDR BCM scaling: **`300/384`** and **`182/242`** frames paced cleanly on the refresh beat (`3.6–5.2 ms` lead), **`100%` (`384/384`) zero-copy scanout**, peak **`123.1 fps`**, **`0` underruns**, **`0` missed flushes**, **`0` recoveries**, **`57.0 C`**, no new issue.
