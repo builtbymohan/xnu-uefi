@@ -149,7 +149,7 @@
 - [x] `TPL1_BICUBIC_WEIGHTS_TABLE[0..4]` & `SP_PERFCTR_SHADER_MASK` (`a6xx.hpp`)
 - [x] `A7XX_RB_CCU_CNTL` (`0x8e07`): set to `0x69u` (`GMEM_FAST_CLEAR_DISABLE | CONCURRENT_RESOLVE_MODE_2 | CONCURRENT_UNRESOLVE_MODE_FULL`) — verified live (fence `1993+`, `gputest`: `GPUTEST_DONE`)
 - [x] `TPL1_DBG_ECO_CNTL1` (`0xb602`): verified `0x00040724` already sets `TP_UBWC_FLAG_HINT` (bit 18 = `0x00040000`, `a6xx.xml.h:14285`)
-- [ ] `PC_MODE_CNTL`: currently `0x0000001f`; verify FD735 value against `0x00001f1f` (A740)
+- [x] `PC_MODE_CNTL`: verified `kStaticStateA735` already emits `0x00001f1f` (`a6xx.hpp:1761`, matching Mesa 25.0.7 A7xx)
 - [x] `RB_UNKNOWN_8E09`: set to `0x7u` (matching `UniXNU/NativeMetal`) — verified live (`gputest`: `GPUTEST_DONE`)
 - [x] `texture.cpp`: `TEX_CONST` UBWC dwords 0..10 verified bit-for-bit against `NativeMetal/descriptors_a740.cpp`
 - [x] `compute.cpp`: unified `0x01fffeffu` into shared A7xx `spUpdateCntlAll()` helper (`a6xx.hpp`, `pm4.cpp`, `compute.cpp`)
