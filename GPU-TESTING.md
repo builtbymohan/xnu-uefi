@@ -586,6 +586,12 @@ Untestable from userspace (not counted above):
   - Thermals: `54.3–59.8 C`, **`held back 0 of 14`**.
   - User visual check: **no new glitches or flickering**.
 
+## Tested Tracker A `adreno_stream1=2` probe 2026-12-30 (Fastboot `24904e52cc35...`)
+- `adreno_stream1=2` (empty `context 2` for SMMU stream 1) caused an immediate
+  **"The loader asked for a restart"** before SSH/adb came up.
+- Reverted to `adreno_stream1=0` (keeping `bl_dcs_sleep=1` + `gpu_private=1`)
+  and reflashed `da2d40e94c17...`.
+
 ## Verified Tracker A `adreno_skip=6148` audit & `gpu_private=1` 2026-12-30 (Fastboot `ac9e66c9bc97...`)
 - `adreno_skip=6148` (`0x1804`) audit in `adreno.c`:
   - Bit `2` (step 2 `qfprom` fuses): known hang on `cliffs`/SM8635, kept skipped.

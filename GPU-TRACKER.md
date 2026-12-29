@@ -184,7 +184,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] Privileged-only ring & fence SMMU isolation (`gpu_private=1`, `CP_APRIV_CNTL=0x6e`, `PTE_GMU`): **LIVE-VERIFIED 2026-12-30 (`ac9e66c9bc97...`)** — `gputest` `43/45 PASS`, `submits=2275 done_fence=2275 recoveries=0`, `0` SMMU faults
 - [ ] RCGR clock rate control (sm8650 offsets hang on cliffs)
 - [ ] Full clock cluster enable (wider cluster crashed/restart-looped)
-- [ ] Stream 1 (second ring/context) enabled
+- [~] Stream 1 (second ring/context) enabled (2026-12-30: `adreno_stream1=2` triggered immediate loader restart on `24904e52cc35...` before SSH/adb; reverted to `adreno_stream1=0` on `da2d40e94c17...`; needs A735/cliffs SMMU stream-ID & LPAC context check)
 - [x] GPU reset / hang recovery (`gpu_recover=1` verified on `chenfeng` 2026-12-26: hung fence 403 reset & recovered, `THE 3D CORE IS RECOVERED (1 time in this run)`, later submits ok)
 - [ ] Clean GPU stop/start across sleep-wake and reboot
 
