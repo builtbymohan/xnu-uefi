@@ -650,3 +650,10 @@ Untestable from userspace (not counted above):
   - `kern.darwin.gpu_stats`: `submits=2505 done_fence=2505 last_fence=2505 recoveries=0 dvfs_switches=57 mhz=220 bw=1 bw_levels=4 max_idx=3 dvfs=1 idle_ms=150`.
   - `283/283` zero-copy scanout, **`0` missed flushes, `0` underruns, `0` GPUFAULTs, `0` recoveries**, `69.3 C`.
   - User visual check: **no new issues**.
+
+## Verified GPU vs software rendering benchmark 2026-12-29 (`edd8cb82f68e...`)
+- Apples-to-apples `1024×1024` RGBA8 3×3 box blur (20 iterations, warmup excluded, SSH as `/private/var/tmp/Games`):
+  - **CPU software (single-thread arm64e `-O2`):** **`16.715 ms/frame`** (`59.8 fps`)
+  - **Adreno 735 Metal compute (`blur3x3`, `16×16` TG):** **`1.234 ms/frame`** (`810.1 fps`; raw `tl: M` GPU CB `1.058–1.198 ms`)
+  - **Speedup:** **`13.54×` faster on GPU**
+- 45-scene `gputest` rerun: **`PASS=43 FAIL=2`**, 30 timed GPU CBs total **`3.495 ms`** (`54–484 µs`, median `87 µs`), `326.5 ms` incl. SSH, `51.1 C`, `0` recoveries.

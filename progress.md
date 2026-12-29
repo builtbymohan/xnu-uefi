@@ -360,3 +360,7 @@ Log `logs/quick-run/now.log` (baseline `4096`), `logs/quick-run/live.48` (last s
 ## Dynamic GMU `HFI_BW_TABLE` DDR BCM Scaling 2026-12-29 (`edd8cb82f68e...`)
 - Upgraded `adreno.c` to a 4-level `HFI_BW_TABLE` (`SH0`/`MC0`/`ACV`, `BCM_VOTE` `512/1024`, `2048/4096`, `4096/8192`) coupled to GPU OPP (`220/550/850 MHz` ↔ `bw 1/2/3`, `adreno_bw=0` kill switch), and exposed `bw=`/`bw_levels=` in `kern.darwin.gpu_stats`.
 - Verified live on `chenfeng`: **`57` live DVFS+BW switches**, `bw_levels=4`, `283/283` zero-copy scanout, **`0` faults, `0` underruns, `0` recoveries**, `69.3 C`, no new issues.
+
+## GPU vs Software Rendering Benchmark 2026-12-29 (`edd8cb82f68e...`)
+- `1024×1024` RGBA8 3×3 blur ×20 on `chenfeng`: **CPU `16.715 ms` (`59.8 fps`) vs Adreno 735 Metal GPU `1.234 ms` (`810.1 fps`) = `13.54×` speedup** (raw CB `1.058–1.198 ms`).
+- 45-scene `gputest`: **`43/45 PASS`**, 30 timed CBs total **`3.495 ms`** (`54–484 µs`, median `87 µs`), `51.1 C`, `0` recoveries.

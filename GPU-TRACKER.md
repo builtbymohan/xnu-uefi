@@ -234,7 +234,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] Perf counters / profiling hooks (`kern.darwin.gpu_stats` R/O sysctl in `adreno.c`: `submits`, `done_fence`, `last_fence`, `recoveries`, `dvfs_switches`, `mhz`, `max_idx`, `dvfs`, `idle_ms` + `gpu_log=1` / `gpulog=1`)
 - [ ] Long-run stability: hours of UI, memory leak / surface churn
 - [ ] App coverage: Safari/WebKit GPU, Maps, Photos, games, BGMI-class
-- [~] Benchmarks vs software rendering (GPU baseline 2026-12-29 on `ba4f144d7e34...`: full 45-scene `gputest` completes in **`80.5 ms`**, GPU CBs **`52–265 µs`** median `~80 µs`, DVFS `220→850 MHz` in 1 switch; software-only baseline pending)
+- [x] Benchmarks vs software rendering (2026-12-29 on `edd8cb82f68e...`: `1024×1024` 3×3 RGBA blur ×20 — **CPU `16.715 ms` (`59.8 fps`) vs Adreno 735 Metal GPU `1.234 ms` (`810.1 fps`, raw CB `1.058–1.198 ms`) = `13.54×` speedup**; 45-scene `gputest` `43/45 PASS`, 30 timed CBs total **`3.495 ms`** (`54–484 µs`, median `87 µs`), `51.1 C`, `0` recoveries)
 
 ## D. DPU / display pipeline
 
