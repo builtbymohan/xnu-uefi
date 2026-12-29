@@ -208,13 +208,13 @@ def scan_known_bugs():
         {"name": "metal_gmem=1 re-test with VA-span fix", "status": "done", "note": "FIXED & VERIFIED on 14c0a7db (6-SP privateMemory + VA-span tail): 0 hangs, 0 SMMU faults"},
         {"name": "WidgetRenderer_Default on Metal", "status": "done", "note": "VERIFIED on 14c0a7db (fence 514-582 clean, 0 hangs, 0 SMMU faults)"},
         {"name": "SpringBoard on Metal (unlock/AppLib/keyboard)", "status": "done", "note": "VERIFIED on 886f2a2d with metal_gmem=1 + 6-SP privateMemory: 1033+ submits, 0 hangs, 0 SMMU faults"},
-        {"name": "Adreno 735 device label", "status": "partial", "note": "Reports Adreno 642L for chip-id 0x43030b00"},
+        {"name": "Adreno 735 device label", "status": "done", "note": "VERIFIED live in dmesg & gputest: Adreno 735 (Arcturus Engine 2.0, chip 0x43030b00)"},
         {"name": "PerfPowerServices (global Preferences 0x8badf00d)", "status": "partial", "note": "Re-enabled in cf0c4562 (0.0% CPU manual); needs ufs_darwin rootfs rebuild for plist"},
         {"name": "spaceattributiond crash loop (SASupport)", "status": "missing", "note": "Respawns every ~6s adding background CPU/heat"},
         {"name": "Wi-Fi cold-boot auto-join (wifid Invalid driver cache)", "status": "missing", "note": "Fails on both 5 GHz and 2.4 GHz; Enable5GhzAutoJoinScan=True preserved"},
         {"name": "gputest 43/45 (2026-12-26/27, hardware)", "status": "partial", "note": "Only tessellation + raytracing absent; SSBO/compute + indirect command buffer PASS; 0 hangs/SMMU"},
         {"name": "Widget white after seed-at-completion (aa815222)", "status": "partial", "note": "Screenshot automation white: page 13.2%, scroll 20.2%, top 13.6%, Search 42.9%; lock/unlock fixes. 2026-12-29: draw/dispatch/blit/useResource/argument shadow refresh + seed-change retry + memoryless sampled-later store + seed queue coalescing; NOT yet hardware-verified"},
-        {"name": "Cache/CCU/seed fixes (2026-12-29 dirty)", "status": "partial", "note": "adreno ring CACHE_CLEAN+WAIT_MEM_WRITES before CACHE_INVALIDATE7+HLSQ all+WFI; render quick-batch HLSQ+WFI; unconditional deferred CCU flush before passStart invalidate; joined Load forces DontCare store; chronod on Metal; mask fill on indexed/indirect mask draws"},
+        {"name": "Cache/CCU/seed fixes (2026-12-29)", "status": "done", "note": "Committed & verified live on 59ba0a9df831: CACHE_CLEAN+WAIT_MEM_WRITES before CACHE_INVALIDATE7, CCU_RESOLVE_CLEAN, RB_CCU_CNTL=0x69u, PC_MODE_CNTL=0x1f1f, LRZ_CNTL2 clear, atomic release seed bumps, metal_gmem=1 + binning=1 + UBWC"},
         {"name": "CA/IOSurface missing edge cases", "status": "partial", "note": "MiniIOSurface WrapClientImage(6)/WrapClientMemory(7)/CommPageAddress(32) unimplemented, ownership/log no-op, no surface-change notification/damage selector, transactions empty-by-design; CA ICB textures not shadow-refreshed, presentDrawable atTime/afterMinimumDuration ignore time, fences/barriers/useHeap no-op by construction"},
     ]
 
@@ -227,7 +227,7 @@ def scan_audit():
         {"name": "BoardGPU selectors 19/19 cases", "status": "partial", "note": "No-op success: SetParam 0x41, GemCpuFini 0x45, SubmitQueueClose 0x4b; fake: Madvise retained=1, SubmitQueueNew id++, SubmitQueueQuery zero faults; unknown selector logged + Unsupported"},
         {"name": "ArcturusEngineCA 32 classes / ~732 methods", "status": "partial", "note": "15 classes HM_REFUSES_OUT_LOUD (forwardInvocation refusal by name), ~100 refused: print sites, 0 TODO/FIXME; no-ops by construction: fences/barriers/useHeap/didModifyRange/debug markers; useResource now refreshes shadow (2026-12-29)"},
         {"name": "inject_shader_hud.m audit", "status": "done", "note": "485 lines, 0 TODO/FIXME/unimplemented; HUD off unless arcturus_hud=1, warmup automatic"},
-        {"name": "GPU sysctls", "status": "done", "note": "kern.darwin.gpu_fair_ms, gpu_kept_seconds, gpu_memory (adreno.c); no GPU BSD syscall surface beyond IOKit selectors/traps"},
+        {"name": "GPU sysctls", "status": "done", "note": "kern.darwin.gpu_fair_ms, gpu_kept_seconds, gpu_memory, gpu_speed, gpu_max_speed, gpu_mhz, gpu_dvfs, gpu_idle_ms, gpu_thermal_throttle, gpu_temp_c10, gpu_stats (adreno.c)"},
     ]
 
 
