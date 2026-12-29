@@ -184,7 +184,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [ ] RCGR clock rate control (sm8650 offsets hang on cliffs)
 - [ ] Full clock cluster enable (wider cluster crashed/restart-looped)
 - [ ] Stream 1 (second ring/context) enabled
-- [ ] GPU reset / hang recovery (watchdog, context kill, re-zap)
+- [x] GPU reset / hang recovery (`gpu_recover=1` verified on `chenfeng` 2026-12-26: hung fence 403 reset & recovered, `THE 3D CORE IS RECOVERED (1 time in this run)`, later submits ok)
 - [ ] Clean GPU stop/start across sleep-wake and reboot
 
 ## B. Metal / IOGPU translation (Apple-facing)
@@ -271,7 +271,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [ ] Watchdog: GPU hang must not hang whole phone
 - [ ] SMMU fault handling + reporting (no silent refusals)
 - [ ] Memory pressure: surface allocation failure paths
-- [ ] Multi-process fairness: one app cannot starve SpringBoard
+- [~] Multi-process fairness (`kern.darwin.gpu_fair_ms` implemented in `BoardGPU.cpp`; stress test with two heavy apps pending)
 - [ ] Upstream PRs for hardware-proven pieces only (user rule)
 
 ## F. Missed / easy to forget

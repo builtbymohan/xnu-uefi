@@ -112,6 +112,7 @@
 - [x] **`PC_MODE_CNTL=0x00001f1f` (`a6xx.hpp`, 2026-12-29)** — verified live (`f3c22e151375...`, rebuilt `ArcturusEngine` + `OC/Darwin/root.apfs`): `GPUCALL ok:true` fence `2879+`, `60.5 fps` (`longest 22 ms`, `0` > 34 ms), thermal `61.8 C`, 0 hangs/SMMU faults, **no new glitches or flickering**.
 - [x] **`ArcturusEngineCA.m` stub fixes (`makeAliasable`/`isAliasable` + `swizzleKey`, 2026-12-29)** — verified live (`60d8c9bd0ebb...`) on full stack (`metal_gmem=1` + `metal_gmem_binning=1` + UBWC + `PC_MODE_CNTL=0x1f1f` + DVFS): `gputest` `GPUTEST_DONE` (43/45, per-CB GPU **`41–171 µs`**), **`56.7–61.6 fps`**, thermal **`55.9 C`** (`held back 3 of 14`), 0 hangs/SMMU faults, **no new glitches or flickering**.
 - [x] **`ArcturusBlitCommandEncoder` optimize selectors (2026-12-29)** — added `optimizeContentsForGPUAccess:`/`CPUAccess:` (+ `slice:level:`) & `optimizeIndirectCommandBuffer:withRange:`, verified live (`999494a82dfb...`): `gputest` `GPUTEST_DONE` (43/45), 0 hangs/SMMU faults, **no new glitches or flickering**.
+- [x] **`pm4.cpp` A7xx branch-hint fix (2026-12-29)** — removed false-unlikely `__builtin_expect(a6xx::isA7xx(), 0)` hints, verified live (`cb72bf8ddfc3...`): `gputest` `GPUTEST_DONE` (43/45), `59.6 fps` steady, 0 hangs/SMMU faults, **no new glitches or flickering**.
 - [x] App scrolling & Home Screen page swiping feel smooth
 
 ### A6xx → A7xx Native Translation Matrix (Remaining)

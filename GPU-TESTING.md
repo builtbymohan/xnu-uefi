@@ -388,3 +388,13 @@ Untestable from userspace (not counted above):
   - `gputest`: `GPUTEST_DONE` (43/45 expected; only tessellation & raytracing absent).
   - Zero hangs, zero SMMU faults, zero failed `GPUCALL`s, thermal `56.6 C`.
   - User visual check: **no new glitches or flickering**.
+
+## Verified `pm4.cpp` A7xx branch-hint fix 2026-12-29 (Fastboot `cb72bf8ddfc3...`)
+- Removed false-unlikely `__builtin_expect(a6xx::isA7xx(), 0)` hints in
+  `pm4.cpp` (`registers()` and `packet()`).
+- Updated `GPU-TRACKER.md` for already-proven `gpu_recover=1` (`[x]`, fence 403)
+  and `Multi-process fairness` (`[~]`, `kern.darwin.gpu_fair_ms`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest`: `GPUTEST_DONE` (43/45 expected; only tessellation & raytracing absent).
+  - Zero hangs, zero SMMU faults, zero failed `GPUCALL`s, `59.6 fps` steady.
+  - User visual check: **no new glitches or flickering**.
