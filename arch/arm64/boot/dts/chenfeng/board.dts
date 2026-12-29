@@ -291,8 +291,14 @@ gpu {
 	gaming-fuse = <0x1f5>; // UNVERIFIED placeholder
 	gcc-debug-gpucc = <0x146>; // UNVERIFIED placeholder
 	highest-bank-bit = <16>;
-	speeds-khz = <220000 550000 850000>;
-	speed-levels = <64 128 192>;
-	default-speed = <2>;
+	// Exact qcom,gpu-pwrlevels from chenfeng device-tree.dtb (verified against live gfx.lvl):
+	//   pwrlevel@10: 255 MHz (level 56)
+	//   pwrlevel@8:  500 MHz (level 128)
+	//   pwrlevel@5:  736 MHz (level 256)
+	//   pwrlevel@3:  900 MHz (level 384)
+	//   pwrlevel@0: 1100 MHz (level 432)
+	speeds-khz = <255000 500000 736000 900000 1100000>;
+	speed-levels = <56 128 256 384 432>;
+	default-speed = <3>;
 };
 };

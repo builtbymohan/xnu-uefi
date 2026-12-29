@@ -679,3 +679,13 @@ Untestable from userspace (not counted above):
   - `kern.darwin.gpu_stats`: `submits=4060 done_fence=4060 recoveries=0 dvfs_switches=94 mhz=850 bw=3 bw_levels=4`, `61.0 C`.
   - `100%` zero-copy scanout (`230/230`, `142/142`, `98/98`, `88/88`, `65/65`, `51/51`), **`0` missed flushes, `0` underruns, `0` GPUFAULTs, `0` recoveries**.
   - User visual check: **no new issues**.
+
+## Verified exact `chenfeng` 5-step Adreno 735 OPP table up to `1100 MHz` 2026-12-29 (Fastboot `f6517e459d52...`)
+- Replaced placeholder `220/550/850 MHz` (`64/128/192` — `850 MHz` had only `633 MHz`'s voltage!) with exact `qcom,gpu-pwrlevels` from `chenfeng` `device-tree.dtb` (matched 1:1 against live `gfx.lvl`):
+  - `255 MHz` (`56`), `500 MHz` (`128`), `736 MHz` (`256`, default), `900 MHz` (`384`), **`1100 MHz` (`432`, max)**.
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `adreno: chenfeng: Adreno 735 (chip 0x43030b00), 5 speeds up to 1100 MHz, default 736 MHz`
+  - `adreno: 17: the GMU accepts enable IFPC`
+  - Live switching: `255 MHz (index 1, bw 1)` ↔ `500 MHz (index 2, bw 2)` ↔ `1100 MHz (index 5, bw 3)` (**`68` switches**).
+  - **`1024×1024` Metal `blur3x3` benchmark (×20):** **`0.997 ms/frame` (`1,003.3 fps`, raw CB `853–959 µs`)** — **`+23.9%` faster** than `850 MHz` (`1.234 ms`, `810.1 fps`).
+  - `kern.darwin.gpu_stats`: `submits=2552 done_fence=2552 recoveries=0 dvfs_switches=68 mhz=255 bw=1 bw_levels=4 max_idx=5`, **`56.3 C`** idle.

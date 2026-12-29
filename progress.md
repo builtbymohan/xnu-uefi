@@ -370,3 +370,7 @@ Log `logs/quick-run/now.log` (baseline `4096`), `logs/quick-run/live.48` (last s
 ## Exact Gen7 IFPC (`HFI_FEATURE_IFPC`) 2026-12-29 (`06b51a53ea2e...`)
 - Disassembled `chenfeng`'s live Android `msm_kgsl.ko` (`hwcg=1`, `ifpc=1`, `ifpc_count` `0x4E3 → 0x525`, max OPP `1100 MHz`) and wired exact `HFI_FEATURE_CTRL` (`msg=11`, `feature=9`, `enable=1`, `hyst=0x1680` / `300 µs`) into `adreno.c` (`adreno_ifpc=0` kill switch).
 - Verified live on `chenfeng`: **`the GMU accepts enable IFPC`**, `submits=4060 done_fence=4060`, `94` DVFS+BW switches, `230/230` scanout, **`0` faults, `0` underruns, `0` recoveries**, `61.0 C`, no new issues.
+
+## Exact `chenfeng` 5-Step Adreno 735 OPP Table (`1100 MHz`) 2026-12-29 (`f6517e459d52...`)
+- Replaced placeholder `220/550/850 MHz` (`64/128/192`) in `board.dts` with exact `qcom,gpu-pwrlevels` from `device-tree.dtb`: **`255/500/736/900/1100 MHz`** (`gfx.lvl 56/128/256/384/432`).
+- Verified live on `chenfeng`: **`68` switches** (`255 ↔ 500 ↔ 1100 MHz`), `1024×1024` Metal blur jumped **`810.1 fps` → `1,003.3 fps` (`0.997 ms`, `+23.9%`)**, raw CB `853–959 µs`, **`0` recoveries**, **`56.3 C`** idle.
