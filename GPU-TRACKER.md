@@ -230,7 +230,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [ ] deferEnd / frame pacing at 60/90/120 Hz
 - [x] GPU frequency scaling policy (2026-12-29: **VERIFIED** on `56863545979a...` / `1daba4dd` — GMU `HFI_GX_BW_PERF_VOTE` live switching (`220/550/850 MHz`) + zero-poll `thread_call_t` automatic DVFS (`kern.darwin.gpu_dvfs=1`, `kern.darwin.gpu_idle_ms=150`, live `220 ↔ 850 MHz` transitions on idle/submit))
 - [ ] GPU power collapse / clock gating when idle (battery)
-- [ ] Bandwidth: DDR vote interaction, bus scaling (BCM votes)
+- [x] Bandwidth: DDR vote interaction, bus scaling (BCM votes) (2026-12-29: **LIVE-VERIFIED** on `edd8cb82f68e...` — 4-level GMU `HFI_BW_TABLE` (`SH0`/`MC0`/`ACV`, `BCM_VOTE` `512/1024`, `2048/4096`, `4096/8192`) coupled to GPU OPP in `adreno_set_speed()` (`220↔550↔850 MHz` ↔ `bw 1↔2↔3`, `adreno_bw=0` kill switch); **`57` live switches, `283/283` scanout, `0` underruns, `0` faults, `0` recoveries**)
 - [x] Perf counters / profiling hooks (`kern.darwin.gpu_stats` R/O sysctl in `adreno.c`: `submits`, `done_fence`, `last_fence`, `recoveries`, `dvfs_switches`, `mhz`, `max_idx`, `dvfs`, `idle_ms` + `gpu_log=1` / `gpulog=1`)
 - [ ] Long-run stability: hours of UI, memory leak / surface churn
 - [ ] App coverage: Safari/WebKit GPU, Maps, Photos, games, BGMI-class

@@ -356,3 +356,7 @@ Log `logs/quick-run/now.log` (baseline `4096`), `logs/quick-run/live.48` (last s
 
 ## Native `1236×2750` 1:1 Zero-Copy Scanout 2026-12-29 (`d93f7f37197f...`)
 - Verified live on `chenfeng` with `fbwidth=0 fbheight=0 fb_hz=120`: **`8/8` scanout slots (`13840 KB` each)**, exact `1:1` phase steps (`0x200000 0x200000`), **`100%` (`209/209`) zero-copy direct scanout**, **`104.7 fps` peak** at true native `1236×2750` (`115.7 fps` at `828×1792`), **`13–16 µs`** idle driver time, **`0` underruns**, **`0` missed flushes**, **`0` recoveries**, `66.2 C`.
+
+## Dynamic GMU `HFI_BW_TABLE` DDR BCM Scaling 2026-12-29 (`edd8cb82f68e...`)
+- Upgraded `adreno.c` to a 4-level `HFI_BW_TABLE` (`SH0`/`MC0`/`ACV`, `BCM_VOTE` `512/1024`, `2048/4096`, `4096/8192`) coupled to GPU OPP (`220/550/850 MHz` ↔ `bw 1/2/3`, `adreno_bw=0` kill switch), and exposed `bw=`/`bw_levels=` in `kern.darwin.gpu_stats`.
+- Verified live on `chenfeng`: **`57` live DVFS+BW switches**, `bw_levels=4`, `283/283` zero-copy scanout, **`0` faults, `0` underruns, `0` recoveries**, `69.3 C`, no new issues.

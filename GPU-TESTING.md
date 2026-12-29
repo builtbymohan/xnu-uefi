@@ -642,3 +642,11 @@ Untestable from userspace (not counted above):
   - **Peak FPS (true native `1236×2750`):** **`104.7 fps`** (`64 in 611 ms`); idle **`13–16 µs`/frame** (`10 fps`).
   - *(Previous `828×1792` `fb_hz=120` peak on `0ca56866fdfa...`: **`115.7 fps`**, `14 ms` longest, `0` over 20 ms!)*
   - **`0` flushes not taken in 25 ms, `0` underruns, `0` recoveries** (`submits=5303 done_fence=5303`, `66.2 C`).
+
+## Verified dynamic 4-level GMU `HFI_BW_TABLE` DDR BCM scaling 2026-12-29 (Fastboot `edd8cb82f68e...`)
+- Upgraded `adreno.c` `HFI_BW_TABLE` from `1` level (`0x40000000`, off) → `4` levels (`SH0`/`MC0`/`ACV` using `BCM_VOTE`: off, `512/1024`, `2048/4096`, `4096/8192`), coupled to GPU OPP in `step_core_power()` and `adreno_set_speed()` (`adreno_bw=0` kill switch), plus `bw=`/`bw_levels=` in `kern.darwin.gpu_stats`.
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `adreno: gpu_speed set to 220 MHz (index 1, bw 1)` / `550 MHz (index 2, bw 2)` / `850 MHz (index 3, bw 3)` — **`57` live switches**!
+  - `kern.darwin.gpu_stats`: `submits=2505 done_fence=2505 last_fence=2505 recoveries=0 dvfs_switches=57 mhz=220 bw=1 bw_levels=4 max_idx=3 dvfs=1 idle_ms=150`.
+  - `283/283` zero-copy scanout, **`0` missed flushes, `0` underruns, `0` GPUFAULTs, `0` recoveries**, `69.3 C`.
+  - User visual check: **no new issues**.
