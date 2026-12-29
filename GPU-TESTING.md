@@ -547,3 +547,15 @@ Untestable from userspace (not counted above):
     `dvfs_switches=49`, `gputest: PASS=43 FAIL=2` (`54–265 µs`),
     `GPUCALL ok=1552 fail=0 faults/recoveries=0`.
   - User visual check: **no new glitches or flickering**.
+
+## Verified `ArcturusDevice` memory & threadgroup limits 2026-12-29 (Fastboot `effe83ca6455...`)
+- Added `recommendedMaxWorkingSetSize` (`sharedMemorySize / 2` = `4,160,225,280`),
+  `maxThreadgroupMemoryLength` (`32768`), `isLowPower`/`isHeadless`/`isRemovable`
+  (`NO`) to `ArcturusDevice` (`ArcturusEngineCA.m`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest-probe` (as `Games`): **`pass=845 fail=139 total=984`** (up from
+    `834/150` — **`+11` probe checks PASS** this session!).
+  - All 5 new device checks **PASS**.
+  - `tools/gpu-test-matrix.sh`: `gputest: PASS=43 FAIL=2`, `GPUCALL ok=1732 fail=0 faults/recoveries=0`,
+    `60.0 fps` (`longest 19 ms`, **`0` over 20 ms, `0` over 34 ms**).
+  - User visual check: **no new glitches or flickering**.

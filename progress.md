@@ -124,6 +124,7 @@
 - [x] **45-scene `gputest` benchmark baseline (2026-12-29)** — **`80.5 ms` end-to-end** (`30` CBs, **`52–265 µs`** median `~80 µs`), DVFS `220→850 MHz` in 1 switch, `recoveries=0`, `56.3 C`.
 - [x] **Mixed render+compute ICB & blit ICB copy/reset + live `GPUFAULT` recovery proof (2026-12-29)** — `ArcturusEngineCA.m` verified live (`5ce1e95851de...`): `gputest-probe` **`837/984 PASS`** (all 5 ICB checks PASS), `GPUFAULT` JSON dump + recovery proven live, follow-up `gputest` `43/45 PASS` (`59–218 µs`), **no new glitches or flickering**.
 - [x] **Fixed A735 `ZPASS_DONE` / `visibilityResultMode` 5s GPU hang (2026-12-29)** — 3-word `CP_EVENT_WRITE7` with `WRITE_SAMPLE_COUNT` (`0x1000u`) in `render.cpp` + flag-bit preservation in `pm4.cpp`. Verified live (`c8bad730aef5...`): `gputest-probe` **`838/984 PASS`** (`visibilityResultMode` **PASS**, `0` hangs!), `submits=2106 done_fence=2106 recoveries=0`, `GPUCALL ok=1552 fail=0`, `PASS=43 FAIL=2` (`54–265 µs`), **no new glitches or flickering**.
+- [x] **`ArcturusDevice` memory & threadgroup limits (2026-12-29)** — `recommendedMaxWorkingSetSize` (`4.16 GB`), `maxThreadgroupMemoryLength` (`32768`), `isLowPower`/`isHeadless`/`isRemovable` (`NO`). Verified live (`effe83ca6455...`): `gputest-probe` **`845/984 PASS`** (`+11` checks PASS!), `GPUCALL ok=1732 fail=0 faults/recoveries=0`, `60.0 fps` (`longest 19 ms`, `0 > 20 ms`), **no new glitches or flickering**.
 - [x] App scrolling & Home Screen page swiping feel smooth
 
 ### A6xx → A7xx Native Translation Matrix (Remaining)
