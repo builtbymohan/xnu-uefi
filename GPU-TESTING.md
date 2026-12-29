@@ -476,3 +476,16 @@ Untestable from userspace (not counted above):
   - User visual check: **no new glitches or flickering**.
   - Live `dmesg` refusal check (`ArcturusEngineCA.m` `hm_refusal()` via
     `-forwardInvocation:`): **`0` unimplemented Metal/IOGPU refusals**.
+
+## Verified `fw/gen71100_*` firmware rename 2026-12-29 (Fastboot `ba4f144d7e34...`)
+- Renamed staged firmware in `root26-darwin-tree/fw/` from `a660_*` →
+  `gen71100_*` and updated `adreno.c` (`fw_gmu_name`, `fw_sqe_name`,
+  `fw_zap_mdt_name`, `fw_zap_b02_name`) to load `gen71100_*` on `gen7_gpu()`
+  (keeping `a660_*` for A6xx boards).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `dmesg` confirmed: `fw/gen71100_gmu.bin` (80680B), `fw/gen71100_sqe.fw`
+    (66036B), `fw/gen71100_zap.b02` (1012B), `fw/gen71100_zap.mdt` (4044B).
+  - `tools/gpu-test-matrix.sh`: `submits=1990 done_fence=1990 recoveries=0`,
+    `dvfs_switches=36`, `gputest: PASS=43 FAIL=2` (`GPUTEST_DONE`),
+    `GPUCALL ok=1477 fail=0 faults/recoveries=0`.
+  - User visual check: **no new glitches or flickering**.

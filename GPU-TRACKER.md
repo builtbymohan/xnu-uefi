@@ -275,7 +275,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 
 ## F. Missed / easy to forget
 
-- [x] Firmware file provenance + version pinning (`workspace-files/chenfeng-fw/gpu/`: `gen71100_gmu.bin` `80680B` `435c7bac...`, `gen71100_sqe.fw` `66036B` `b6df660d...`, `gen71100_zap.mbn` `12088B` `586ee061...`)
+- [x] Firmware file provenance + version pinning (`workspace-files/chenfeng-fw/gpu/` + `root26-darwin-tree/fw/gen71100_*`, live-verified loading `gen71100_*` on `ba4f144d7e34...`: `gen71100_gmu.bin` `80680B` `435c7bac...`, `gen71100_sqe.fw` `66036B` `b6df660d...`, `gen71100_zap.mbn` `12088B` `586ee061...`)
 - [x] `adreno_skip=6148` (`0x1804`) bit audit: bit 2 = step 2 (qfprom fuses, hangs on chenfeng), bit 11 = step 11 (TrustZone look-only), bit 12 = step 12 (zap sig look-only; real auth is step 19)
 - [x] Config.plist is tracked now (`04781ce` / `d81b25c`) — GPU args verified & documented in `GPU-TESTING.md` and `GPU-TRACKER.md`
 - [x] Crash logs: GPU fault dump to adb log for post-mortem (`GPUFAULT` JSON dump in `adreno.c:darwin_gpu_recover()`, verified compiled & running on `0c04c544f54a...`)
