@@ -559,3 +559,14 @@ Untestable from userspace (not counted above):
   - `tools/gpu-test-matrix.sh`: `gputest: PASS=43 FAIL=2`, `GPUCALL ok=1732 fail=0 faults/recoveries=0`,
     `60.0 fps` (`longest 19 ms`, **`0` over 20 ms, `0` over 34 ms**).
   - User visual check: **no new glitches or flickering**.
+
+## Verified `copyFromTexture:toBuffer:options:` overload 2026-12-29 (Fastboot `861faee5dfa0...`)
+- Added `copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toBuffer:destinationOffset:destinationBytesPerRow:destinationBytesPerImage:options:`
+  to `ArcturusBlitCommandEncoder` (`ArcturusEngineCA.m`).
+- Live verification on `chenfeng` (`UEFI000001`):
+  - `gputest-probe` (as `Games`): **`pass=846 fail=138 total=984`** (`+12`
+    probe checks PASS from `834/150`).
+  - `tools/gpu-test-matrix.sh`: `gputest: PASS=43 FAIL=2` (**`45–196 µs`**),
+    `submits=1540 done_fence=1540 recoveries=0`, `dvfs_switches=52`,
+    `GPUCALL ok=1555 fail=0 faults/recoveries=0`.
+  - User visual check: **no new glitches or flickering**.
