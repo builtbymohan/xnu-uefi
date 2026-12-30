@@ -586,6 +586,13 @@ Untestable from userspace (not counted above):
   - Thermals: `54.3–59.8 C`, **`held back 0 of 14`**.
   - User visual check: **no new glitches or flickering**.
 
+## Captured `glassdump:` `t3`/`t4`/`t9` pixels & `b1`/`b2` constants 2026-12-30 (Fastboot `856c73686645...`)
+- On settled `variable_blur_vert_lph+glass_background_cr_lph` (`fsB=10`, `tex=10`):
+  - Large panel (`sc=54,296,720,1496`): `t3=427b0000` (`384×768 BGRA8`, `p0=ff916031 pm=ff96847f`), `t4=43dcd000` (`768×1600 RGBA16Float`, `p0=00000000 pm=00000000`), `t9=24aa0000` (`32×32 BGRA8`, `p0=4a5462c2 pm=6d974b4e`).
+  - Search pill (`sc=54,136,582,119`): `t3=214c0000` (`384×64 BGRA8`, `p0=ff66462f pm=ff8d7d70`), `t4=2a2e1000` (`640×128 RGBA16Float`, `p0=00000000 pm=00000000`), `t9=24aa0000`.
+  - `b1` holds exact `t3` inverse texel steps (`1/384=0x3b2aaaab`, `1/768=0x3aaaaaab`, `1/64=0x3c800000`); `b2` holds `1.0 (fp16)` / `1.0f`.
+  - All textures & constants are valid when settled; next step is capturing the same dump **during an active mid-swipe break**.
+
 ## Captured `glassdump:` producer→consumer trace 2026-12-30 (Fastboot `a660a303e058...`)
 - Full `backboardd` Liquid Glass pipeline captured live via `darwin-log-draws`
   (`glassdump:` in `ArcturusEngineCA.m`):
