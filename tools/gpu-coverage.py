@@ -244,7 +244,7 @@ def scan_known_bugs():
         {"name": "VA span tail unmapped (BoardGPU.cpp)", "status": "done", "note": "FIXED cf0c4562: 64 KiB gpuVaSpan + shared RO zero tail page (0 SMMU faults)"},
         {"name": "A735 SP_CS_IBO remap (pm4.cpp)", "status": "done", "note": "FIXED cf0c4562: 0xa9f2->0xa9f8, 0xa9f3->0xa9f9 (compute_gradient PASS, iconservicesagent 10637-word hang gone)"},
         {"name": "A735 ST6_IBO compute SSBO latching", "status": "done", "note": "FIXED via 64-bit ldg/stg/atomic.g + ssboAddrsUbo (42/45 gputest PASS, 9/9 ssbo-probe PASS)"},
-        {"name": "Settings blank icons (Wi-Fi/BT/Battery/Cam/CC)", "status": "partial", "note": "iconservicesagent fence 7/12 SMMU hang FIXED by 6-SP privateMemory; verify icon rows on device"},
+        {"name": "Settings blank icons (Wi-Fi/BT/Battery/Cam/CC)", "status": "done", "note": "VERIFIED 2026-12-31 on OS4.0.2.0 dual-boot + rebuilt iOS 27.2 (d2738c98...): user confirmed Settings icons render correctly"},
         {"name": "metal_gmem=1 re-test with VA-span fix", "status": "done", "note": "FIXED & VERIFIED on 14c0a7db (6-SP privateMemory + VA-span tail): 0 hangs, 0 SMMU faults"},
         {"name": "WidgetRenderer_Default on Metal", "status": "done", "note": "VERIFIED on 14c0a7db (fence 514-582 clean, 0 hangs, 0 SMMU faults)"},
         {"name": "SpringBoard on Metal (unlock/AppLib/keyboard)", "status": "done", "note": "VERIFIED on 886f2a2d with metal_gmem=1 + 6-SP privateMemory: 1033+ submits, 0 hangs, 0 SMMU faults"},

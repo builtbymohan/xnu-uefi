@@ -14,6 +14,18 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 [ ] not done. A tile counts done only when tested on chenfeng hardware
 (AnyPS5 rule: denominator = declared tiles, grows as new ones are found).
 
+## Snapshot 2027-01-01 (A7xx prefetch + MiniIOSurface stale seen[] fixed)
+
+- `[x]` **A7xx `SP_FS_BINDLESS_PREFETCH_CMD` (`0xa9a3 + i`) (`graphics/arcturus/src/render.cpp`):**
+  On Adreno 7xx (`FD735`), `SP_FS_PREFETCH_CMD` must leave `samp_id`/`tex_id` as `0`, and `SP_FS_BINDLESS_PREFETCH_CMD[i]` (`0xa9a3 + i`) must carry `(sampId | texId << 16)` even for non-bindless draws (Mesa 25.0.7 `fd6_program.cc:961-984`). Fixed:
+  - Safari small images/favicons (`image_rect_blit_frag_lph`, `<= 144×144 px`, verified on `http://10.146.188.244:8765/` and Google Images `"4k wallpaper"` — **including with `Shared` `ShaderRead` UBWC ON**).
+  - Liquid Glass / frosted blur in Control Center, Keyboard, Dock, Safari bottom pill, and **App Library mid-scroll** (user confirmed on hardware).
+- `[x]` **`MiniIOSurface.cpp` stale `seen[512]` `(pid, sid)` cache removed:**
+  Replaced with a live `gSurfaceClients` intrusive list check under `gSurfaceLock`: a surface is reported `known = true` only while another live `IOSurfaceRootUserClient` of the same `fTask` still holds that exact `MiniIOSurface *`. Fixed Safari white page on reload (**10/10 consecutive reloads** identical `191837 B`, `GET / HTTP/1.1 200`), missing compositor tiles, and kept swipe-home crash-free (`backboardd` stayed PID 35).
+- `[x]` **`ArcturusTexture` MSAA storage mode (`ArcturusEngineCA.m`):**
+  Return `MTLStorageModePrivate` / `MTLResourceStorageModePrivate` for `MTLTextureType2DMultisample` — eliminated `libANGLE-shared.dylib` `replaceRegion` MSAA refusals (`300 → 0`).
+- `[ ]` Open next: WebGL `GL: null | err=37442` (`CONTEXT_LOST_WEBGL`), app-launch lag (thermal throttle `73.7 C` / GPU `255↔1100 MHz` bounce / small-core parking).
+
 ## Snapshot 2026-12-29 (widget white: seed/damage/backdrop/memoryless; gputest 43/45)
 
 - **Rule (2026-12-29): update coverage on every GPU work session** —
@@ -349,7 +361,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
     1. Fix `Pixel Formats (texture.cpp)` extractor in `tools/gpu-coverage.py` so the full coverage map has zero blind spots.
     2. Wire A7xx compute bindless descriptor sets (`SP_CS_BINDLESS_BASE[0]` at `0xa9e8`) or lower compute SSBOs to 64-bit `ldg`/`stg` pointers to fix the last 3 `gputest` SSBO failures (`compute_buffer`, `compute_atomics`, `compute_ssbo_rebind`).
     3. Test `metal_gmem=1` (should no longer fault at VA-span tail) and pulling `WidgetRenderer_Default` out of `metal_not`.
-    4. Diagnose blank Settings icon rows and `spaceattributiond` crash-loop (`SASupport` duplicate class).
+    4. ~~Diagnose blank Settings icon rows~~ — **VERIFIED 2026-12-31** (rendering correctly on rebuilt iOS 27.2 `24B119` + `OS4.0.2.0` dual-boot `d2738c98...`); `spaceattributiond` crash-loop (`SASupport` duplicate class) still open.
     5. Fix `wifid` `Invalid driver cache[...]` / cold-boot auto-join.
     6. Rebuild `ufs_darwin` rootfs to restore `com.apple.PerfPowerServices.plist` and confirm ~0% idle CPU under live `com.apple.powerlog.*` XPC traffic.
 

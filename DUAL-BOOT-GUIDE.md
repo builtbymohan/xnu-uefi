@@ -89,6 +89,62 @@ This verifies the header is unchanged, OpenPick is present, the Android
 kernel is identical to stock, the Darwin payload is OpenDuet, and the image
 fits the 96 MiB `boot_a` partition.
 
+## Patching a new Android `boot.img` (ROM / OS update)
+
+The dual-boot patcher, verifier, and updater scripts are already in this repo — no extra script is needed:
+
+- **Patcher / composer:** `tools/opencore.sh dual` (wraps `boot/opencore/opencore dual`)
+- **Verifier (read-only):** `tools/verify-dual-install.py`
+- **Updater (adb root flash + auto-reboot):** `tools/update-dual.sh`
+
+Whenever you install a new Android OS/ROM update and have its `boot.img`:
+
+1. **Back up and keep the new stock `boot.img`** so you can always revert Android to stock (and make sure your staged Darwin files in `tmp/chenfeng/EFI/OC/{Darwin,Kernel}/` are up to date — `root.apfs` in both `Darwin/` and `Kernel/`, plus `identity.bin`, `resident.apfs`, and `Kernel/kernel`).
+   - Only `boot.img` is patched. Leave `init_boot.img` (including KernelSU/Magisk if patched there), `vbmeta.img`, `vbmeta_system.img`, `vendor_boot.img`, and `recovery.img` untouched.
+2. **Compose the dual-boot image** (run from `~/Desktop/xnu-uefi`):
+
+   ```sh
+   BOOT_IMG="/path/to/new/images/boot.img"
+   OUT_IMG="tmp/chenfeng/dual-flash.img"
+
+   bash tools/opencore.sh dual tmp/chenfeng/EFI \
+     --boot "$BOOT_IMG" \
+     --arg darwin.keys=menu \
+     -o "$OUT_IMG"
+   ```
+
+   (`boot/opencore/opencore dual ...` works identically.)
+3. **Verify read-only before flashing:**
+
+   ```sh
+   python3 tools/verify-dual-install.py \
+     --boot "$BOOT_IMG" \
+     --dual "$OUT_IMG" \
+     --vbmeta "/path/to/new/images/vbmeta.img" \
+     --vendor-boot "/path/to/new/images/vendor_boot.img" \
+     --flash
+   ```
+
+   Confirm exit code `0`, `Android kernel: identical to stock`, `OpenPick v3` present with `Darwin at 0x2600000` (clearing Android's BSS), and size `<= 96 MiB` (`100663296` bytes). The AVB/vbmeta `VERDICT:` lines are expected on `chenfeng` — keep stock `vbmeta`/`vbmeta_system` untouched.
+4. **Flash `boot_a`** (pick one):
+   - **Via fastboot** (no root needed):
+
+     ```sh
+     fastboot flash boot_a tmp/chenfeng/dual-flash.img
+     fastboot set_active a
+     fastboot reboot
+     ```
+   - **Via Android adb with root (`su`)** — backs up current `boot_a`, checks SHA-256 before and after (auto-restores on mismatch), and reboots automatically:
+
+     ```sh
+     bash tools/update-dual.sh tmp/chenfeng/dual-flash.img
+     ```
+   - **Rollback to stock Android for that OS:**
+
+     ```sh
+     fastboot flash boot_a "$BOOT_IMG"
+     ```
+
 ## Flashing an update
 
 Flashing only ever rewrites `boot_a`; the `darwin` partition (iOS system and

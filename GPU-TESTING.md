@@ -80,6 +80,16 @@ Working metal_not: `SpringBoard,iconservicesagent,WidgetRenderer_Default`
 - IPA installer commits were deleted from history; kernel ends GPR audio
   `16106e86` + CMPhoto `33c54c32`. Do not reintroduce unasked.
 
+## Verified run 2027-01-01 (Safari + Liquid Glass + MiniIOSurface)
+- **Image `70c2ab40...` (A7xx `SP_FS_BINDLESS_PREFETCH_CMD` `0xa9a3 + i`):**
+  - Control Center, keyboard transparency, Dock, Safari pill, and App Library mid-scroll Liquid Glass all render frosted properly (user confirmed).
+  - Safari local suite `http://10.146.188.244:8765/` (`open1.png`): all small images (`108 png/jpg`, `56 circ`, `512→54/28`, CSS `bg`) + `400×400` + Canvas 2D `"2D OK"` PASS.
+  - Google Images `"4k wallpaper"` (`safari_prefetch2.png`, `ubwc_on.png`): favicons (`4K`, `Unsplash`, `Morphic`), tabs row, and images PASS **including with `darwin-ubwc-shared` ON** (temporary gate reverted).
+- **Image `3a81a567...` (`MiniIOSurface.cpp` live `gSurfaceClients` ref check replacing stale `seen[512]`):**
+  - 10/10 consecutive reloads on `http://10.146.188.244:8765/`: `fix_r1.png`–`fix_r10.png` all `191837` bytes, byte-for-byte identical, `GET / HTTP/1.1 200` on every reload (previously failed on Reload #2 across all 7 runtime flags and with WebGL disabled).
+  - Swipe-home check: `backboardd` remained alive at PID `35` (`swipe_home_ok.png`, `1603036` bytes).
+- **Open:** WebGL `GL: null | err=37442`, app-launch lag.
+
 ## Verified run 2026-12-23 22:48 IST (SSH, no flash)
 Phone 10.112.4.162, gpulog kernel already flashed. As gputest: FAIL no_metal_device (not whitelisted). As /tmp/Games: device PASS
 (Adreno 642L label, chip 0x43030b00), clear_red PASS, blit_copy PASS,
@@ -865,3 +875,9 @@ Untestable from userspace (not counted above):
   - Diagnosed via `scanout miss:` log: `surface 68` had `addr=0 phys=0` after `no piece put aside free` dropped scanout to `2/3` (`34/51`, `149/224`, `~1,437–2,404 µs` CPU bilinear fallback).
   - Kept strict `strcmp(who, "backboardd") == 0 && region != NULL && region->isEqualTo("PurpleGfxMem")` filter and raised `SCANOUT_SLOTS` `8 → 12`.
   - Live verification on `c11ee93c9062...`: **`100%` direct zero-copy scanout (`329/329`, `239/239`, `216/216`, `102/102`×6)**, **`12–17 µs`** driver time, **`0` underruns, `0` `scanout miss:`, `0` shake**.
+
+## Verified `OS4.0.2.0` dual-boot + Settings icons rendering 2026-12-31 (Fastboot `d2738c987275...`)
+- Rebuilt `tmp/chenfeng/dual-flash.img` (`d2738c987275e6cc7b8058c4b0da1752de31034081eea957a6a74db77c129e02`) from `OS4.0.2.0_XNCMIXM_chenfeng_by_MrKK_Ashiyan/images/boot.img` (`d6345667aa4f...`, header v4, `image_size=0x22a0000`) + freshly rebuilt iOS 27.2 (`24B119`) `system27-full.apfs` (`075c533a39b6...`, stored directly in `workspace-files/darwin_kernel/ios27/`).
+- Flashed `boot_a` via `fastboot flash boot_a` (`vbmeta`/`vbmeta_system`/`vendor_boot`/`recovery` untouched); added the generic ROM-update patching guide to `DUAL-BOOT-GUIDE.md`.
+- Live verification on `UEFI000001`: iOS 27.2 booted cleanly, `0` SMMU faults, `0` hang/GPUCALL failures, `thermal: hottest sensor 60.2 C`.
+- User confirmed **Settings icons are rendering correctly now** (updated `tools/gpu-coverage.py` and `GPU-TRACKER.md`; coverage now **`96.3%` (`1212/1258`), `partial=19`, `missing/bug=27`**).
