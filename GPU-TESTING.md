@@ -11,8 +11,7 @@ Heads when written 2026-12-23: xnu-uefi `04781ce`, kernel `33c54c32`
 - Test page (`http://10.146.188.244:8765/`):
   - WebGL 2.0 `{antialias: false}` & `{antialias: true}`: `lost=false`, `err=0`, `3d=2048`, `arr=2048`, `db=8`, depth test PASS.
   - WebGL 1.0 `{antialias: false}` & `{antialias: true}`: `lost=false`, `err=0`, depth test PASS, all FBO checks (`color`, `d16`, `d16s8`) `0x8cd5` complete, `maxDrawBuffers=8`, `maxColorAtt=8`.
-  - Feature test: `shader+UBO+inst+tex2D` PASS, `MRT` (`o0=255,0,0,255 o1=0,255,0,255`) PASS, `3D_cubes_inst_UBO_VAO` PASS.
-  - 3D/array copy follow-up (`tex3D`, `tex2DArray`) rebuilt in `fdbefd32...` using zero-copy 2D/1D slice views.
+  - **5/5 verified on `fdbefd32...` (`com.apple.WebKit.GPU 284`, 0 refusals):** `shader+UBO+inst+tex2D` PASS, `MRT` (`o0=255,0,0,255 o1=0,255,0,255`) PASS, `tex3D` (`px=20,180,250,255`) PASS, `tex2DArray` (`px=40,40,255,255`) PASS, `3D_cubes_inst_UBO_VAO` (`mid=240,120,30,255`) PASS. Original Safari test page section 5 renders `GL: WebGL 2.0` orange triangle on blue.
 
 ## Why not screenshots
 Screenshots/videos are ambiguous. This system logs every GPU submission
