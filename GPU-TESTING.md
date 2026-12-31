@@ -5,6 +5,15 @@ Tracker: `GPU-TRACKER.md` (same folder). Harness: `gpu-test/`.
 Heads when written 2026-12-23: xnu-uefi `04781ce`, kernel `33c54c32`
 (+ uncommitted gpulog logger in kernel, see below).
 
+## Snapshot 2027-01-01 — WebGL 2.0 & WebGL 1.0 (MSAA) verified on chenfeng
+
+- Hardware: `fdbefd32...` (`boot_a`), Safari on iOS 27.2 (`com.apple.WebKit.GPU` at `featureProfile = 5`, `Apple4`).
+- Test page (`http://10.146.188.244:8765/`):
+  - WebGL 2.0 `{antialias: false}` & `{antialias: true}`: `lost=false`, `err=0`, `3d=2048`, `arr=2048`, `db=8`, depth test PASS.
+  - WebGL 1.0 `{antialias: false}` & `{antialias: true}`: `lost=false`, `err=0`, depth test PASS, all FBO checks (`color`, `d16`, `d16s8`) `0x8cd5` complete, `maxDrawBuffers=8`, `maxColorAtt=8`.
+  - Feature test: `shader+UBO+inst+tex2D` PASS, `MRT` (`o0=255,0,0,255 o1=0,255,0,255`) PASS, `3D_cubes_inst_UBO_VAO` PASS.
+  - 3D/array copy follow-up (`tex3D`, `tex2DArray`) rebuilt in `fdbefd32...` using zero-copy 2D/1D slice views.
+
 ## Why not screenshots
 Screenshots/videos are ambiguous. This system logs every GPU submission
 success/fail with a machine-readable reason, and runs fixed scenes with

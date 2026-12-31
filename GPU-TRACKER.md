@@ -22,9 +22,13 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
   - Liquid Glass / frosted blur in Control Center, Keyboard, Dock, Safari bottom pill, and **App Library mid-scroll** (user confirmed on hardware).
 - `[x]` **`MiniIOSurface.cpp` stale `seen[512]` `(pid, sid)` cache removed:**
   Replaced with a live `gSurfaceClients` intrusive list check under `gSurfaceLock`: a surface is reported `known = true` only while another live `IOSurfaceRootUserClient` of the same `fTask` still holds that exact `MiniIOSurface *`. Fixed Safari white page on reload (**10/10 consecutive reloads** identical `191837 B`, `GET / HTTP/1.1 200`), missing compositor tiles, and kept swipe-home crash-free (`backboardd` stayed PID 35).
-- `[x]` **`ArcturusTexture` MSAA storage mode (`ArcturusEngineCA.m`):**
-  Return `MTLStorageModePrivate` / `MTLResourceStorageModePrivate` for `MTLTextureType2DMultisample` — eliminated `libANGLE-shared.dylib` `replaceRegion` MSAA refusals (`300 → 0`).
-- `[ ]` Open next: WebGL `GL: null | err=37442` (`CONTEXT_LOST_WEBGL`), app-launch lag (thermal throttle `73.7 C` / GPU `255↔1100 MHz` bounce / small-core parking).
+- `[x]` **`ArcturusTexture` MSAA + depth storage mode (`ArcturusEngineCA.m`):**
+  Return `MTLStorageModePrivate` / `MTLResourceStorageModePrivate` for `MTLTextureType2DMultisample` and tiled depth formats (`Depth16Unorm`, `Depth32Float`, `Depth32Float_Stencil8`) — eliminated `libANGLE-shared.dylib` `replaceRegion` MSAA (`300 → 0`) and `Depth32Float` refusals.
+- `[x]` **Full WebGL 2.0 + WebGL 1.0 (with MSAA + depth + MRT + UBO + instancing + 3D/array texture copies):**
+  1. **`FRAG_RESULT_SAMPLE_MASK` (`src/compiler.cpp`, `src/render.cpp`):** removed link/draw refusals and emitted `SP_FS_OUTPUT_CNTL0_SAMPMASK_REGID` + `RB_FS_OUTPUT_CNTL0_FRAG_WRITES_SAMPMASK`, treating sample-mask writers like `hasKill` for `LATE_Z` / LRZ write disable. Unblocked ANGLE's `[[sample_mask]]` helper shader (`main0`, fragment const `2=1`); WebGL 1.0 `{antialias: true}` passed (`lost=false`, `err=0`).
+  2. **`com.apple.WebKit.GPU` `featureProfile = 5` (`ArcturusEngineCA.m`):** ANGLE's `DisplayMtl::getMaxSupportedESVersion()` caps iOS below `MTLGPUFamilyApple4` (`1004`) to ES 2.0. Profile `4` only reached `1003` (`Apple3`); profile `5` is the lowest profile answering YES for `1001..1004, 3001..3002`. Verified live on hardware: `webgl2` (`antialias: false` & `true`) `lost=false`, `err=0`, `3d=2048`, `arr=2048`, `db=8`, depth test, `MRT`, `UBO`, instanced VAO, and 3D checkerboard cubes all passed with 0 refusals.
+  3. **3D / multi-slice GPU texture copies (`src/texture.cpp`, `ArcturusEngineCA.m`):** added single-plane 2D view support for `k3D` textures and looped `copyFromTexture` across `sourceSize.depth` / `sliceCount` using zero-copy 2D/1D slice views.
+- `[ ]` Open next: app-launch lag (thermal throttle `73.7 C` / GPU `255↔1100 MHz` bounce / small-core parking).
 
 ## Snapshot 2026-12-29 (widget white: seed/damage/backdrop/memoryless; gputest 43/45)
 
