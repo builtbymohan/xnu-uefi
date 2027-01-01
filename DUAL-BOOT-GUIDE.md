@@ -66,7 +66,7 @@ Compose command (run from `~/Desktop/xnu-uefi` on the Mac):
 ```sh
 bash tools/opencore.sh dual tmp/chenfeng/EFI \
   --arg darwin.keys=menu \
-  --boot workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img \
+  --boot workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-d6345667aa4f.img \
   -o tmp/chenfeng/dual-flash.img
 ```
 
@@ -81,7 +81,7 @@ the stock backup:
 
 ```sh
 python3 tools/verify-dual-install.py \
-  --boot workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img \
+  --boot workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-d6345667aa4f.img \
   --dual tmp/chenfeng/dual-flash.img
 ```
 
@@ -170,7 +170,7 @@ data) and Android userdata are not touched, so updates are safe to repeat.
 ## Backups and safety rules
 
 - **Always keep the stock `boot_a` backup**:
-  `workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img`
+  `workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-d6345667aa4f.img`
   (also in GitHub, the only backup file tracked there). It is both the input
   to every compose and the restore path: flashing it back to `boot_a`
   returns the phone to stock Android booting.

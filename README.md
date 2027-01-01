@@ -54,7 +54,7 @@ Always keep a backup of your stock `boot_a` partition before flashing.
 ```sh
 bash tools/opencore.sh dual tmp/chenfeng/EFI \
   --arg darwin.keys=menu \
-  --boot workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img \
+  --boot workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-d6345667aa4f.img \
   -o tmp/chenfeng/dual-flash.img
 ```
 

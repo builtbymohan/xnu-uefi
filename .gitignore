@@ -22,11 +22,11 @@ __pycache__/
 !/workspace-files/README.md
 !/workspace-files/chenfeng-backup/
 !/workspace-files/chenfeng-backup/Darwin-backup/
-!/workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img
+!/workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-d6345667aa4f.img
 /workspace-files/chenfeng-backup/*
 !/workspace-files/chenfeng-backup/Darwin-backup/
 /workspace-files/chenfeng-backup/Darwin-backup/*
-!/workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img
+!/workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-d6345667aa4f.img
 # generated logs; keep log tools
 /logs/*
 !/logs/*.py

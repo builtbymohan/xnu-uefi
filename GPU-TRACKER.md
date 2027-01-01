@@ -251,6 +251,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 - [x] Perf counters / profiling hooks (`kern.darwin.gpu_stats` R/O sysctl in `adreno.c`: `submits`, `done_fence`, `last_fence`, `recoveries`, `dvfs_switches`, `mhz`, `max_idx`, `dvfs`, `idle_ms` + `gpu_log=1` / `gpulog=1`)
 - [ ] Long-run stability: hours of UI, memory leak / surface churn
 - [~] App coverage: Safari/WebKit GPU, Maps, Photos, games, BGMI-class (2026-12-29 live sweep on `edd8cb82f68e...`: `backboardd` `1192`, `MercuryPosterExtension` `117`, `Games` `83`, `iconservicesagent` `49`, `SpringBoard` `11` `GPUCALL ok:true`, `0` failures; `chronod`/`PosterBoard`/`CollectionsPoster`/`AegirPoster`/`ClockPoster`/`WeatherPoster`/`PhotosPoster`/`Spotlight` + 12 widgets alive with 0 crash-loops; interactive Safari/Maps/Photos/BGMI-class game testing pending)
+- [x] Safari css-filter full-screen blur / `devdrm.xyz` (2027-01-01, `hakios-xnu-kernel` **`131e33c4`**, image `f4be784c...`): kept `featureProfile = 1` for `com.apple.WebKit.GPU` and scoped `supportsFamily:1004` (`Apple4`) to `ANGLE` callers via `backtrace()`/`dladdr()`, returning `NO` to `QuartzCore`. **LIVE-VERIFIED:** `https://devdrm.xyz` loads, scrolls, reloads, and handles taps with **0** `downsample_8_compute` / `imageblock` / `coreanimation(13)` / `Metal failed` crashes (`dd2.png`, `dd4.png`, `dd5.png`), and **WebGL 2.0 regression test passes** (`webgl2:true`, `lost:false`, `err:0`, `px:[26,204,76,255]`, `vao:true`, `tex3d:true`, `wgl2.png`).
 - [x] Benchmarks vs software rendering (2026-12-29 on `edd8cb82f68e...`: `1024×1024` 3×3 RGBA blur ×20 — **CPU `16.715 ms` (`59.8 fps`) vs Adreno 735 Metal GPU `1.234 ms` (`810.1 fps`, raw CB `1.058–1.198 ms`) = `13.54×` speedup**; 45-scene `gputest` `43/45 PASS`, 30 timed CBs total **`3.495 ms`** (`54–484 µs`, median `87 µs`), `51.1 C`, `0` recoveries)
 
 ## D. DPU / display pipeline
@@ -409,3 +410,8 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
   (panel/120Hz/HDR/AOD/clocks need measurement + boot args),
   presentDrawable timing, framebuffer swap/mode selectors.
   Detail + fail list: GPU-TESTING.md "Coverage probe 2026-12-29".
+- css-filter tile fix narrowed to WebKit.GPU only 2027-01-01, image 67d7661c composed NOT flashed (broad NO 545d4644 black wallpaper/glass/home respring); coverage 96.3% 1215/1262.
+
+- css-filter iter2 family-split fix composed 869d8912, not flashed, verify css-filter+home+WebGL2 after flash.
+
+- css-filter iter2 869d8912 FAIL white 98.6% PID churn; home PASS.

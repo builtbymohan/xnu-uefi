@@ -45,7 +45,7 @@ cd ~/Desktop/xnu-uefi/gpu-test && ./build.sh   # Mac, Xcode iPhoneOS SDK -> ./gp
 ```
 Kernel: `cd ~/Desktop/xnu-uefi && export DK=$PWD/workspace-files/darwin_kernel && tools/ios/build.sh kernel chenfeng`
 then copy kernel to `tmp/chenfeng/EFI/OC/Kernel/kernel`, compose:
-`boot/opencore/opencore dual tmp/chenfeng/EFI --boot workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-676ca3f3428a.img --arg darwin.keys=menu -o tmp/chenfeng/dual-flash.img`
+`boot/opencore/opencore dual tmp/chenfeng/EFI --boot workspace-files/chenfeng-backup/Darwin-backup/chenfeng-boot_a-d6345667aa4f.img --arg darwin.keys=menu -o tmp/chenfeng/dual-flash.img`
 Add `gpulog=1 gpu_log=1` to boot-args in `tmp/chenfeng/EFI/OC/config.plist`.
 Working metal_not: `SpringBoard,iconservicesagent,WidgetRenderer_Default`
 (no CollectionsPoster — that config stuck at logo 2026-12-23).
@@ -889,3 +889,39 @@ Untestable from userspace (not counted above):
 - Flashed `boot_a` via `fastboot flash boot_a` (`vbmeta`/`vbmeta_system`/`vendor_boot`/`recovery` untouched); added the generic ROM-update patching guide to `DUAL-BOOT-GUIDE.md`.
 - Live verification on `UEFI000001`: iOS 27.2 booted cleanly, `0` SMMU faults, `0` hang/GPUCALL failures, `thermal: hottest sensor 60.2 C`.
 - User confirmed **Settings icons are rendering correctly now** (updated `tools/gpu-coverage.py` and `GPU-TRACKER.md`; coverage now **`96.3%` (`1212/1258`), `partial=19`, `missing/bug=27`**).
+
+## devdrm.xyz Safari white-page bisect 2027-01-01 (local WiFi test server)
+- Served test pages from Mac LAN (python http.server) and opened each in chenfeng Safari via rwtouch open URL + screenshot white%:
+  HTML/JS/module/fetch/canvas/WebGL1/WebGL2 (red triangle on green)/fonts/React-like module/Spline viewer script all render (white 0.9-3.5%).
+- Real https://devdrm.xyz initially 98.1% white; mirrored copy with error beacon: React JS runs, rootHTML=7634, no JS error/rejection. JS-only variant renders dark; full CSS variant initially 97.8% white.
+- CSS bisect: oklch/color-mix/gradient/backdrop-filter/opacity/transform/shadow/radial pass; large filter:blur/drop-shadow and mix-blend-mode:screen intermittently white (97.8-98.6%), small elements pass. Same page later renders (mirror footer visible, white 0.2%), so this is intermittent compositor/filter-surface seed/damage (same class as widget white), not WebGL/WebKit JS failure.
+- After repeated filter pages + real site open, display went black (screenshot 1236x2750 all zero, SSH alive, many ReportCrash/MTLCompilerService processes). No hot-swap fix applied; next: capture GPUCALL/WebKit.GPU log during first cold load, check filter offscreen IOSurface seed/alpha and MTLCompiler crash.
+- Retest 2027-01-01 after WiFi reconnect: home baseline white 11.3%. PASS f-blur-small 2.7%, blend-screen 0.4%, blur-300/500/700-20 0.3%, vh100-screen 3.4% (home recovers 11.3% after each). FAIL white css-filter 97.9%, f-dropshadow 97.8%, vh100-blur 97.8%, devdrm-mirror 97.8%, https://devdrm.xyz 98.1%. WebKit.GPU PID churned 394->495->591->675->1022 across pages (crash/restart), ReportCrash present, 6 MTLCompilerService alive. 3 stress cycles: intermittent flips to PASS (devdrm-mirror 0.1% all cycles, vh100-blur/f-dropshadow pass by cycle 2-3), then white stuck 97.8% (lock/home no recovery), respring -> black 100% (828x1792 all zero), lock/home no recovery, SSH/SpringBoard/backboardd alive. Black reproduced only after repeated filter stress + respring, not single page.
+
+## css-filter white page root cause + fix 2027-01-01 (composed, NOT flashed)
+- Cold repro (killall MobileSafari, rwtouch open http://10.146.188.244:8899/css-filter.html): white 97.9% (828x1792), home recovers 12.6%. WebKit.GPU PID churned 492->525->546->568->590 and again 677->686->688->691->700->714->734->760, ReportCrashService per death, MobileSafari: GPUProcessCrashedTooManyTimes.
+- oslog evidence (the crash, every cycle): `com.apple.WebKit.GPU fault com.apple.coreanimation:Metal Metal failed to build compute pipeline / label=com.apple.coreanimation.blur_copy_compute / the front end refused it: interface: an imageblock input`. Not IOSurface seed/damage: CA builds its tile-shader blur kernel, Mesa AIR front end refuses imageblocks, CA treats the failed pipeline as fatal and the GPU process aborts.
+- Why only WebKit.GPU / full-screen filter: profile 5 (Apple4, given to com.apple.WebKit.GPU for WebGL 2.0 in a50f57c4) made the base class answer supportsTileShaders=YES (no override existed); other processes at profile 1 answer NO and CA takes the non-tile blur path. Small blurs pass because CA only picks blur_copy_compute for large/full-screen filters.
+- Fix (kernel repo, graphics/arcturus/runtime/ArcturusEngineCA.m): explicit `-supportsTileShaders { return NO; }` beside supportsRaytracing -- this GPU has no tile memory at any profile; WebGL 2.0 keeps Apple4.
+- Built ArcturusEngine 687b92d5fa2bd8b8c05baa0fd6d4f72d191eefe2fba918f63b469a6d353e5b7e (9309824 bytes, -[ArcturusDevice supportsTileShaders] in nm), swapped into root26 tree, remade root26-darwin.apfs 43d3d624c4e3eba49dc9f41301030fff4fd2140f80aae3ae5fbfc32141be6ff1, staged to EFI OC/Darwin+Kernel root.apfs, composed tmp/chenfeng/dual-flash.img 545d4644db2ad1126a9fa3a3c3d3d31b182f0ce817242b1275eebc944571b064 (100663296 bytes; previous c2d2ae58... backed up as dual-flash-prev-c2d2ae.img). verify-dual-install exit 0, Android kernel identical to stock, boot-menu-only. NOT flashed; /darwin is read-only on the phone so no SSH hot-swap. Verify after flash: css-filter white% low + WebKit.GPU PID stable + home recovers, then mark tile done.
+
+## css-filter tile fix narrowed 2027-01-01 (composed, NOT flashed)
+- Broad supportsTileShaders=NO image 545d4644 flashed: wallpaper black 100%, soft glass broken, home respring (user + screenshot).
+- Narrowed in ArcturusEngineCA.m: NO only to com.apple.WebKit.GPU, [super supportsTileShaders] for every other process (SpringBoard/backboardd keep profile answer).
+- Rebuilt small root 6a34573a, staged RamDisk/Darwin/Kernel root.apfs, composed menu dual-flash.img 67d7661c922e4a4e034055ffbabd4a7b7673093180154e4bfc28c68a5db395f8, verify-dual exit 0. NOT flashed. Verify: wallpaper/glass/home first, then css-filter only.
+
+## css-filter narrow tile fix verify 2027-01-01 (ee695522 flashed, FAIL)
+- Home PASS: wallpaper/glass back, screenshot black 0.9% white 3.7% nonzero 99.2% (broad-NO black wallpaper fixed by narrowing).
+- css-filter FAIL: cold Safari GET /css-filter.html 304, screenshot white 98.4% then 97.9% (dark 1.0%), WebKit.GPU PID churn 448->545, MobileSafari 427 stable. Narrow supportsTileShaders=NO only WebKit.GPU did not stop white/crash; CA may check Apple4 family directly or cached device answer. Next: oslog blur_copy confirm on this build, then fix CA blur path / profile answer.
+
+- 2027-01-01 css-filter iter2: narrow tile NO still white97.9 PID churn; CA keys tile blur off family not supportsTileShaders. supportsFamily WebKit.GPU YES Apple4(1004) only, NO Apple1-3/Common, others unchanged. Image 869d8912 menu, new OS4 boot d6345667, not flashed.
+
+- 2027-01-01 iter2 869d8912 verify: home black 1.0% white 11.2% PASS; css-filter white 98.6% FAIL, WebKit.GPU PID 396->472 churn. Family-split did not stop CA blur_copy crash.
+
+## devdrm.xyz / css-filter imageblock crash FIXED 2027-01-01 (`131e33c4`, `f4be784c`)
+- Root cause confirmed live via `oslog` (`devdrm_live.log`): `com.apple.WebKit.GPU` crashed 4× in 15s (`domain:coreanimation(13) code:10`) on `label=com.apple.coreanimation.downsample_8_compute` (`interface: an imageblock input`) because `featureProfile = 5` / `supportsFamily:1004` returned `YES` to CoreAnimation too.
+- Fix (`hakios-xnu-kernel` `131e33c4`, `ArcturusEngineCA.m`): keep `featureProfile = 1` for `com.apple.WebKit.GPU` and answer `supportsFamily:1004` (`Apple4`) as `YES` only when `backtrace()`/`dladdr()` finds `ANGLE` before `QuartzCore` (`QuartzCore` gets `NO`, others get `[super supportsFamily:family]`).
+- Flashed `tmp/chenfeng/dual-flash.img` (`f4be784c108d2276c331e0dff57a1dfdfd600886a4424efbca3f384a7348debc`, `96 MiB`, `ArcturusEngine` `9383248` B, `boot-args` `811` B).
+- Verified live on `root@10.146.188.162`:
+  - `https://devdrm.xyz` loads, renders, scrolls, reloads (`dd2.png`, `dd4.png`, `dd5.png`). Across load (`34,197` lines), reload (`27,828` lines), and 6 taps (`40,402` lines): **0** `downsample_8_compute`, **0** `imageblock`, **0** `coreanimation(13)`, **0** `Metal failed`, **0** `WebKit.GPU` exit handlers.
+  - WebGL 2.0 + CSS `filter: blur(12px)` + `backdrop-filter: blur(16px)` test passed (`webgl2:true`, `version:"WebGL 2.0"`, `lost:false`, `err:0`, `px:[26,204,76,255]`, `vao:true`, `tex3d:true`, `wgl2.png`).
