@@ -122,7 +122,7 @@
 		smmu = <0x03da0000>;
 		pdc = <0x0b280000>;
 		qfprom = <0x221c8000>; // cliffs qfprom, read-only
-		tsens = <0x0c228000>;
+		tsens = <0x0c229000>; // cliffs tsens1@c229000: gpuss-0..3 are sensors 8..11 (0xc228000 is tsens0/cpuss)
 	};
 
 	platform {

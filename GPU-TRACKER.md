@@ -282,7 +282,7 @@ Status key: [x] hardware-proven, [~] in code / partial / unverified,
 
 ## E. Power, thermal, system integration
 
-- [x] GPU thermal sensors read (`adreno: tsens1 is at 0xc228000`, `55.9–65.0 C` live readings), `thermal=2` active policy (`held back 3 of 14` verified on `60d8c9bd0ebb...`)
+- [x] GPU thermal sensors read (`adreno: tsens1 is at 0xc229000`, `gpuss-0..3` sensors `8..11`, **`50.1–68.8 C`** live readings — fixed 2027-01-01 from wrong `0xc228000` sensors `1..2` = `cpuss-0`/`cpuss-1` which hit `90–92 C`!), `thermal=2` active policy (`held back 3 of 14` verified on `60d8c9bd0ebb...`)
 - [x] Thermal throttling curve for GPU + DPU under sustained load (2026-12-29: hysteretic `tsens1` curve in `adreno.c`: `>=78 C → 550 MHz`, `>=86 C → 220 MHz`, `<=70 C → full`, sysctls `kern.darwin.gpu_thermal_throttle` + `kern.darwin.gpu_temp_c10`)
 - [x] Battery drain measurement: GPU UI vs software UI (2026-12-30 live `battmgr` on `0d7c9d9e5c72...` at `120 Hz` / `1100 MHz` / `LRZ=1` / `IFPC`: **`1,193–1,207 mA @ 3.831–3.838 V = 4.58–4.62 W`** active UI, **`1,306 mA @ 3.862 V = 5.04 W`** boot burst, battery `34.5–39.4 C`, USB in `4.69 V @ 359 mA = 1.68 W`; prior pre-120Hz/pre-IFPC baseline was `893 mA @ 3.904 V = 3.49 W`)
 - [ ] Suspend/resume with GPU context preserved or rebuilt

@@ -925,3 +925,17 @@ Untestable from userspace (not counted above):
 - Verified live on `root@10.146.188.162`:
   - `https://devdrm.xyz` loads, renders, scrolls, reloads (`dd2.png`, `dd4.png`, `dd5.png`). Across load (`34,197` lines), reload (`27,828` lines), and 6 taps (`40,402` lines): **0** `downsample_8_compute`, **0** `imageblock`, **0** `coreanimation(13)`, **0** `Metal failed`, **0** `WebKit.GPU` exit handlers.
   - WebGL 2.0 + CSS `filter: blur(12px)` + `backdrop-filter: blur(16px)` test passed (`webgl2:true`, `version:"WebGL 2.0"`, `lost:false`, `err:0`, `px:[26,204,76,255]`, `vao:true`, `tex3d:true`, `wgl2.png`).
+
+## chenfeng GPU TSENS bug FIXED 2027-01-01 (`9139784b`)
+- Live Android DT (`thermal-zones` + `tsens*@*`) proved `0xc228000` sensors `1..2` are **`cpuss-0` (`87.6 C`) / `cpuss-1` (`69.7 C`)**, while **`gpuss-0..3` (`55.7–58.5 C`)** are **`tsens1@c229000` sensors `8..11`**.
+- Prior builds read `cpuss-0`/`cpuss-1` as GPU temp, jumping `52.7 -> 90.3 -> 92.3 C` in <1 s under WebKit layout bursts and throttling the GPU down to **`255 MHz` / `bw=1`** mid-animation.
+- Fixed `arch/arm64/boot/dts/chenfeng/soc.dtsi` (`adreno.tsens = <0x0c229000>`) and `drivers/board/adreno.c` (`adreno_tsens_range()`: `first=8, count=4` for `0x0c229000`).
+- Flashed `tmp/chenfeng/dual-flash.img` (`9139784b6559671b18a4b922196e27d8a35c9eb5d075c03ec45b8ed41edf04e4`, `boot_a` read-back verified over Android ADB).
+- Verified live on iOS (`root@10.146.188.162`):
+  - `kern.darwin.gpu_temp_c10`: **`50.1–68.8 C`** (real `gpuss-0..3`), GPU boosts straight to **`1100 MHz` / `bw=3`**, `0` recoveries.
+  - Controlled Safari 20-div mouse-trail A/B benchmark before vs after:
+    - `trail_tf`: `101.1 -> 113.3 fps` (`p95 18 -> 9 ms`)
+    - `blobs_blend`: `56.5 -> 102.0 fps` (`p95 25 -> 15 ms`)
+    - `blobs_blur`: `55.8 -> 89.6 fps` (`p95 26 -> 16 ms`)
+    - `blobs_blur_blend` (`devdrm.xyz` exact combo): `7.6–64.1 fps (p95 286 ms) -> 67.8 fps (avg 14.8 ms, p95 20 ms)`
+    - `blobs_blur_blend_tf`: `104.7 -> 105.1 fps` (`p95 13 ms`)
